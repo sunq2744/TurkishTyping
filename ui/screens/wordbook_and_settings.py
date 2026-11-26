@@ -164,7 +164,8 @@ class WordbookScreen(QWidget):
     def refresh(self) -> None:
         counts = self.app_mgr.repo.get_dataset_counts()
         self.dataset_info_lbl.setText(
-            f"(검증 사전: 총 {counts['total_words']}단어 · 영어뜻 {counts['verified_en_words']} · 한국어뜻 {counts['verified_ko_words']})"
+            f"(수록 사전: 총 {counts['total_words']:,}단어 · 영어뜻 {counts['verified_en_words']:,} · "
+            f"한국어뜻 {counts['verified_ko_words']:,} · 문장/문단 {counts['total_sentences']:,}건)"
         )
         self.fav_list.clear()
         for w in self.app_mgr.repo.list_favorite_words(self.app_mgr.profile_id, respect_exclusions=True):

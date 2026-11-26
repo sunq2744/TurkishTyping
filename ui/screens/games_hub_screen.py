@@ -350,7 +350,11 @@ class GamesHubScreen(QWidget):
         dur = int(self.dur_combo.currentData() or 0)
 
         pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
-        meanings = self.app_mgr.repo.lookup_word_meanings(self.app_mgr.profile_id, [w["word"] for w in pool])
+        meanings = {
+            w["word"]: {"en": w.get("meaning_en", ""), "ko": w.get("meaning_ko", "")}
+            for w in pool
+            if w.get("meaning_en") or w.get("meaning_ko")
+        }
         cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
         ckey = self._current_condition_key()
         best = self.app_mgr.repo.get_best_game_record(self.app_mgr.profile_id, gtype, ckey)

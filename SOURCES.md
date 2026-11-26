@@ -1,6 +1,8 @@
-# SOURCES.md — 오픈소스 참고 프로젝트 및 데이터 출처 검증 기록 (v1.1)
+# SOURCES.md — 오픈소스 참고 프로젝트 및 데이터 출처 검증 기록 (v1.2 확장 코퍼스 반영)
 
-본 문서는 개발 초기 실제 HTTP 응답 및 라이선스 조사를 통해 검증한 외부 오픈소스 및 언어 데이터 출처를 기록한다. (검증일: 2026-11-26)
+본 문서는 개발 초기 및 대규모 어휘·문장 코퍼스 확장 단계에서 실제 HTTP 응답, SHA-256 체크섬, 라이선스 조사를 통해 검증한 외부 오픈소스 및 언어 데이터 출처를 기록한다. (최종 갱신일: 2026-11-26)
+
+---
 
 ## 1. 참고 오픈소스 소프트웨어 검증 결과
 
@@ -14,23 +16,50 @@
 | **KTouch** | https://invent.kde.org/education/ktouch | 200 OK | GPL-2.0-or-later | 담당 손가락 안내 표시 개념 참고 |
 | **Tux Typing** | https://github.com/tux4kids/tuxtype | 200 OK | GPL-2.0-or-later | 낙하 단어형 교육 게임 개념 참고 |
 
-## 2. 런타임 및 개발 라이브러리 검증 결과
+> **배제된 외부 저장소**: `https://github.com/savasy/TurkishWordFreq` (HTTP 200 확인, GitHub API 조회 결과 명시적 `LICENSE` 파일 없음 `None` 확인 → 라이선스 불명확 데이터 무단 사용 금지 원칙에 따라 재배포 대상에서 완전히 배제함).
 
-| 패키지 | 버전 (설치 검증) | 라이선스 | 플랫폼 호환성 및 비고 |
+---
+
+## 2. 런타임 및 빌드 라이브러리 검증 결과
+
+| 패키지 | 버전 (설치 검증) | 라이선스 | 용도 및 비고 |
 | :--- | :--- | :--- | :--- |
-| **Python 표준 라이브러리** (`sqlite3`, `wave`, `json`, `csv`, `unicodedata`) | 3.12.9 | PSF-2.0 | Windows 10/11, Linux x86-64/ARM64 기본 내장 |
-| **PySide6-Essentials** | 6.12.0 | LGPL-3.0-only | Windows x64 검증 완료. Linux x86-64/ARM64 PyPI wheel 또는 배포판 `python3-pyside6` 지원. 동적 링크(`--onedir`) 배포 준수. |
-| **pytest / pytest-qt** | 9.2.0 / 4.5.0 | MIT | 개발/테스트 전용 의존성 (배포 바이너리 미포함) |
+| **Python 표준 라이브러리** (`sqlite3`, `wave`, `gzip`, `bz2`, `json`, `csv`, `unicodedata`) | 3.12.9 | PSF-2.0 | 런타임 내장 |
+| **PySide6-Essentials** | 6.12.0 | LGPL-3.0-only | 런타임 GUI (`--onedir` 동적 링크 준수) |
+| **pytest / pytest-qt** | 9.2.0 / 4.5.0 | MIT | 개발·테스트 전용 (배포 미포함) |
+| **wordfreq** | 3.1+ | Apache-2.0 (코드) / CC BY-SA 4.0 (빈도 데이터) | 오프라인 사전 빌드 스크립트(`scripts/build_expanded_corpus.py`) 전용 |
 
-## 3. 키보드 배열 및 어휘·문장 데이터 출처
+---
 
-1. **터키어 Q 키보드 표준 (`layouts/turkish_q.json`)**
-   - 기준: 터키 표준원(TSE) TS 2117 및 Microsoft Windows `KBDTUQ` 물리/논리 키 매핑 명세 (사실적 표준 배열 정보, 저작권 제한 없음).
-2. **초기 검증용 터키어 단어 및 문장 시드 (`dictionaries/seed_words.json`, `dictionaries/seed_sentences.json`)**
-   - 초기 시스템 검증 및 오프라인 기본 제공을 위해 일상 고빈도 터키어 어휘와 영어·한국어 뜻, 일상 예문을 직접 큐레이션·검수하여 구축 (`CC0-1.0 / MIT` 자체 제작 검증 시드).
-   - 모든 행별 분류(`home_only`, `top_only`, `home_top`, `bottom_ratio`), 글자 수, 담당 손가락 비중은 `scripts/build_dictionary.py`를 통해 `turkish_q.json` 기준으로 100% 자동 계산·검증한다.
-3. **향후 대용량 확장(50,000+ 단어) 시 승인된 외부 공개 코퍼스 파이프라인**
-   - `rspeer/wordfreq` (https://github.com/rspeer/wordfreq, HTTP 200 확인): 코드 Apache-2.0 / 빈도 데이터 CC BY-SA 4.0 (SUBTLEX 등 저작자 표기 필수).
-   - `Kaikki.org / Wiktionary` (https://kaikki.org/dictionary/Turkish/): CC BY-SA 4.0 (터키어 품사·영/한 뜻 확장 시 출처 및 동일조건변경허락 고지 필수).
-   - `Tatoeba` (https://tatoeba.org): CC BY 2.0 FR (예문 확장 시 기여자/Tatoeba 출처 명시 필수).
-   - `savasy/TurkishWordFreq` (https://github.com/savasy/TurkishWordFreq, HTTP 200 확인): 저장소 내 명시적 LICENSE 파일 부재 여부 확인 후 라이선스 미명시 시 직접 재배포에서 제외하고 `wordfreq`/`Wiktionary` 검증 데이터만 사용한다.
+## 3. 수록 사전 및 문장·문단 코퍼스 출처 및 무결성 정보
+
+원본 파일별 정확한 바이트 크기와 SHA-256 전체 해시는 `dictionaries/corpus_manifest.json`에 자동 기록된다.
+
+### 3.1 초기 핵심 검증 시드 (`data_tier = 'verified_seed'`)
+- **파일**: `dictionaries/seed_words.json` (306단어), `dictionaries/seed_sentences.json` (15문장·문단)
+- **라이선스**: MIT / CC0-1.0 (프로젝트 자체 검수 제작)
+
+### 3.2 대규모 확장 터키어 어휘 및 영·한 뜻 데이터팩 (`data_tier = 'expanded'`)
+- **가공 배포 파일**: `dictionaries/expanded_words.jsonl.gz` (54,000단어, 시드 합산 **총 54,306단어**)
+- **원본 다운로드 출처 및 검증된 SHA-256 (앞 16자리)**:
+  1. **English Wiktionary — Turkish Extraction (Kaikki.org / wiktextract)**
+     - URL: `https://kaikki.org/dictionary/Turkish/kaikki.org-dictionary-Turkish.jsonl.gz` (`sha256: ccaa8909f6f6ad34...`)
+     - 라이선스: **CC BY-SA 4.0** (Wiktionary Contributors; extracted by Tatu Ylönen, kaikki.org)
+  2. **Turkish Wiktionary Raw Extraction (Kaikki.org / wiktextract)**
+     - URL: `https://kaikki.org/trwiktionary/raw-wiktextract-data.jsonl.gz` (`sha256: 8404795fcb0e7a67...`)
+     - 라이선스: **CC BY-SA 4.0** (Vikisözlük / Wiktionary Contributors)
+  3. **Korean Wiktionary Raw Extraction (Kaikki.org / wiktextract)**
+     - URL: `https://kaikki.org/kowiktionary/raw-wiktextract-data.jsonl.gz` (`sha256: 09d515e5f601058d...`)
+     - 라이선스: **CC BY-SA 4.0** (한국어 위키낱말사전 기여자)
+  4. **wordfreq Empirical Turkish Frequency List**
+     - URL: `https://github.com/rspeer/wordfreq`
+     - 라이선스: **Apache-2.0** (코드) / **CC BY-SA 4.0** (Exquisite Corpus / Luminoso Technologies / Robyn Speer; Wikipedia, SUBTLEX, OpenSubtitles 기반 빈도 순위)
+
+### 3.3 대규모 확장 문장 및 문단 데이터팩
+- **가공 배포 파일**: `dictionaries/expanded_sentences.jsonl.gz` (시드 합산 **총 3,975건**: 짧은 문장 2,408건, 긴 문장 1,204건, 문단 363건)
+- **원본 다운로드 출처 (Tatoeba Project Exports)**:
+  - `https://downloads.tatoeba.org/exports/per_language/tur/tur_sentences.tsv.bz2` (`sha256: 9da48b18a1df4876...`)
+  - `https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2` (`sha256: 0c4d3b18152bd650...`)
+  - `https://downloads.tatoeba.org/exports/per_language/kor/kor_sentences.tsv.bz2` (`sha256: 453d31fcd3e0b70b...`)
+  - `tur-eng_links.tsv.bz2`, `tur-kor_links.tsv.bz2`, `eng-kor_links.tsv.bz2`
+  - **라이선스**: **Creative Commons Attribution 2.0 France (CC BY 2.0 FR)** — Tatoeba.org 및 자원봉사 기여자 저작자 표시 준수.

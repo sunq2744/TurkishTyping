@@ -16,8 +16,8 @@
 - [x] `TASK-206` (`REQ-UI-02`): 라이트 / 다크 / 친근한 학습 3종 테마 시스템 (`ui/themes/theme_manager.py`) — `TC-26` 통과
 
 ## Phase 3: 사전 데이터, 커리큘럼, 출제 시스템 개발
-- [x] `TASK-301` (`REQ-LRN-03`, `REQ-LRN-05`): 초기 검증 터키어 단어 시드(306단어: 기본열 전용 46, 윗열 전용 20, 기본+윗열 153, 아랫열 고비중 45, 외래어 q/w/x 8 + 영/한 뜻 완비) 및 문장/문단 시드(15건) 자동 계산·적재 (`dictionaries/`, `scripts/build_dictionary.py`) — `TC-05`~`TC-08` 통과
-- [ ] `TASK-301B` (`REQ-LRN-03` 장기 목표): 검증된 라이선스 코퍼스(Wiktionary/Kaikki, Tatoeba, wordfreq) 기반 대규모 어휘(5,000 → 50,000+) 및 문장 데이터팩 단계적 확장
+- [x] `TASK-301` (`REQ-LRN-03`, `REQ-LRN-05`): 초기 검증 터키어 단어 시드(306단어) 및 문장/문단 시드(15건) 자동 계산·적재 (`dictionaries/`, `scripts/build_dictionary.py`) — `TC-05`~`TC-08` 통과
+- [x] `TASK-301B` (`REQ-LRN-03`, `REQ-LRN-05` 대규모 코퍼스 확장): 검증된 라이선스 코퍼스(`Kaikki/Wiktionary` CC BY-SA 4.0, `wordfreq` Apache-2.0/CC BY-SA 4.0, `Tatoeba` CC BY 2.0 FR) 기반 **총 54,306단어**(영어 뜻 22,432건, 한국어 뜻 9,278건 — 직접 매핑 2,717 + 단일어 품사일치 정렬 6,561, 허위 번역 0건) 및 **총 3,975문장·문단**(단문 2,408, 장문 1,204, 문단 363; 영어 번역 3,883건, 한국어 번역 2,494건) 구축·검증 완료 (`scripts/build_expanded_corpus.py`, `dictionaries/corpus_manifest.json`) — `TC-28`~`TC-32` 통과
 - [x] `TASK-302` (`REQ-LRN-03`, `REQ-LRN-06`): 자리별/길이별/빈도별/사용자 지정 키/제외 단어 필터 출제기 및 조건 부족 시 4대 대안 안내 (`core/lesson_generator.py`) — `TC-09`~`TC-11` 통과
 - [x] `TASK-303` (`REQ-LRN-01`): 14단계 추천 단계별 학습 커리큘럼 엔진 및 마지막 위치 이어하기 (`core/curriculum_engine.py`)
 - [x] `TASK-304` (`REQ-LRN-05`): `.txt` 파일 불러오기(`UTF-8` 및 `Windows-1254` 지원) 및 직접 붙여넣기 연습 — `TC-20` 통과

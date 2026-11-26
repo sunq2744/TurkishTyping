@@ -17,6 +17,8 @@ from core.statistics import StatisticsService
 from database.db_manager import DatabaseManager
 from database.repositories import RepositoryBundle
 
+_CORPUS_MEMORY_CACHE: Dict[str, Any] = {}
+
 
 class AppSessionManager:
     """Wires database, active profile, dictionary seeding, engines, i18n, and sounds."""
@@ -44,15 +46,48 @@ class AppSessionManager:
         self.refresh_daily_diagnosis()
 
     def _ensure_seed_data(self) -> None:
-        if self.repo.count_words() == 0:
-            words_file = self.root_dir / "dictionaries" / "seed_words.json"
-            sents_file = self.root_dir / "dictionaries" / "seed_sentences.json"
-            if words_file.exists():
-                words = json.loads(words_file.read_text(encoding="utf-8"))
-                self.repo.bulk_upsert_words(words)
-            if sents_file.exists():
-                sents = json.loads(sents_file.read_text(encoding="utf-8"))
-                self.repo.bulk_upsert_sentences(sents)
+        import gzip
+
+        dict_dir = self.root_dir / "dictionaries"
+        manifest_path = dict_dir / "corpus_manifest.json"
+        target_version = "seed_v1.1"
+        if manifest_path.exists():
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                target_version = str(manifest.get("corpus_version", "expanded_v1.2"))
+            except Exception:
+                target_version = "expanded_v1.2"
+
+        loaded_version = self.repo.get_dataset_metadata("corpus_version")
+        if self.repo.count_words() > 0 and loaded_version == target_version:
+            return
+
+        # 1. Always load verified hand-curated seed first (data_tier='verified_seed')
+        words_file = dict_dir / "seed_words.json"
+        sents_file = dict_dir / "seed_sentences.json"
+        if words_file.exists():
+            self.repo.bulk_upsert_words(json.loads(words_file.read_text(encoding="utf-8")))
+        if sents_file.exists():
+            self.repo.bulk_upsert_sentences(json.loads(sents_file.read_text(encoding="utf-8")))
+
+        # 2. Load expanded verified corpus packs if built (data_tier='expanded')
+        exp_words_gz = dict_dir / "expanded_words.jsonl.gz"
+        if exp_words_gz.exists():
+            if "exp_words" not in _CORPUS_MEMORY_CACHE:
+                with gzip.open(exp_words_gz, "rt", encoding="utf-8") as f:
+                    _CORPUS_MEMORY_CACHE["exp_words"] = [json.loads(line) for line in f if line.strip()]
+            all_exp_words = _CORPUS_MEMORY_CACHE["exp_words"]
+            for i in range(0, len(all_exp_words), 15000):
+                self.repo.bulk_upsert_words(all_exp_words[i : i + 15000])
+
+        exp_sents_gz = dict_dir / "expanded_sentences.jsonl.gz"
+        if exp_sents_gz.exists():
+            if "exp_sents" not in _CORPUS_MEMORY_CACHE:
+                with gzip.open(exp_sents_gz, "rt", encoding="utf-8") as f:
+                    _CORPUS_MEMORY_CACHE["exp_sents"] = [json.loads(line) for line in f if line.strip()]
+            self.repo.bulk_upsert_sentences(_CORPUS_MEMORY_CACHE["exp_sents"])
+
+        self.repo.set_dataset_metadata("corpus_version", target_version)
 
     @property
     def profile_id(self) -> int:

@@ -1,0 +1,87 @@
+{
+  "corpus_version": "expanded_v1.2",
+  "built_at": "2026-11-26T17:21:52",
+  "word_counts": {
+    "seed_verified_words": 306,
+    "expanded_words": 54000,
+    "total_words": 54306,
+    "verified_en_words_total": 22432,
+    "verified_ko_direct_words": 2717,
+    "verified_ko_pos_aligned_words": 6561,
+    "verified_ko_words_total": 9278,
+    "active_home_only": 294,
+    "active_top_only": 118,
+    "active_home_top": 6118,
+    "active_bottom_heavy_50pct": 1056,
+    "proper_person_separated": 1751,
+    "proper_place_separated": 1493,
+    "loanwords_flagged": 3057,
+    "rare_words_separated": 17549
+  },
+  "sentence_counts": {
+    "short_sentences": 2408,
+    "long_sentences": 1204,
+    "paragraphs": 363,
+    "total_sentences": 3975,
+    "sentences_with_en": 3883,
+    "sentences_with_ko": 2494
+  },
+  "sources_and_licenses": [
+    {
+      "name": "Kaikki.org Wiktionary Extractions (enwiktionary Turkish, trwiktionary, kowiktionary)",
+      "url": "https://kaikki.org/dictionary/rawdata.html",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "Wiktionary contributors, extracted via wiktextract by Tatu Ylönen (kaikki.org)"
+    },
+    {
+      "name": "wordfreq (Turkish empirical frequency ranks)",
+      "url": "https://github.com/rspeer/wordfreq",
+      "license": "Apache-2.0 (code) / CC-BY-SA-4.0 (Exquisite Corpus / SUBTLEX / Wikipedia / OpenSubtitles frequency data)",
+      "attribution": "Robyn Speer / Luminoso Technologies"
+    },
+    {
+      "name": "Tatoeba Project (tur, eng, kor sentences & translation links)",
+      "url": "https://tatoeba.org/en/downloads",
+      "license": "CC-BY-2.0-FR",
+      "attribution": "Tatoeba.org and its volunteer contributors"
+    }
+  ],
+  "raw_input_checksums": {
+    "eng-kor_links.tsv.bz2": {
+      "size_bytes": 69137,
+      "sha256": "0e71f43c7f7ca7e0059da9d968a241848626f5878b3da5b7d99e2067a1a03c60"
+    },
+    "eng_sentences.tsv.bz2": {
+      "size_bytes": 24954390,
+      "sha256": "0c4d3b18152bd6507bbf77ab690532b25de1e60da950f68705b3c88935c01fb4"
+    },
+    "kaikki_kowikt.jsonl.gz": {
+      "size_bytes": 28335452,
+      "sha256": "09d515e5f601058d0548c5cc712bf8c20b13ea6d68e5a075476ae43eb24de250"
+    },
+    "kaikki_tr_enwikt.jsonl.gz": {
+      "size_bytes": 38129580,
+      "sha256": "ccaa8909f6f6ad3403d5891cbbd94799b56c67176d18967502f20baa29a6cb32"
+    },
+    "kaikki_trwikt.jsonl.gz": {
+      "size_bytes": 45899849,
+      "sha256": "8404795fcb0e7a675e64bdfa4b157a896f537678b9202329cbfa4d811352be65"
+    },
+    "kor_sentences.tsv.bz2": {
+      "size_bytes": 194375,
+      "sha256": "453d31fcd3e0b70b113f18048d143352dc2582a5aeb5981c50eb2f0246ef652c"
+    },
+    "tur-eng_links.tsv.bz2": {
+      "size_bytes": 4224405,
+      "sha256": "16416ed20fcf36d07fcc8d545adc96ebb12f2b8af312a660d4d013feca0d1ca6"
+    },
+    "tur-kor_links.tsv.bz2": {
+      "size_bytes": 1608,
+      "sha256": "0f9ba1ca0fa75d95bbd287a3b0f0f99cceb006bdf39103dc3f1cc3b543174475"
+    },
+    "tur_sentences.tsv.bz2": {
+      "size_bytes": 8592686,
+      "sha256": "9da48b18a1df487666dba02e6e5d03d92566536e9462ea3a4fefbffb33ce1862"
+    }
+  }
+}

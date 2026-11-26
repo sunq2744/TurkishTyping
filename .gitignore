@@ -19,6 +19,7 @@ dist/
 # Local runtime user data & backups
 user_data/
 portable_data/
+data/raw_corpora/
 *.db
 *.db-shm
 *.db-wal

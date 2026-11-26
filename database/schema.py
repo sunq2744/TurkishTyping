@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Dict, List
 
-LATEST_SCHEMA_VERSION = 2
+LATEST_SCHEMA_VERSION = 3
 
 MIGRATIONS: Dict[int, List[str]] = {
     1: [
@@ -258,5 +258,13 @@ MIGRATIONS: Dict[int, List[str]] = {
             updated_at TEXT NOT NULL
         );
         """
+    ],
+    3: [
+        # Non-destructive v3 migration supporting 50,000+ expanded corpus classification (proper_type, rare, vulgar)
+        "ALTER TABLE words ADD COLUMN proper_type TEXT NOT NULL DEFAULT '';",
+        "ALTER TABLE words ADD COLUMN is_vulgar INTEGER NOT NULL DEFAULT 0;",
+        "ALTER TABLE words ADD COLUMN is_rare INTEGER NOT NULL DEFAULT 0;",
+        "CREATE INDEX IF NOT EXISTS idx_words_filtering ON words(is_vulgar, is_proper, is_rare, freq_rank);",
+        "CREATE INDEX IF NOT EXISTS idx_sentences_length_type ON sentences(length_type);",
     ],
 }

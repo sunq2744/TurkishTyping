@@ -52,6 +52,7 @@ class RepositoryBundle:
 
     def __init__(self, db: DatabaseManager) -> None:
         self.db = db
+        self._words_cache: Optional[List[Dict[str, Any]]] = None
 
     # ---------------- Profiles & Settings ----------------
     def ensure_default_profile(self, default_name: str = "기본 학습자") -> Dict[str, Any]:
@@ -172,114 +173,207 @@ class RepositoryBundle:
             self.db.conn.execute("DELETE FROM presets WHERE profile_id = ? AND name = ?;", (profile_id, name))
 
     # ---------------- Dictionary & Sentences ----------------
+    def get_dataset_metadata(self, key: str) -> Optional[str]:
+        row = self.db.conn.execute("SELECT value FROM dataset_metadata WHERE key = ?;", (key,)).fetchone()
+        return str(row["value"]) if row else None
+
+    def set_dataset_metadata(self, key: str, value: str) -> None:
+        now = datetime.now().isoformat(timespec="seconds")
+        with self.db.conn:
+            self.db.conn.execute(
+                """
+                INSERT INTO dataset_metadata(key, value, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+                """,
+                (key, value, now),
+            )
+
     def count_words(self) -> int:
         row = self.db.conn.execute("SELECT COUNT(*) AS c FROM words;").fetchone()
         return int(row["c"]) if row else 0
 
     def get_dataset_counts(self) -> Dict[str, int]:
         w_total = self.count_words()
+        w_seed = self.db.conn.execute("SELECT COUNT(*) AS c FROM words WHERE data_tier = 'verified_seed';").fetchone()["c"]
+        w_exp = self.db.conn.execute("SELECT COUNT(*) AS c FROM words WHERE data_tier = 'expanded';").fetchone()["c"]
         w_en = self.db.conn.execute("SELECT COUNT(*) AS c FROM words WHERE meaning_en != '';").fetchone()["c"]
         w_ko = self.db.conn.execute("SELECT COUNT(*) AS c FROM words WHERE meaning_ko != '';").fetchone()["c"]
+        w_proper = self.db.conn.execute("SELECT COUNT(*) AS c FROM words WHERE is_proper = 1;").fetchone()["c"]
+        w_loan = self.db.conn.execute("SELECT COUNT(*) AS c FROM words WHERE is_loanword = 1;").fetchone()["c"]
         s_total = self.db.conn.execute("SELECT COUNT(*) AS c FROM sentences;").fetchone()["c"]
+        s_short = self.db.conn.execute("SELECT COUNT(*) AS c FROM sentences WHERE length_type = 'short';").fetchone()["c"]
+        s_long = self.db.conn.execute("SELECT COUNT(*) AS c FROM sentences WHERE length_type = 'long';").fetchone()["c"]
+        s_para = self.db.conn.execute("SELECT COUNT(*) AS c FROM sentences WHERE length_type = 'paragraph';").fetchone()["c"]
         return {
             "total_words": int(w_total),
+            "seed_words": int(w_seed),
+            "expanded_words": int(w_exp),
             "verified_en_words": int(w_en),
             "verified_ko_words": int(w_ko),
+            "proper_nouns": int(w_proper),
+            "loanwords": int(w_loan),
             "total_sentences": int(s_total),
+            "short_sentences": int(s_short),
+            "long_sentences": int(s_long),
+            "paragraphs": int(s_para),
         }
 
     def bulk_upsert_words(self, entries: List[Dict[str, Any]]) -> int:
-        inserted = 0
-        with self.db.conn:
-            for item in entries:
-                w = normalize_tr(item["word"].strip())
-                if not w:
-                    continue
-                m = analyze_word_metrics(w)
-                self.db.conn.execute(
-                    """
-                    INSERT INTO words(
-                        word, normalized, length, case_type, freq_rank,
-                        meaning_en, meaning_ko, pos, category, is_loanword, is_proper,
-                        unique_chars, char_counts_json,
-                        home_count, top_count, bottom_count,
-                        home_ratio, top_ratio, bottom_ratio,
-                        left_ratio, right_ratio, fingers_json, row_class,
-                        source, license, data_tier
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(word) DO UPDATE SET
-                        freq_rank = excluded.freq_rank,
-                        meaning_en = CASE WHEN excluded.meaning_en != '' THEN excluded.meaning_en ELSE words.meaning_en END,
-                        meaning_ko = CASE WHEN excluded.meaning_ko != '' THEN excluded.meaning_ko ELSE words.meaning_ko END,
-                        category = excluded.category,
-                        row_class = excluded.row_class,
-                        bottom_ratio = excluded.bottom_ratio;
-                    """,
-                    (
-                        m["word"], m["normalized"], m["length"], m["case_type"], int(item.get("freq_rank", 5000)),
-                        item.get("meaning_en", ""), item.get("meaning_ko", ""),
-                        item.get("pos", "noun"), item.get("category", "daily"),
-                        int(item.get("is_loanword", m["has_loan_chars"])), int(item.get("is_proper", 0)),
-                        m["unique_chars"], json.dumps(m["char_counts"], ensure_ascii=False),
-                        m["home_count"], m["top_count"], m["bottom_count"],
-                        m["home_ratio"], m["top_ratio"], m["bottom_ratio"],
-                        m["left_ratio"], m["right_ratio"], json.dumps(m["fingers"], ensure_ascii=False),
-                        m["row_class"],
-                        item.get("source", "verified_seed"), item.get("license", "MIT/CC0-1.0"),
-                        item.get("data_tier", "verified_seed"),
-                    ),
+        rows_to_insert = []
+        for item in entries:
+            w = normalize_tr(item["word"].strip())
+            if not w:
+                continue
+            if "row_class" in item and "bottom_ratio" in item and "unique_chars" in item:
+                m = item
+                char_counts_str = (
+                    item["char_counts_json"]
+                    if "char_counts_json" in item
+                    else json.dumps(item.get("char_counts", {}), ensure_ascii=False)
                 )
-                inserted += 1
-        return inserted
+                fingers_str = (
+                    item["fingers_json"]
+                    if "fingers_json" in item
+                    else json.dumps(item.get("fingers", {}), ensure_ascii=False)
+                )
+                has_loan = bool(item.get("is_loanword", 0))
+            else:
+                m = analyze_word_metrics(w)
+                char_counts_str = json.dumps(m["char_counts"], ensure_ascii=False)
+                fingers_str = json.dumps(m["fingers"], ensure_ascii=False)
+                has_loan = m["has_loan_chars"]
+
+            rows_to_insert.append((
+                m["word"], m.get("normalized", w), int(m["length"]), m["case_type"], int(item.get("freq_rank", 50000)),
+                item.get("meaning_en", ""), item.get("meaning_ko", ""),
+                item.get("pos", "noun"), item.get("category", "daily"),
+                int(item.get("is_loanword", has_loan)), int(item.get("is_proper", 0)),
+                item.get("proper_type", ""), int(item.get("is_vulgar", 0)), int(item.get("is_rare", 0)),
+                m["unique_chars"], char_counts_str,
+                int(m["home_count"]), int(m["top_count"]), int(m["bottom_count"]),
+                float(m["home_ratio"]), float(m["top_ratio"]), float(m["bottom_ratio"]),
+                float(m["left_ratio"]), float(m["right_ratio"]), fingers_str,
+                m["row_class"],
+                item.get("source", "verified_seed"), item.get("license", "MIT/CC0-1.0"),
+                item.get("data_tier", "verified_seed"),
+            ))
+
+        if not rows_to_insert:
+            return 0
+
+        with self.db.conn:
+            self.db.conn.executemany(
+                """
+                INSERT INTO words(
+                    word, normalized, length, case_type, freq_rank,
+                    meaning_en, meaning_ko, pos, category, is_loanword, is_proper,
+                    proper_type, is_vulgar, is_rare,
+                    unique_chars, char_counts_json,
+                    home_count, top_count, bottom_count,
+                    home_ratio, top_ratio, bottom_ratio,
+                    left_ratio, right_ratio, fingers_json, row_class,
+                    source, license, data_tier
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(word) DO UPDATE SET
+                    freq_rank = MIN(words.freq_rank, excluded.freq_rank),
+                    meaning_en = CASE WHEN words.meaning_en != '' AND words.data_tier = 'verified_seed' THEN words.meaning_en
+                                      WHEN excluded.meaning_en != '' THEN excluded.meaning_en
+                                      ELSE words.meaning_en END,
+                    meaning_ko = CASE WHEN words.meaning_ko != '' AND words.data_tier = 'verified_seed' THEN words.meaning_ko
+                                      WHEN excluded.meaning_ko != '' THEN excluded.meaning_ko
+                                      ELSE words.meaning_ko END,
+                    is_vulgar = MAX(words.is_vulgar, excluded.is_vulgar),
+                    is_proper = CASE WHEN words.data_tier = 'verified_seed' THEN words.is_proper ELSE excluded.is_proper END,
+                    proper_type = CASE WHEN excluded.proper_type != '' THEN excluded.proper_type ELSE words.proper_type END,
+                    is_rare = CASE WHEN words.data_tier = 'verified_seed' THEN 0 ELSE excluded.is_rare END,
+                    row_class = excluded.row_class,
+                    bottom_ratio = excluded.bottom_ratio;
+                """,
+                rows_to_insert,
+            )
+        self._words_cache = None
+        return len(rows_to_insert)
 
     def bulk_upsert_sentences(self, entries: List[Dict[str, Any]]) -> int:
-        inserted = 0
+        rows_to_insert = []
+        for item in entries:
+            txt = normalize_tr(item["text_tr"].strip())
+            if not txt:
+                continue
+            ltype = item.get("length_type")
+            if not ltype:
+                if len(txt) <= 60:
+                    ltype = "short"
+                elif len(txt) <= 155:
+                    ltype = "long"
+                else:
+                    ltype = "paragraph"
+            rows_to_insert.append((
+                txt, ltype, len(txt),
+                item.get("meaning_en", ""), item.get("meaning_ko", ""),
+                item.get("category", "daily"),
+                item.get("source", "verified_seed"), item.get("license", "MIT/CC0-1.0"),
+            ))
+        if not rows_to_insert:
+            return 0
         with self.db.conn:
-            for item in entries:
-                txt = normalize_tr(item["text_tr"].strip())
-                if not txt:
-                    continue
-                ltype = item.get("length_type")
-                if not ltype:
-                    if len(txt) <= 55:
-                        ltype = "short"
-                    elif len(txt) <= 130:
-                        ltype = "long"
-                    else:
-                        ltype = "paragraph"
-                self.db.conn.execute(
-                    """
-                    INSERT INTO sentences(text_tr, length_type, char_length, meaning_en, meaning_ko, category, source, license)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(text_tr) DO UPDATE SET
-                        meaning_en = excluded.meaning_en,
-                        meaning_ko = excluded.meaning_ko,
-                        length_type = excluded.length_type;
-                    """,
-                    (
-                        txt, ltype, len(txt),
-                        item.get("meaning_en", ""), item.get("meaning_ko", ""),
-                        item.get("category", "daily"),
-                        item.get("source", "verified_seed"), item.get("license", "MIT/CC0-1.0"),
-                    ),
-                )
-                inserted += 1
-        return inserted
+            self.db.conn.executemany(
+                """
+                INSERT INTO sentences(text_tr, length_type, char_length, meaning_en, meaning_ko, category, source, license)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(text_tr) DO UPDATE SET
+                    meaning_en = CASE WHEN excluded.meaning_en != '' THEN excluded.meaning_en ELSE sentences.meaning_en END,
+                    meaning_ko = CASE WHEN excluded.meaning_ko != '' THEN excluded.meaning_ko ELSE sentences.meaning_ko END,
+                    length_type = excluded.length_type;
+                """,
+                rows_to_insert,
+            )
+        return len(rows_to_insert)
 
-    def query_words_pool(self, profile_id: int, include_user_words: bool = True, include_proper: bool = False) -> List[Dict[str, Any]]:
-        """Return candidate words while strictly excluding profile's `excluded_words` (never deletes from `words`)."""
+    def _ensure_words_cache(self) -> List[Dict[str, Any]]:
+        if self._words_cache is None:
+            cur = self.db.conn.execute(
+                """
+                SELECT word, length, freq_rank, meaning_en, meaning_ko, pos, category,
+                       is_loanword, is_proper, proper_type, is_vulgar, is_rare,
+                       bottom_ratio, row_class, data_tier
+                FROM words
+                WHERE is_vulgar = 0
+                ORDER BY freq_rank ASC, id ASC;
+                """
+            )
+            self._words_cache = [dict(r) for r in cur.fetchall()]
+        return self._words_cache
+
+    def query_words_pool(
+        self,
+        profile_id: int,
+        include_user_words: bool = True,
+        include_proper: bool = False,
+        include_rare: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """
+        Return candidate words while strictly excluding:
+        - vulgar/profane entries (`is_vulgar = 1` ALWAYS excluded)
+        - proper nouns (`is_proper = 1` unless `include_proper=True`)
+        - very rare/archaic entries (`is_rare = 1` unless `include_rare=True`)
+        - profile's `excluded_words` (never deletes from `words` table)
+        """
         excluded = self.get_excluded_words_set(profile_id)
-        proper_clause = "" if include_proper else "WHERE is_proper = 0"
-        cur = self.db.conn.execute(f"SELECT * FROM words {proper_clause} ORDER BY freq_rank ASC, id ASC;")
+        base_rows = self._ensure_words_cache()
         pool: List[Dict[str, Any]] = []
         seen: Set[str] = set()
-        for r in cur.fetchall():
-            d = dict(r)
-            w_low = tr_lower(d["word"])
-            if d["word"] in excluded or w_low in excluded:
+        for d in base_rows:
+            if not include_proper and d.get("is_proper"):
+                continue
+            if not include_rare and d.get("is_rare"):
+                continue
+            w_str = d["word"]
+            if excluded and (w_str in excluded or tr_lower(w_str) in excluded):
                 continue
             pool.append(d)
-            seen.add(d["word"])
+            seen.add(w_str)
 
         if include_user_words:
             for uw in self.list_user_words(profile_id):
@@ -296,10 +390,9 @@ class RepositoryBundle:
                     "category": uw["category"],
                     "is_loanword": int(m["has_loan_chars"]),
                     "is_proper": 0,
-                    "char_counts_json": json.dumps(m["char_counts"], ensure_ascii=False),
-                    "fingers_json": json.dumps(m["fingers"], ensure_ascii=False),
-                    "source": "user_custom",
-                    "license": "user",
+                    "proper_type": "",
+                    "is_vulgar": 0,
+                    "is_rare": 0,
                     "data_tier": "user_custom",
                 })
         return pool
@@ -335,26 +428,30 @@ class RepositoryBundle:
         return filtered
 
     def lookup_word_meanings(self, profile_id: int, words_list: List[str]) -> Dict[str, Dict[str, str]]:
-        """Return verified meanings map `{word: {'en': ..., 'ko': ...}}` without fabricating missing ones."""
+        """Return verified meanings map `{word: {'en': ..., 'ko': ...}}` safely chunked against SQLITE_MAX_VARIABLE_NUMBER."""
         if not words_list:
             return {}
         result: Dict[str, Dict[str, str]] = {}
-        placeholders = ",".join("?" for _ in words_list)
-        lowered_map = {tr_lower(w): w for w in words_list}
-        params = list(set(words_list) | set(lowered_map.keys()))
-        ph2 = ",".join("?" for _ in params)
+        params = list({w for w in words_list if w} | {tr_lower(w) for w in words_list if w})
+        chunk_size = 800
+        for i in range(0, len(params), chunk_size):
+            batch = params[i : i + chunk_size]
+            ph = ",".join("?" for _ in batch)
+            for r in self.db.conn.execute(
+                f"SELECT word, meaning_en, meaning_ko FROM words WHERE word IN ({ph});", batch
+            ).fetchall():
+                result[r["word"]] = {"en": r["meaning_en"], "ko": r["meaning_ko"]}
+                result[tr_lower(r["word"])] = {"en": r["meaning_en"], "ko": r["meaning_ko"]}
 
-        for r in self.db.conn.execute(
-            f"SELECT word, meaning_en, meaning_ko FROM words WHERE word IN ({ph2});", params
-        ).fetchall():
-            result[r["word"]] = {"en": r["meaning_en"], "ko": r["meaning_ko"]}
-            result[tr_lower(r["word"])] = {"en": r["meaning_en"], "ko": r["meaning_ko"]}
-
-        for r in self.db.conn.execute(
-            f"SELECT word, meaning_en, meaning_ko FROM user_words WHERE profile_id = ? AND word IN ({placeholders});",
-            [profile_id, *words_list],
-        ).fetchall():
-            result[r["word"]] = {"en": r["meaning_en"], "ko": r["meaning_ko"]}
+        unique_words = list({w for w in words_list if w})
+        for i in range(0, len(unique_words), chunk_size):
+            batch = unique_words[i : i + chunk_size]
+            ph = ",".join("?" for _ in batch)
+            for r in self.db.conn.execute(
+                f"SELECT word, meaning_en, meaning_ko FROM user_words WHERE profile_id = ? AND word IN ({ph});",
+                [profile_id, *batch],
+            ).fetchall():
+                result[r["word"]] = {"en": r["meaning_en"], "ko": r["meaning_ko"]}
         return result
 
     # ---------------- Wordbook: Favorites, Excluded Words, Custom Words ----------------
@@ -430,15 +527,14 @@ class RepositoryBundle:
     def add_user_word(
         self, profile_id: int, word: str, meaning_en: str = "", meaning_ko: str = "", category: str = "custom"
     ) -> Tuple[bool, str]:
-        """Add custom word with automatic duplicate detection against user_words & dictionary."""
+        """Add custom word to personal wordbook with automatic duplicate detection within profile user_words."""
         w = normalize_tr(word.strip())
         if not w:
             return False, "empty"
         dup_user = self.db.conn.execute(
             "SELECT 1 FROM user_words WHERE profile_id = ? AND word = ?;", (profile_id, w)
         ).fetchone()
-        dup_dict = self.db.conn.execute("SELECT 1 FROM words WHERE word = ?;", (w,)).fetchone()
-        if dup_user or dup_dict:
+        if dup_user:
             return False, "duplicate"
         with self.db.conn:
             self.db.conn.execute(
