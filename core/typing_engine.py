@@ -40,6 +40,8 @@ class SessionMetrics:
     is_completed: bool
     prompt_hash: str
     char_events: List[KeystrokeEvent] = field(default_factory=list)
+    keystroke_accuracy: float = 100.0
+    error_rate: float = 0.0
 
 
 class TypingEngine:
@@ -237,8 +239,13 @@ class TypingEngine:
     def get_metrics(self, now: Optional[float] = None) -> SessionMetrics:
         active_ms = self.get_active_ms(now)
         minutes = active_ms / 60000.0
-        # Avoid unrealistic astronomical WPM on the very first keystroke (< 250ms elapsed)
-        effective_minutes = max(minutes, 1.0 / 240.0) if self.correct_keystrokes > 0 and active_ms > 0 else 0.0
+        # Instant yet realistic speed feedback even on the very first keystroke (before 2nd key delta arrives)
+        if self.correct_keystrokes <= 0:
+            effective_minutes = 0.0
+        elif self.correct_keystrokes == 1 and active_ms < 450.0:
+            effective_minutes = max(minutes, 0.50 / 60.0)
+        else:
+            effective_minutes = max(minutes, 1.0 / 240.0)
 
         cpm = (self.correct_keystrokes / effective_minutes) if effective_minutes > 0 else 0.0
         wpm = ((self.correct_keystrokes / 5.0) / effective_minutes) if effective_minutes > 0 else 0.0
@@ -250,14 +257,25 @@ class TypingEngine:
         else:
             first_acc = 100.0
 
-        if len(self.typed_buffer) > 0:
+        if self.total_keystrokes > 0:
+            keystroke_acc = (self.correct_keystrokes / self.total_keystrokes) * 100.0
+            err_rate = (self.error_keystrokes / self.total_keystrokes) * 100.0
+        else:
+            keystroke_acc = 100.0
+            err_rate = 0.0
+
+        # In accuracy_first mode, wrong chars block cursor and never enter typed_buffer,
+        # so final_accuracy MUST reflect real keystroke accuracy (never falsely stuck at 100%!).
+        if self.mode == "accuracy_first":
+            final_acc = keystroke_acc
+        elif len(self.typed_buffer) > 0:
             matched = sum(
                 1 for idx, ch in enumerate(self.typed_buffer)
                 if idx < len(self.target_text) and ch == self.target_text[idx]
             )
             final_acc = (matched / len(self.typed_buffer)) * 100.0
-        elif self.total_keystrokes > 0 and self.error_keystrokes > 0:
-            final_acc = (self.correct_keystrokes / self.total_keystrokes) * 100.0
+        elif self.total_keystrokes > 0:
+            final_acc = keystroke_acc
         else:
             final_acc = 100.0
 
@@ -275,4 +293,6 @@ class TypingEngine:
             is_completed=self.is_completed,
             prompt_hash=self.prompt_hash,
             char_events=list(self.events),
+            keystroke_accuracy=round(keystroke_acc, 2),
+            error_rate=round(err_rate, 2),
         )

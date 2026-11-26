@@ -1162,6 +1162,12 @@ LANG_PACKS: Dict[str, Dict[str, str]] = {
 
 
 def build_all_locales() -> int:
+    try:
+        from scripts.update_locales_v13 import V13_PACKS
+        EN.update(V13_PACKS["en"])
+        KO.update(V13_PACKS["ko"])
+    except Exception:
+        pass
     LOCALES_DIR.mkdir(parents=True, exist_ok=True)
     all_codes = ["en", *LANG_PACKS.keys()]
     for code in all_codes:

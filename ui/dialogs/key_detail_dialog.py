@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from core.i18n import SUPPORTED_LANGUAGES
 from core.mastery_engine import MASTERY_BADGES
 from core.session_manager import AppSessionManager
+from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width
 
 
@@ -325,6 +326,16 @@ class KeyboardSetupWizardDialog(QDialog):
         s_layout.addWidget(self.detect_feedback_lbl)
         root.addWidget(steps_card)
 
+        self.wiz_kb = KeyboardWidget(self.app_mgr.kb_engine, self)
+        self.wiz_kb.setMaximumHeight(185)
+        self.wiz_kb.configure(
+            physical_type=self.detected_phys,
+            color_mode="mono",
+            dashboard_full_active=True,
+            show_finger_guide=False,
+        )
+        root.addWidget(self.wiz_kb)
+
         # Final manual confirmation / override row
         confirm_card = QFrame()
         confirm_card.setObjectName("Card")
@@ -391,10 +402,32 @@ class KeyboardSetupWizardDialog(QDialog):
 
     def _refresh_step_marks(self) -> None:
         t = self.app_mgr.i18n.t
-        self.lbl_s1.setText(f"{'✓' if self.lshift_ok else '○'} {t('wiz_s1_lshift')}")
-        self.lbl_s2.setText(f"{'✓' if self.rshift_ok else '○'} {t('wiz_s2_rshift')}")
-        self.lbl_s3.setText(f"{'✓' if self.iso_step_done else '○'} {t('wiz_s3_iso')}")
-        self.lbl_s4.setText(f"{'✓' if self.tr_verify_done else '○'} {t('wiz_s4_verify')}")
+        states = [self.lshift_ok, self.rshift_ok, self.iso_step_done, self.tr_verify_done]
+        active_idx = next((i for i, done in enumerate(states) if not done), 4)
+        labels = [
+            (self.lbl_s1, t("wiz_s1_lshift")),
+            (self.lbl_s2, t("wiz_s2_rshift")),
+            (self.lbl_s3, t("wiz_s3_iso")),
+            (self.lbl_s4, t("wiz_s4_verify")),
+        ]
+        for idx, (lbl, txt) in enumerate(labels):
+            if states[idx]:
+                lbl.setText(f"✓ {txt}")
+                lbl.setStyleSheet("color: #10B981; font-weight: 600;")
+            elif idx == active_idx:
+                lbl.setText(f"▶ {txt}")
+                lbl.setStyleSheet("color: #2563EB; font-weight: bold;")
+            else:
+                lbl.setText(f"○ {txt}")
+                lbl.setStyleSheet("")
+
+        self.wiz_kb.configure(physical_type=("iso" if active_idx == 2 else self.detected_phys))
+        if active_idx == 2:
+            self.wiz_kb.set_state(next_target_char="<")
+        elif active_idx == 3:
+            self.wiz_kb.set_state(next_target_char="ş")
+        else:
+            self.wiz_kb.set_state(next_target_char=None)
 
     def _set_physical_choice(self, phys: str) -> None:
         self.detected_phys = phys

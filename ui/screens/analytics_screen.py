@@ -81,8 +81,19 @@ class AnalyticsScreen(QWidget):
             self.period_combo.addItem("", code)
         self.period_combo.currentIndexChanged.connect(self.refresh)
 
+        self.mode_combo = make_adaptive_combo(self, 12)
+        self._mode_items = [
+            ("src_all", "all"),
+            ("src_practice", "practice"),
+            ("src_game", "game"),
+        ]
+        for _, code in self._mode_items:
+            self.mode_combo.addItem("", code)
+        self.mode_combo.currentIndexChanged.connect(self.refresh)
+
         filter_bar.addWidget(self.view_combo)
         filter_bar.addWidget(self.period_combo)
+        filter_bar.addWidget(self.mode_combo)
         top_row.addWidget(self.title_lbl, 1)
         top_row.addLayout(filter_bar)
         root.addLayout(top_row)
@@ -134,6 +145,22 @@ class AnalyticsScreen(QWidget):
             lbl.setStyleSheet("font-weight: 600;")
         root.addWidget(kpi_card)
 
+        # Game Performance & Unlocked Achievements Strip
+        extra_card = QFrame()
+        extra_card.setObjectName("Card")
+        extra_layout = QVBoxLayout(extra_card)
+        extra_layout.setContentsMargins(14, 10, 14, 10)
+        extra_layout.setSpacing(4)
+        self.game_summary_lbl = QLabel()
+        self.game_summary_lbl.setWordWrap(True)
+        self.game_summary_lbl.setStyleSheet("font-weight: 600;")
+        self.ach_badges_lbl = QLabel()
+        self.ach_badges_lbl.setWordWrap(True)
+        self.ach_badges_lbl.setStyleSheet("font-size: 12px;")
+        extra_layout.addWidget(self.game_summary_lbl)
+        extra_layout.addWidget(self.ach_badges_lbl)
+        root.addWidget(extra_card)
+
         # Responsive Charts Box
         self.charts_box = QBoxLayout(QBoxLayout.LeftToRight)
         self.growth_chart = LineTrendChart(parent=self)
@@ -165,7 +192,11 @@ class AnalyticsScreen(QWidget):
 
     def retranslate_ui(self) -> None:
         t = self.app_mgr.i18n.t
-        for cb, items in ((self.view_combo, self._view_items), (self.period_combo, self._period_items)):
+        for cb, items in (
+            (self.view_combo, self._view_items),
+            (self.period_combo, self._period_items),
+            (self.mode_combo, self._mode_items),
+        ):
             cb.blockSignals(True)
             for idx, (k, _) in enumerate(items):
                 cb.setItemText(idx, t(k))
@@ -183,7 +214,8 @@ class AnalyticsScreen(QWidget):
         self.hint_lbl.setText(t("analytics_click_hint"))
 
         period = self.period_combo.currentData() or "all"
-        summary = self.app_mgr.stats_service.get_dashboard_summary(self.app_mgr.profile_id, period=period)
+        mode_flt = self.mode_combo.currentData() or "all"
+        summary = self.app_mgr.stats_service.get_dashboard_summary(self.app_mgr.profile_id, period=period, mode_filter=mode_flt)
 
         kpis = [
             t("kpi_speed", wpm=summary["avg_wpm"], cpm=summary["avg_cpm"]),
@@ -197,6 +229,23 @@ class AnalyticsScreen(QWidget):
         ]
         for lbl, txt in zip(self.kpi_labels, kpis):
             lbl.setText(txt)
+
+        self.kpi_labels[0].setToolTip(t("metric_speed_tooltip"))
+        self.kpi_labels[4].setToolTip(t("metric_speed_tooltip"))
+
+        gs = summary["game_summary"]
+        self.game_summary_lbl.setText(
+            t(
+                "analytics_game_summary_fmt",
+                cnt=gs["games_played"],
+                score=gs["top_score"],
+                combo=gs["best_combo"],
+                rx=int(gs["avg_reaction_ms"]),
+            )
+        )
+        ach_codes = summary.get("achievements", [])
+        ach_str = " · ".join(f"🏅 {t(f'ach_{c}')}" for c in ach_codes) if ach_codes else t("ach_none_yet")
+        self.ach_badges_lbl.setText(f"{t('ach_list_hdr')} {ach_str}")
 
         for lvl, badge_lbl in zip(self._legend_levels, self.legend_badges):
             bg = tk.mastery_colors[lvl]

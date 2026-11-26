@@ -27,6 +27,7 @@ from ui.screens.analytics_screen import AnalyticsScreen
 from ui.screens.free_and_test_screen import FreePracticeScreen, TypingTestScreen
 from ui.screens.games_hub_screen import GamesHubScreen
 from ui.screens.home_and_curriculum import CurriculumScreen, HomeScreen
+from ui.screens.profile_gate_screen import ProfileGateScreen
 from ui.screens.typing_session_screen import TypingSessionScreen
 from ui.screens.wordbook_and_settings import SettingsScreen, WordbookScreen
 from ui.themes.theme_manager import ThemeManager
@@ -100,6 +101,7 @@ class MainWindow(QMainWindow):
 
         # --- Stacked Screens ---
         self.stack = QStackedWidget()
+        self.profile_gate_screen = ProfileGateScreen(app_mgr, self)
         self.home_screen = HomeScreen(app_mgr, self)
         self.curriculum_screen = CurriculumScreen(app_mgr, self)
         self.free_screen = FreePracticeScreen(app_mgr, self)
@@ -111,6 +113,7 @@ class MainWindow(QMainWindow):
         self.session_screen = TypingSessionScreen(app_mgr, self)
 
         self._screen_map: dict[str, QWidget] = {
+            "profile_gate": self.profile_gate_screen,
             "home": self.home_screen,
             "curriculum": self.curriculum_screen,
             "free": self.free_screen,
@@ -132,10 +135,16 @@ class MainWindow(QMainWindow):
         self.app_mgr.i18n.on_language_changed(self._on_language_changed)
 
         self.apply_theme_and_locale()
-        self.switch_screen("home")
 
-        if show_onboarding_if_new and not bool(self.app_mgr.active_profile.get("onboarding_done", 0)):
-            self._run_onboarding()
+        skip_gate = (
+            not show_onboarding_if_new
+            or self.app_mgr.repo.get_dataset_metadata("skip_profile_selector") == "1"
+            or bool(self.app_mgr.settings.get("skip_profile_selector", False))
+        )
+        if skip_gate:
+            self.switch_screen("home")
+        else:
+            self.switch_screen("profile_gate")
 
     def _restore_saved_geometry(self) -> None:
         geom = self.app_mgr.settings.get("window_geometry")
@@ -174,6 +183,9 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
 
     def _wire_signals(self) -> None:
+        self.profile_gate_screen.enterWorkspace.connect(lambda: self.switch_screen("home"))
+        self.profile_gate_screen.preferencesChanged.connect(self.apply_theme_and_locale)
+
         self.home_screen.navigateTo.connect(self.switch_screen)
         self.home_screen.continueLastLesson.connect(self._resume_last_curriculum_lesson)
         self.home_screen.startWeakDiagnosisDrill.connect(self._launch_weak_diagnosis_drill)
@@ -192,20 +204,13 @@ class MainWindow(QMainWindow):
 
         self.session_screen.requestBack.connect(lambda: self.switch_screen(self._return_screen_key))
         self.session_screen.requestNextLesson.connect(lambda: self.switch_screen(self._return_screen_key))
+        self.session_screen.requestAdvanceStageActivity.connect(self.launch_curriculum_activity)
 
     def _run_onboarding(self) -> None:
-        dlg = OnboardingDialog(self.app_mgr, self)
-        if dlg.exec():
-            self.apply_theme_and_locale()
-            if dlg.run_keyboard_wizard_next:
-                wiz = KeyboardSetupWizardDialog(self.app_mgr, self)
-                wiz.exec()
-                self.apply_theme_and_locale()
+        self.switch_screen("profile_gate")
 
     def open_profile_manager(self) -> None:
-        dlg = ProfileManagerDialog(self.app_mgr, self)
-        dlg.profileChanged.connect(self.apply_theme_and_locale)
-        dlg.exec()
+        self.switch_screen("profile_gate")
 
     def apply_theme_and_locale(self) -> None:
         theme_code = self.app_mgr.settings.get("theme", "light")
@@ -220,6 +225,7 @@ class MainWindow(QMainWindow):
         self.session_screen.keyboard_widget.setLayoutDirection(Qt.LeftToRight)
         self.analytics_screen.heatmap_kb.setLayoutDirection(Qt.LeftToRight)
         self.free_screen.picker_kb.setLayoutDirection(Qt.LeftToRight)
+        self.games_screen.game_keyboard.setLayoutDirection(Qt.LeftToRight)
 
         t = self.app_mgr.i18n.t
         self.setWindowTitle(t("app_title"))
@@ -248,6 +254,7 @@ class MainWindow(QMainWindow):
     def switch_screen(self, key: str) -> None:
         if key not in self._screen_map:
             return
+        self.sidebar.setVisible(key != "profile_gate")
         for k, btn in self.nav_buttons.items():
             btn.setChecked(k == key)
 
@@ -274,9 +281,15 @@ class MainWindow(QMainWindow):
         stage: CurriculumStage = self.app_mgr.curriculum.get_stage(stage_no)
         act: StageActivity = next((a for a in stage.activities if a.key == activity_key), stage.activities[0])
 
+        if act.kind == "game" and act.recommended_game:
+            self._launch_recommended_game(act.recommended_game, act.scope, act.length_filter)
+            return
+
         def make_lesson() -> GeneratedLesson:
             cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
             weights = self.app_mgr.settings.get("adaptive_weights")
+            drill_cnt = int(self.app_mgr.settings.get("drill_char_count", 32))
+            word_cnt = int(self.app_mgr.settings.get("lesson_word_count", 18))
             pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
 
             if stage.stage_no == 1:
@@ -288,6 +301,7 @@ class MainWindow(QMainWindow):
                     char_stats_map=cmap,
                     adaptive_weights=weights,
                     recent_error_chars=self.app_mgr.recent_error_chars,
+                    item_count=drill_cnt,
                 )
             if act.kind in ("key_drill", "adjacent", "alternating", "combo", "shift_upper"):
                 return self.app_mgr.lesson_gen.generate_key_drill(
@@ -296,6 +310,7 @@ class MainWindow(QMainWindow):
                     char_stats_map=cmap,
                     adaptive_weights=weights,
                     recent_error_chars=self.app_mgr.recent_error_chars,
+                    item_count=drill_cnt,
                 )
             if act.kind == "weak_review":
                 return self.app_mgr.lesson_gen.generate_key_drill(
@@ -304,6 +319,7 @@ class MainWindow(QMainWindow):
                     char_stats_map=cmap,
                     adaptive_weights={"weak": 80, "normal": 15, "strong": 5},
                     recent_error_chars=self.app_mgr.recent_error_chars,
+                    item_count=drill_cnt,
                 )
             if act.kind in ("words", "test") and stage.stage_no in (3, 5, 6, 8, 9, 10):
                 return self.app_mgr.lesson_gen.generate_word_lesson(
@@ -314,16 +330,18 @@ class MainWindow(QMainWindow):
                     char_stats_map=cmap,
                     adaptive_weights=weights,
                     recent_error_chars=self.app_mgr.recent_error_chars,
+                    word_count=word_cnt,
                 )
             if act.kind in ("sentences_short", "sentences_long", "paragraphs") or stage.stage_no in (12, 13):
                 lt = "short" if stage.stage_no == 12 else ("paragraph" if act.kind == "paragraphs" else "long")
                 sents = self.app_mgr.repo.query_sentences(self.app_mgr.profile_id)
                 return self.app_mgr.lesson_gen.generate_sentence_lesson(sents, length_type=lt)
             if act.kind.startswith("cert_"):
+                c_sec = {"cert_1m": 60, "cert_3m": 180, "cert_5m": 300}.get(act.kind, 60)
                 sents = self.app_mgr.repo.query_sentences(self.app_mgr.profile_id)
-                return self.app_mgr.lesson_gen.generate_sentence_lesson(sents, length_type="paragraph", count=3)
+                return self.app_mgr.lesson_gen.generate_sentence_lesson(sents, length_type="paragraph", count=max(4, (c_sec // 60) * 4))
 
-            return self.app_mgr.lesson_gen.generate_key_drill(scope=act.scope, drill_style="key_drill", char_stats_map=cmap)
+            return self.app_mgr.lesson_gen.generate_key_drill(scope=act.scope, drill_style="key_drill", char_stats_map=cmap, item_count=drill_cnt)
 
         lesson = make_lesson()
         if not lesson.ok:

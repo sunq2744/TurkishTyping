@@ -43,6 +43,13 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "sfx_record": True,
     "animations": True,
     "show_finger_guide": True,
+    "finger_guide_style": "natural",      # 'natural', 'minimal', 'classic', 'off'
+    "finger_guide_opacity": 55,           # 15 .. 100 (%) translucency scale for hand guide
+    "game_show_keyboard": True,           # Default ON per user request
+    "game_show_hand": True,               # Default ON per user request
+    "skip_profile_selector": False,       # Default False so User Selection Screen shows on launch
+    "drill_char_count": 32,               # Default 32 keystrokes per key-position drill (12..150)
+    "lesson_word_count": 18,              # Default 18 words per word practice bundle (5..80)
     "manual_space_advance": False,
     "game_resume_countdown": True,
     "window_geometry": None,
@@ -608,6 +615,33 @@ class RepositoryBundle:
         )
         return [dict(r) for r in cur.fetchall()]
 
+    def update_user_word(
+        self, profile_id: int, old_word: str, new_word: str, meaning_en: str = "", meaning_ko: str = ""
+    ) -> bool:
+        ow = normalize_tr(old_word.strip())
+        nw = normalize_tr(new_word.strip())
+        if not ow or not nw:
+            return False
+        if nw != ow:
+            dup = self.db.conn.execute(
+                "SELECT 1 FROM user_words WHERE profile_id = ? AND word = ?;", (profile_id, nw)
+            ).fetchone()
+            if dup:
+                return False
+        with self.db.conn:
+            self.db.conn.execute(
+                "UPDATE user_words SET word = ?, meaning_en = ?, meaning_ko = ? WHERE profile_id = ? AND word = ?;",
+                (nw, meaning_en.strip(), meaning_ko.strip(), profile_id, ow),
+            )
+        self._words_cache = None
+        return True
+
+    def delete_user_word(self, profile_id: int, word: str) -> None:
+        w = normalize_tr(word.strip())
+        with self.db.conn:
+            self.db.conn.execute("DELETE FROM user_words WHERE profile_id = ? AND word = ?;", (profile_id, w))
+        self._words_cache = None
+
     def record_word_practice(self, profile_id: int, word_outcomes: List[Tuple[str, bool]]) -> None:
         """Record word-level practice counts and mistake history."""
         now = datetime.now().isoformat(timespec="seconds")
@@ -1107,6 +1141,44 @@ class RepositoryBundle:
             )
         return rec_id, is_new_best
 
+    def record_partial_game_keystrokes(
+        self,
+        profile_id: int,
+        game_type: str,
+        condition_key: str,
+        metrics: Any,
+        word_outcomes: Optional[List[Tuple[str, bool]]] = None,
+    ) -> None:
+        """Save partial game typing data (>= 8 keystrokes on quit/restart) into unified mastery & word stats."""
+        if metrics and getattr(metrics, "total_keystrokes", 0) >= 8:
+            self.record_completed_session(
+                profile_id=profile_id,
+                mode="game",
+                sub_mode=f"partial:{game_type}:{condition_key}",
+                metrics=metrics,
+            )
+        if word_outcomes:
+            self.record_word_practice(profile_id, word_outcomes)
+
+    def get_game_summary(self, profile_id: int) -> Dict[str, Any]:
+        row = self.db.conn.execute(
+            """
+            SELECT COUNT(*) AS cnt,
+                   COALESCE(MAX(max_combo), 0) AS best_combo,
+                   COALESCE(AVG(NULLIF(avg_target_reaction_ms, 0)), 0.0) AS avg_rx,
+                   COALESCE(MAX(score), 0) AS top_score
+            FROM game_records
+            WHERE profile_id = ?;
+            """,
+            (profile_id,),
+        ).fetchone()
+        return {
+            "games_played": int(row["cnt"]) if row else 0,
+            "best_combo": int(row["best_combo"]) if row else 0,
+            "avg_reaction_ms": round(float(row["avg_rx"]), 0) if row else 0.0,
+            "top_score": int(row["top_score"]) if row else 0,
+        }
+
     def get_best_game_record(self, profile_id: int, game_type: str, condition_key: str) -> Optional[Dict[str, Any]]:
         row = self.db.conn.execute(
             """
@@ -1125,19 +1197,33 @@ class RepositoryBundle:
             d["ghost_timeline"] = []
         return d
 
-    def list_sessions(self, profile_id: int, days_filter: Optional[int] = None, limit: int = 200) -> List[Dict[str, Any]]:
+    def list_sessions(
+        self,
+        profile_id: int,
+        days_filter: Optional[int] = None,
+        limit: int = 200,
+        mode_filter: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        clauses = ["profile_id = ?"]
+        params: List[Any] = [profile_id]
         if days_filter is not None:
             since = (date.today() - timedelta(days=days_filter)).isoformat()
-            cur = self.db.conn.execute(
-                "SELECT * FROM sessions WHERE profile_id = ? AND started_at >= ? ORDER BY id ASC LIMIT ?;",
-                (profile_id, since, limit),
-            )
-        else:
-            cur = self.db.conn.execute(
-                "SELECT * FROM sessions WHERE profile_id = ? ORDER BY id ASC LIMIT ?;",
-                (profile_id, limit),
-            )
-        return [dict(r) for r in cur.fetchall()]
+            clauses.append("started_at >= ?")
+            params.append(since)
+        if mode_filter == "game":
+            clauses.append("mode = 'game'")
+        elif mode_filter == "practice":
+            clauses.append("mode != 'game'")
+        params.append(limit)
+        sql = f"SELECT * FROM sessions WHERE {' AND '.join(clauses)} ORDER BY id ASC LIMIT ?;"
+        return [dict(r) for r in self.db.conn.execute(sql, params).fetchall()]
+
+    def get_total_practice_minutes(self, profile_id: int) -> float:
+        row = self.db.conn.execute(
+            "SELECT COALESCE(SUM(active_ms), 0.0) AS ms FROM sessions WHERE profile_id = ?;",
+            (profile_id,),
+        ).fetchone()
+        return round(float(row["ms"]) / 60000.0, 1) if row else 0.0
 
     def get_today_practice_minutes(self, profile_id: int) -> float:
         today_prefix = date.today().isoformat()

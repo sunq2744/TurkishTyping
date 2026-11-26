@@ -181,11 +181,12 @@ class HomeScreen(QWidget):
         self.streak_lbl.setText(t("streak_label", days=prof.get("streak_days", 0)))
 
         diag = self.app_mgr.refresh_daily_diagnosis()
-        weak_str = ", ".join(diag["weakest_keys"]) if diag["weakest_keys"] else t("diag_weak_none")
+        has_weak = bool(diag["weakest_keys"])
+        weak_str = ", ".join(diag["weakest_keys"]) if has_weak else t("diag_weak_none")
         slow_str = ", ".join(diag["slowest_keys"][:3]) if diag["slowest_keys"] else "-"
         stale_str = t("diag_stale_part", keys=", ".join(diag["stale_keys"][:4])) if diag["stale_keys"] else ""
         self.diag_lbl.setText(t("diag_summary_fmt", weak=weak_str, slow=slow_str, stale=stale_str))
-        self.btn_weak_drill.setText(t("btn_weak_drill"))
+        self.btn_weak_drill.setText(t("btn_weak_drill") if has_weak else t("btn_basic_diag_drill"))
 
         for _, btn, lbl, title_k, desc_k in self._cards:
             btn.setText(t(title_k))
@@ -216,10 +217,21 @@ class CurriculumScreen(QWidget):
         self.l_hdr = QLabel()
         self.l_hdr.setWordWrap(True)
         self.l_hdr.setStyleSheet("font-size: 15px; font-weight: bold;")
+
+        prog_row = QHBoxLayout()
+        self.course_prog_lbl = QLabel()
+        self.course_prog_lbl.setStyleSheet("font-size: 12px; font-weight: 600;")
+        self.course_prog_bar = QProgressBar()
+        self.course_prog_bar.setRange(0, 14)
+        self.course_prog_bar.setMaximumHeight(16)
+        prog_row.addWidget(self.course_prog_lbl)
+        prog_row.addWidget(self.course_prog_bar, 1)
+
         self.stage_list = QListWidget()
         self.stage_list.setMinimumHeight(220)
         self.stage_list.currentRowChanged.connect(self._on_stage_selected)
         l_layout.addWidget(self.l_hdr)
+        l_layout.addLayout(prog_row)
         l_layout.addWidget(self.stage_list, 1)
 
         right_card = QFrame()
@@ -233,6 +245,9 @@ class CurriculumScreen(QWidget):
         self.r_stats = QLabel()
         self.r_stats.setWordWrap(True)
         self.r_stats.setStyleSheet("font-weight: 600;")
+        self.r_criteria = QLabel()
+        self.r_criteria.setWordWrap(True)
+        self.r_criteria.setStyleSheet("font-size: 12px;")
 
         self.act_container = QVBoxLayout()
         self.act_container.setSpacing(8)
@@ -240,6 +255,7 @@ class CurriculumScreen(QWidget):
         r_layout.addWidget(self.r_title)
         r_layout.addWidget(self.r_desc)
         r_layout.addWidget(self.r_stats)
+        r_layout.addWidget(self.r_criteria)
         r_layout.addSpacing(6)
         r_layout.addLayout(self.act_container)
         r_layout.addStretch(1)
@@ -274,16 +290,26 @@ class CurriculumScreen(QWidget):
         prev_row = self.stage_list.currentRow()
         cur_stage = int(self.app_mgr.active_profile.get("current_stage", 1))
 
+        grad_count = sum(1 for st in self.app_mgr.curriculum.stages if prog_map.get(st.stage_no, {}).get("graduated"))
+        pct = int(round((grad_count / 14.0) * 100))
+        self.course_prog_lbl.setText(t("curr_overall_prog_fmt", done=grad_count, total=14, pct=pct))
+        self.course_prog_bar.setValue(grad_count)
+
         self.stage_list.blockSignals(True)
         self.stage_list.clear()
         for st in self.app_mgr.curriculum.stages:
             p = prog_map.get(st.stage_no)
-            badge = (
-                f"★ {t('stage_badge_grad')}"
-                if (p and p.get("graduated"))
-                else (t("stage_badge_inprog") if p else t("stage_badge_ready"))
-            )
-            item = QListWidgetItem(f"{t(st.title_i18n)}   [{badge}]")
+            tot_acts = len(st.activities)
+            done_n = len(p.get("completed_activities", [])) if p else 0
+            # Never show noisy '[Available]' ('시작 가능') on every unstarted stage!
+            if p and p.get("graduated"):
+                line = f"★ {t(st.title_i18n)}   [{t('stage_badge_grad')} · {done_n}/{tot_acts}]"
+            elif p or st.stage_no == cur_stage:
+                tag = t("stage_badge_inprog") if p else t("stage_badge_current")
+                line = f"▶ {t(st.title_i18n)}   [{tag} · {done_n}/{tot_acts}]"
+            else:
+                line = f"   {t(st.title_i18n)}   ({done_n}/{tot_acts})"
+            item = QListWidgetItem(line)
             item.setData(Qt.UserRole, st.stage_no)
             self.stage_list.addItem(item)
         self.stage_list.blockSignals(False)
@@ -301,15 +327,19 @@ class CurriculumScreen(QWidget):
 
         self.r_title.setText(t(stage.title_i18n))
         self.r_desc.setText(t(stage.desc_i18n))
+        req_acc = int(float(self.app_mgr.settings.get("graduation_accuracy", 98.0)))
+        req_streak = int(self.app_mgr.settings.get("graduation_streak", 3))
+        tot_acts = len(stage.activities)
         if prog:
             done_acts = set(prog.get("completed_activities", []))
-            status_txt = t("stage_badge_grad") if prog["graduated"] else t("stage_badge_inprog")
+            status_txt = f"{t('stage_badge_grad') if prog['graduated'] else t('stage_badge_inprog')} ({len(done_acts)}/{tot_acts})"
             self.r_stats.setText(
                 t("stage_stats_fmt", wpm=f"{prog['best_wpm']:.1f}", acc=f"{prog['best_accuracy']:.1f}", status=status_txt)
             )
         else:
             done_acts = set()
             self.r_stats.setText(t("stage_stats_empty"))
+        self.r_criteria.setText(t("stage_grad_criteria_fmt", acc=req_acc, streak=req_streak))
 
         while self.act_container.count():
             child = self.act_container.takeAt(0)

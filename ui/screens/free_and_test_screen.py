@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -123,6 +124,19 @@ class FreePracticeScreen(QWidget):
         self._dur_items = [("dur_unlimited", 0), ("dur_1m", 60), ("dur_3m", 180), ("dur_5m", 300)]
         for _, sec in self._dur_items:
             self.duration_combo.addItem("", sec)
+
+        self.lbl_count = QLabel()
+        self.drill_count_spin = QSpinBox()
+        self.drill_count_spin.setRange(12, 150)
+        self.drill_count_spin.setSingleStep(4)
+        self.drill_count_spin.setValue(int(self.app_mgr.settings.get("drill_char_count", 32)))
+        self.drill_count_spin.valueChanged.connect(lambda v: self.app_mgr.update_settings({"drill_char_count": int(v)}))
+
+        self.word_count_spin = QSpinBox()
+        self.word_count_spin.setRange(5, 80)
+        self.word_count_spin.setSingleStep(3)
+        self.word_count_spin.setValue(int(self.app_mgr.settings.get("lesson_word_count", 18)))
+        self.word_count_spin.valueChanged.connect(lambda v: self.app_mgr.update_settings({"lesson_word_count": int(v)}))
 
         root.addWidget(core_card)
 
@@ -263,6 +277,11 @@ class FreePracticeScreen(QWidget):
             ]):
                 self.c_grid.addWidget(lbl, r, 0)
                 self.c_grid.addWidget(w, r, 1)
+            cnt_box = QHBoxLayout()
+            cnt_box.addWidget(self.drill_count_spin)
+            cnt_box.addWidget(self.word_count_spin)
+            self.c_grid.addWidget(self.lbl_count, 3, 0)
+            self.c_grid.addLayout(cnt_box, 3, 1)
 
             for r, (lbl, w) in enumerate([
                 (self.lbl_wlen, self.len_combo),
@@ -280,8 +299,13 @@ class FreePracticeScreen(QWidget):
             self.c_grid.addWidget(self.type_combo, 0, 1)
             self.c_grid.addWidget(self.lbl_scope, 0, 2)
             self.c_grid.addWidget(self.scope_combo, 0, 3)
-            self.c_grid.addWidget(self.lbl_dur, 0, 4)
-            self.c_grid.addWidget(self.duration_combo, 0, 5)
+            self.c_grid.addWidget(self.lbl_dur, 1, 0)
+            self.c_grid.addWidget(self.duration_combo, 1, 1)
+            cnt_box = QHBoxLayout()
+            cnt_box.addWidget(self.drill_count_spin)
+            cnt_box.addWidget(self.word_count_spin)
+            self.c_grid.addWidget(self.lbl_count, 1, 2)
+            self.c_grid.addLayout(cnt_box, 1, 3)
 
             self.a_grid.addWidget(self.lbl_wlen, 0, 0)
             self.a_grid.addWidget(self.len_combo, 0, 1)
@@ -318,6 +342,9 @@ class FreePracticeScreen(QWidget):
         self.lbl_type.setText(t("free_lbl_type"))
         self.lbl_scope.setText(t("free_lbl_scope"))
         self.lbl_dur.setText(t("free_lbl_duration"))
+        self.lbl_count.setText(t("free_lbl_amount"))
+        self.drill_count_spin.setSuffix(f" {t('unit_keystrokes')}")
+        self.word_count_spin.setSuffix(f" {t('unit_words')}")
 
         for cb, items in [
             (self.type_combo, self._type_items),
@@ -357,8 +384,15 @@ class FreePracticeScreen(QWidget):
         self._refresh_presets()
 
     def refresh(self) -> None:
-        self.picker_kb.set_theme(self.app_mgr.settings.get("theme", "light"))
-        self.picker_kb.configure(physical_type=self.app_mgr.settings.get("physical_keyboard", "ansi"))
+        s = self.app_mgr.settings
+        self.drill_count_spin.blockSignals(True)
+        self.drill_count_spin.setValue(int(s.get("drill_char_count", 32)))
+        self.drill_count_spin.blockSignals(False)
+        self.word_count_spin.blockSignals(True)
+        self.word_count_spin.setValue(int(s.get("lesson_word_count", 18)))
+        self.word_count_spin.blockSignals(False)
+        self.picker_kb.set_theme(s.get("theme", "light"))
+        self.picker_kb.configure(physical_type=s.get("physical_keyboard", "ansi"))
         self.retranslate_ui()
         self._sync_field_visibility()
 
@@ -377,6 +411,11 @@ class FreePracticeScreen(QWidget):
         self.custom_kb_box.setVisible((not is_custom_txt and not is_sent) and scope == "custom")
         self.custom_txt_box.setVisible(is_custom_txt)
 
+        is_drill = ptype in ("key_drill", "combo", "same_key_repeat") or scope in ("numbers_symbols", "altgr")
+        self.drill_count_spin.setVisible(is_drill)
+        self.word_count_spin.setVisible(not is_drill)
+        self.drill_count_spin.setEnabled(not is_custom_txt and not is_sent)
+        self.word_count_spin.setEnabled(is_words)
         self.len_combo.setEnabled(is_words)
         self.freq_combo.setEnabled(is_words)
         self.cat_combo.setEnabled(is_words)
@@ -445,10 +484,13 @@ class FreePracticeScreen(QWidget):
                 char_stats_map=cmap,
                 adaptive_weights=weights,
                 recent_error_chars=self.app_mgr.recent_error_chars,
+                item_count=int(self.drill_count_spin.value()),
             )
 
         if scope in ("numbers_symbols", "altgr"):
-            return self.app_mgr.lesson_gen.generate_key_drill(scope=scope, drill_style="key_drill")
+            return self.app_mgr.lesson_gen.generate_key_drill(
+                scope=scope, drill_style="key_drill", item_count=int(self.drill_count_spin.value())
+            )
 
         pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
         freq_val = int(self.freq_combo.currentData() or 0)
@@ -463,6 +505,7 @@ class FreePracticeScreen(QWidget):
             char_stats_map=cmap,
             adaptive_weights=weights,
             recent_error_chars=self.app_mgr.recent_error_chars,
+            word_count=int(self.word_count_spin.value()),
             capitalize_mode=self.chk_cap.isChecked(),
         )
 
@@ -514,6 +557,9 @@ class FreePracticeScreen(QWidget):
             "cat": self.cat_combo.currentData(),
             "bottom_ratio": self.bottom_ratio_spin.value(),
             "tmode": self.tmode_combo.currentData(),
+            "cap_first": self.chk_cap.isChecked(),
+            "drill_count": int(self.drill_count_spin.value()),
+            "word_count": int(self.word_count_spin.value()),
             "custom_chars": sorted(self.custom_selected_chars),
         }
         self.app_mgr.repo.save_preset(self.app_mgr.profile_id, name.strip(), cfg)
@@ -537,6 +583,12 @@ class FreePracticeScreen(QWidget):
                 combo.setCurrentIndex(idx)
         if "bottom_ratio" in cfg:
             self.bottom_ratio_spin.setValue(float(cfg["bottom_ratio"]))
+        if "cap_first" in cfg:
+            self.chk_cap.setChecked(bool(cfg["cap_first"]))
+        if "drill_count" in cfg:
+            self.drill_count_spin.setValue(int(cfg["drill_count"]))
+        if "word_count" in cfg:
+            self.word_count_spin.setValue(int(cfg["word_count"]))
         if "custom_chars" in cfg and cfg["custom_chars"]:
             self.custom_selected_chars = set(cfg["custom_chars"])
             self._update_custom_keys_label()
@@ -544,9 +596,15 @@ class FreePracticeScreen(QWidget):
     def _delete_preset(self) -> None:
         if self.preset_combo.currentIndex() <= 0:
             return
+        t = self.app_mgr.i18n.t
         name = self.preset_combo.currentText()
-        self.app_mgr.repo.delete_preset(self.app_mgr.profile_id, name)
-        self._refresh_presets()
+        ans = QMessageBox.question(
+            self, t("btn_del_preset"), t("preset_confirm_del_fmt", name=name),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if ans == QMessageBox.Yes:
+            self.app_mgr.repo.delete_preset(self.app_mgr.profile_id, name)
+            self._refresh_presets()
 
 
 class TypingTestScreen(QWidget):
@@ -581,6 +639,7 @@ class TypingTestScreen(QWidget):
         self._dur_items = [("act_cert_1m", 60), ("act_cert_3m", 180), ("act_cert_5m", 300)]
         for _, sec in self._dur_items:
             self.dur_combo.addItem("", sec)
+        self.dur_combo.currentIndexChanged.connect(self._update_best_text)
 
         self.lbl_mat = QLabel()
         self.mat_combo = make_adaptive_combo(self, 18)
@@ -626,10 +685,14 @@ class TypingTestScreen(QWidget):
 
     def _update_best_text(self) -> None:
         t = self.app_mgr.i18n.t
-        sessions = [s for s in self.app_mgr.repo.list_sessions(self.app_mgr.profile_id, limit=500) if s["mode"] == "test"]
-        best_wpm = max((s["wpm"] for s in sessions), default=0.0)
-        best_acc = max((s["final_accuracy"] for s in sessions), default=0.0)
-        self.best_lbl.setText(t("test_best_fmt", wpm=f"{best_wpm:.1f}", acc=f"{best_acc:.1f}"))
+        sec = int(self.dur_combo.currentData() or 60)
+        target_sub = f"cert_{sec}s"
+        all_tests = [s for s in self.app_mgr.repo.list_sessions(self.app_mgr.profile_id, limit=500) if s["mode"] == "test"]
+        dur_tests = [s for s in all_tests if s.get("sub_mode") == target_sub] or all_tests
+        best_wpm = max((s["wpm"] for s in dur_tests), default=0.0)
+        best_cpm = int(round(best_wpm * 5.0))
+        best_acc = max((s["final_accuracy"] for s in dur_tests), default=0.0)
+        self.best_lbl.setText(f"{t('test_best_fmt', wpm=f'{best_wpm:.1f}', acc=f'{best_acc:.1f}')}  ({t('metric_cpm_fmt', val=best_cpm)})")
 
     def refresh(self) -> None:
         self.retranslate_ui()
@@ -639,12 +702,10 @@ class TypingTestScreen(QWidget):
         mat = self.mat_combo.currentData()
         if mat == "words":
             pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
-            lesson = self.app_mgr.lesson_gen.generate_word_lesson(pool, scope="full", word_count=max(60, sec * 2))
+            lesson = self.app_mgr.lesson_gen.generate_word_lesson(pool, scope="full", word_count=max(75, sec * 2))
         else:
             sents = self.app_mgr.repo.query_sentences(self.app_mgr.profile_id, filter_excluded_words=True)
-            lesson = self.app_mgr.lesson_gen.generate_sentence_lesson(sents, length_type="paragraph", count=3)
-            if lesson.ok and sec >= 180:
-                lesson.target_text = " ".join([lesson.target_text] * (sec // 60))
-                lesson.words = lesson.target_text.split()
+            para_cnt = max(4, (sec // 60) * 4)
+            lesson = self.app_mgr.lesson_gen.generate_sentence_lesson(sents, length_type="paragraph", count=para_cnt)
         if lesson.ok:
             self.startCertification.emit(f"{self.app_mgr.i18n.t('test_title')} ({self.dur_combo.currentText()})", lesson, sec)

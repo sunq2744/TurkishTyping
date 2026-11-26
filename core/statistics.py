@@ -14,11 +14,15 @@ class StatisticsService:
     def __init__(self, repo: RepositoryBundle) -> None:
         self.repo = repo
 
-    def get_dashboard_summary(self, profile_id: int, period: str = "all") -> Dict[str, Any]:
+    def get_dashboard_summary(
+        self, profile_id: int, period: str = "all", mode_filter: str = "all"
+    ) -> Dict[str, Any]:
         days_map = {"today": 0, "7d": 7, "30d": 30, "all": None}
         days = days_map.get(period)
-        sessions = self.repo.list_sessions(profile_id, days_filter=days, limit=1000)
-        all_sessions = self.repo.list_sessions(profile_id, days_filter=None, limit=5000)
+        m_flt = mode_filter if mode_filter in ("game", "practice") else None
+        sessions = self.repo.list_sessions(profile_id, days_filter=days, limit=1000, mode_filter=m_flt)
+        all_sessions = self.repo.list_sessions(profile_id, days_filter=None, limit=5000, mode_filter=m_flt)
+        all_combined = self.repo.list_sessions(profile_id, days_filter=None, limit=5000, mode_filter=None)
         prof = self.repo.get_profile(profile_id) or {}
 
         avg_wpm = round(sum(s["wpm"] for s in sessions) / len(sessions), 1) if sessions else 0.0
@@ -26,8 +30,10 @@ class StatisticsService:
         avg_acc = round(sum(s["final_accuracy"] for s in sessions) / len(sessions), 1) if sessions else 100.0
         best_wpm = round(max((s["wpm"] for s in all_sessions), default=0.0), 1)
         best_acc = round(max((s["final_accuracy"] for s in all_sessions), default=0.0), 1)
-        total_minutes = round(sum(s["active_ms"] for s in all_sessions) / 60000.0, 1)
+        total_minutes = round(sum(s["active_ms"] for s in all_combined) / 60000.0, 1)
         today_minutes = self.repo.get_today_practice_minutes(profile_id)
+        game_summary = self.repo.get_game_summary(profile_id)
+        achievements = [a["achievement_code"] for a in self.repo.list_achievements(profile_id)]
 
         cmap = self.repo.get_char_stats_map(profile_id)
         sampled = [st for st in cmap.values() if st["attempts"] >= MIN_SAMPLES_FOR_MASTERY]
@@ -66,4 +72,6 @@ class StatisticsService:
             "wpm_series": [round(s["wpm"], 1) for s in sessions[-30:]],
             "acc_series": [round(s["final_accuracy"], 1) for s in sessions[-30:]],
             "session_count": len(sessions),
+            "game_summary": game_summary,
+            "achievements": achievements,
         }

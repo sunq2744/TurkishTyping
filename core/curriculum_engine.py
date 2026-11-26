@@ -169,6 +169,18 @@ class CurriculumEngine:
     def get_stage(self, stage_no: int) -> CurriculumStage:
         return self.stage_map.get(stage_no, self.stages[0])
 
+    def get_next_activity(self, stage_no: int, current_activity_key: str) -> tuple[int, StageActivity]:
+        """Return the next sequential (stage_no, StageActivity) in the 14-stage course."""
+        stage = self.get_stage(stage_no)
+        keys = [a.key for a in stage.activities]
+        if current_activity_key in keys:
+            idx = keys.index(current_activity_key)
+            if idx + 1 < len(stage.activities):
+                return stage.stage_no, stage.activities[idx + 1]
+        next_stage_no = min(14, stage.stage_no + 1) if stage.stage_no < 14 else 14
+        next_stage = self.get_stage(next_stage_no)
+        return next_stage.stage_no, next_stage.activities[0]
+
     def resolve_effective_blind_level(self, stage: CurriculumStage, settings: Dict[str, Any]) -> int:
         if settings.get("blind_auto", True):
             return stage.recommended_blind_level

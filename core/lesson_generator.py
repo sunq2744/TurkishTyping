@@ -76,10 +76,12 @@ class LessonGenerator:
         char_stats_map: Optional[Dict[str, Dict[str, Any]]] = None,
         adaptive_weights: Optional[Dict[str, int]] = None,
         recent_error_chars: Optional[Set[str]] = None,
-        item_count: int = 28,
-        group_count: int = 12,
+        item_count: int = 32,
+        group_count: Optional[int] = None,
         group_size: int = 4,
     ) -> GeneratedLesson:
+        item_count = max(5, int(item_count))
+        eff_groups = group_count if group_count is not None else max(3, (item_count + group_size - 1) // group_size)
         base_chars = self.kb.get_scope_chars(scope, custom_chars)
         if not base_chars:
             base_chars = list(self.kb.rows_meta["home"])
@@ -94,12 +96,12 @@ class LessonGenerator:
 
         # 1. Explicit opt-in Same-Key Repeat mode (ONLY when explicitly requested in Free Practice)
         if drill_style == "same_key_repeat":
-            groups = [base_chars[i % len(base_chars)] * group_size for i in range(group_count)]
+            groups = [base_chars[i % len(base_chars)] * group_size for i in range(eff_groups)]
             return GeneratedLesson(ok=True, target_text=" ".join(groups), words=groups, active_chars=active, is_key_drill=False)
 
         # 2. Multi-character Word-like Combo mode ('combo')
         if drill_style in ("combo", "random_groups"):
-            sampled = sampler.sample_characters(base_chars, stats, group_count * group_size)
+            sampled = sampler.sample_characters(base_chars, stats, eff_groups * group_size)
             groups = ["".join(sampled[i : i + group_size]) for i in range(0, len(sampled), group_size)]
             return GeneratedLesson(ok=True, target_text=" ".join(groups), words=groups, active_chars=active, is_key_drill=False)
 
@@ -316,7 +318,7 @@ class LessonGenerator:
         self,
         sentences_pool: Sequence[Dict[str, Any]],
         length_type: str = "short",
-        count: int = 3,
+        count: Optional[int] = None,
     ) -> GeneratedLesson:
         filtered = [s for s in sentences_pool if s.get("length_type") == length_type]
         if not filtered:
@@ -329,7 +331,8 @@ class LessonGenerator:
                 alternatives=["expand_scope"],
             )
 
-        k = min(count if length_type != "paragraph" else 1, len(filtered))
+        eff_count = count if count is not None else (1 if length_type == "paragraph" else 3)
+        k = min(max(1, eff_count), len(filtered))
         picked = self.rng.sample(filtered, k=k)
         full_tr = " ".join(p["text_tr"] for p in picked)
         en_joined = " ".join(p.get("meaning_en", "") for p in picked if p.get("meaning_en")).strip()

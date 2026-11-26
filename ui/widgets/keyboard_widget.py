@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from core.keyboard_engine import KeyboardEngine, KeyRequirement
@@ -41,6 +41,8 @@ class KeyboardWidget(QWidget):
         self.dashboard_full_active: bool = False
         self.layer_preview: str = "normal"
         self.show_finger_guide: bool = True
+        self.finger_guide_style: str = "natural"  # 'natural', 'minimal', 'classic', 'off'
+        self.finger_guide_opacity: int = 55       # 15 .. 100 (%)
 
         self.char_stats_map: Dict[str, Dict[str, Any]] = {}
         self.active_chars: Set[str] = set()
@@ -72,6 +74,8 @@ class KeyboardWidget(QWidget):
         dashboard_full_active: Optional[bool] = None,
         layer_preview: Optional[str] = None,
         show_finger_guide: Optional[bool] = None,
+        finger_guide_style: Optional[str] = None,
+        finger_guide_opacity: Optional[int] = None,
     ) -> None:
         if physical_type is not None:
             self.physical_type = physical_type
@@ -83,8 +87,14 @@ class KeyboardWidget(QWidget):
             self.dashboard_full_active = dashboard_full_active
         if layer_preview is not None:
             self.layer_preview = layer_preview
+        if finger_guide_style is not None and finger_guide_style in ("natural", "minimal", "classic", "off"):
+            self.finger_guide_style = finger_guide_style
+        if finger_guide_opacity is not None:
+            self.finger_guide_opacity = max(15, min(100, int(finger_guide_opacity)))
         if show_finger_guide is not None:
             self.show_finger_guide = bool(show_finger_guide)
+            if self.show_finger_guide and self.finger_guide_style == "off":
+                self.finger_guide_style = "natural"
         self.setVisible(self.color_mode != "hidden" and self.blind_level != 4)
         self.update()
 
@@ -172,10 +182,15 @@ class KeyboardWidget(QWidget):
         for k in visible_keys:
             rows.setdefault(int(k["row"]), []).append(k)
 
+        extra_bottom = (
+            16.0
+            if (self.show_finger_guide and self.finger_guide_style == "natural" and not self.dashboard_full_active and self.blind_level in (1, 2, 3))
+            else 0.0
+        )
         pad_x, pad_y = 8.0, 6.0
         gap = max(3.0, min(5.0, float(self.width()) * 0.0045))
         avail_w = max(320.0, float(self.width()) - pad_x * 2)
-        avail_h = max(140.0, float(self.height()) - pad_y * 2)
+        avail_h = max(130.0, float(self.height()) - pad_y * 2 - extra_bottom)
 
         # Preserve true keyboard aspect ratio (~15 key units wide by 5 rows tall)
         max_units = 15.0
@@ -187,7 +202,7 @@ class KeyboardWidget(QWidget):
         total_kb_w = unit_w * max_units + gap * 13
         total_kb_h = row_h * 5 + gap * 4
         start_x = (float(self.width()) - total_kb_w) / 2.0
-        start_y = (float(self.height()) - total_kb_h) / 2.0
+        start_y = max(pad_y, (float(self.height()) - extra_bottom - total_kb_h) / 2.0)
 
         for r_idx in range(5):
             x_cursor = start_x
@@ -201,8 +216,13 @@ class KeyboardWidget(QWidget):
                 self._draw_single_key(painter, rect, k, row_h)
                 x_cursor += kw + gap
 
-        if self.show_finger_guide and not self.dashboard_full_active and self.blind_level in (1, 2, 3):
-            self._draw_translucent_hand_overlay(painter, start_y + total_kb_h, unit_w, row_h)
+        if self.show_finger_guide and self.finger_guide_style != "off" and not self.dashboard_full_active and self.blind_level in (1, 2, 3):
+            if self.finger_guide_style == "minimal":
+                self._draw_minimal_finger_dots(painter, row_h)
+            elif self.finger_guide_style == "classic":
+                self._draw_classic_stem_overlay(painter, start_y + total_kb_h, unit_w, row_h)
+            else:
+                self._draw_natural_hands_overlay(painter, start_y + total_kb_h, unit_w, row_h)
 
     def _draw_single_key(self, painter: QPainter, rect: QRectF, k: Dict[str, Any], row_h: float) -> None:
         vstate = self.get_key_visual_state(k)
@@ -310,14 +330,227 @@ class KeyboardWidget(QWidget):
             if badge and mastery_lvl != "unlearned":
                 painter.drawText(rect.adjusted(3, 1, -2, -1), Qt.AlignTop | Qt.AlignLeft, badge)
 
-    def _draw_translucent_hand_overlay(
+    def _resolve_active_fingers(self) -> Tuple[Optional[KeyRequirement], Set[str], Dict[str, QRectF]]:
+        anchor_map = {
+            "L_PINKY": "AC01",   # a
+            "L_RING": "AC02",    # s
+            "L_MIDDLE": "AC03",  # d
+            "L_INDEX": "AC04",   # f
+            "L_THUMB": "SPCE",
+            "R_THUMB": "SPCE",
+            "R_INDEX": "AC07",   # j
+            "R_MIDDLE": "AC08",  # k
+            "R_RING": "AC09",    # l
+            "R_PINKY": "AC10",   # ş
+        }
+        next_req = (
+            self.kb.resolve_target_char(self.next_target_char, self.physical_type)
+            if self.next_target_char
+            else None
+        )
+        primary_f = next_req.finger if next_req else ""
+        if primary_f == "THUMB":
+            primary_f = "R_THUMB"
+        shift_f = ("R_PINKY" if next_req.hand == "L" else "L_PINKY") if (next_req and next_req.need_shift) else ""
+        altgr_f = "R_THUMB" if (next_req and next_req.need_altgr) else ""
+
+        active_set = {f for f in (primary_f, shift_f, altgr_f) if f}
+        dest_by_finger: Dict[str, QRectF] = {}
+        for f_name, aid in anchor_map.items():
+            arect = self._rect_by_id.get(aid)
+            if not arect:
+                continue
+            dest = arect
+            if f_name == primary_f and next_req and next_req.key_id in self._rect_by_id:
+                dest = self._rect_by_id[next_req.key_id]
+            elif f_name == shift_f:
+                sh_id = "RTSH" if shift_f == "R_PINKY" else "LFSH"
+                dest = self._rect_by_id.get(sh_id, arect)
+            elif f_name == altgr_f and "ALGR" in self._rect_by_id:
+                dest = self._rect_by_id["ALGR"]
+            dest_by_finger[f_name] = dest
+        return next_req, active_set, dest_by_finger
+
+    def _op(self, base_alpha: float) -> float:
+        """Scale guide alpha smoothly according to user's finger_guide_opacity (15..100%, baseline 55%)."""
+        scale = float(self.finger_guide_opacity) / 55.0
+        return max(0.03, min(0.95, base_alpha * scale))
+
+    def _draw_minimal_finger_dots(self, painter: QPainter, row_h: float) -> None:
+        """Hand-free guide mode: clean colored touch indicators at key bottom edges without any hand silhouette."""
+        _, active_set, dest_by_finger = self._resolve_active_fingers()
+        home_ids = {"L_PINKY": "AC01", "L_RING": "AC02", "L_MIDDLE": "AC03", "L_INDEX": "AC04",
+                    "R_INDEX": "AC07", "R_MIDDLE": "AC08", "R_RING": "AC09", "R_PINKY": "AC10"}
+        for f_name, aid in home_ids.items():
+            r = self._rect_by_id.get(aid)
+            if r and f_name not in active_set:
+                c = QColor(FINGER_PALETTE.get(f_name, self.tokens.text_muted))
+                c.setAlphaF(self._op(0.45))
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(c)
+                painter.drawEllipse(QPointF(r.center().x(), r.bottom() - 4.5), 2.6, 2.6)
+
+        for f_name in active_set:
+            dest = dest_by_finger.get(f_name)
+            if not dest:
+                continue
+            tx = dest.left() + dest.width() * (0.35 if f_name == "L_THUMB" else (0.65 if f_name == "R_THUMB" else 0.50))
+            ty = dest.bottom() - row_h * 0.16
+            col = QColor(self.tokens.accent)
+            col.setAlphaF(self._op(0.88))
+            ring = QColor(self.tokens.accent)
+            ring.setAlphaF(self._op(0.28))
+            painter.setPen(QPen(col, 1.8))
+            painter.setBrush(ring)
+            pill_w = min(22.0, dest.width() * 0.48)
+            painter.drawRoundedRect(QRectF(tx - pill_w / 2.0, ty - 4.0, pill_w, 8.0), 4.0, 4.0)
+
+    def _draw_natural_hands_overlay(
         self, painter: QPainter, kb_bottom_y: float, unit_w: float, row_h: float
     ) -> None:
         """
-        Draws subtle, semi-transparent Left & Right hand finger guides anchored to home keys
-        (`A, S, D, F, Space` and `Space, J, K, L, Ş`), smoothly reaching toward the active target key
-        without ever blocking keycap characters!
+        Draws an organic, angle-invariant Left & Right hand silhouette using QPainterPathStroker CSG union:
+        - Smooth rounded palm cushion + 42-degree natural thumb + 4 curved anatomical fingers merged via `.united()`,
+          so reaching ANY key (including sideways bottom-row reaches like B, V, N, Ö, Ç) stays plump and natural!
+        - Never obscures keycap legends (fingertips rest gently near the lower rim of target keys).
         """
+        _, active_set, dest_by_finger = self._resolve_active_fingers()
+        sp = self._rect_by_id.get("SPCE")
+        if not sp:
+            return
+
+        anat_scale = {
+            "PINKY": (0.58, 0.08),
+            "RING": (0.64, -0.02),
+            "MIDDLE": (0.68, -0.09),
+            "INDEX": (0.66, -0.01),
+        }
+
+        def make_capsule(p0: QPointF, ctrl: QPointF, p1: QPointF, width: float) -> QPainterPath:
+            spine = QPainterPath(p0)
+            spine.quadTo(ctrl, p1)
+            stroker = QPainterPathStroker()
+            stroker.setWidth(width)
+            stroker.setCapStyle(Qt.RoundCap)
+            stroker.setJoinStyle(Qt.RoundJoin)
+            return stroker.createStroke(spine)
+
+        wrist_y = min(float(self.height()) - 3.0, kb_bottom_y + 12.0)
+        knuckle_y = kb_bottom_y - row_h * 0.56
+
+        for hand_side in ("L", "R"):
+            ordered = (
+                [("L_PINKY", "AC01", "PINKY"), ("L_RING", "AC02", "RING"), ("L_MIDDLE", "AC03", "MIDDLE"), ("L_INDEX", "AC04", "INDEX")]
+                if hand_side == "L"
+                else [("R_INDEX", "AC07", "INDEX"), ("R_MIDDLE", "AC08", "MIDDLE"), ("R_RING", "AC09", "RING"), ("R_PINKY", "AC10", "PINKY")]
+            )
+            thumb_name = "L_THUMB" if hand_side == "L" else "R_THUMB"
+
+            ref_outer = self._rect_by_id.get("AC01" if hand_side == "L" else "AC10")
+            ref_inner = self._rect_by_id.get("AC04" if hand_side == "L" else "AC07")
+            if not ref_outer or not ref_inner:
+                continue
+
+            palm_left = min(ref_outer.center().x(), ref_inner.center().x()) - unit_w * 0.34
+            palm_right = max(ref_outer.center().x(), ref_inner.center().x()) + unit_w * 0.34
+            palm_cx = (palm_left + palm_right) * 0.5 + (unit_w * 0.14 if hand_side == "L" else -unit_w * 0.14)
+            palm_rect = QRectF(palm_left, knuckle_y - row_h * 0.12, palm_right - palm_left, max(24.0, wrist_y - knuckle_y + row_h * 0.10))
+
+            silhouette = QPainterPath()
+            silhouette.addRoundedRect(palm_rect, unit_w * 0.72, row_h * 0.58)
+
+            finger_capsules: List[Tuple[QPainterPath, QPointF, float, bool]] = []
+            for f_name, aid, kind in ordered:
+                arect = self._rect_by_id.get(aid)
+                drect = dest_by_finger.get(f_name, arect)
+                if not arect or not drect:
+                    continue
+                w_mul, y_nudge = anat_scale[kind]
+                fw = max(13.0, unit_w * w_mul)
+                is_act = f_name in active_set
+
+                r_tip = fw * 0.50
+                tx = drect.center().x()
+                ty = drect.bottom() - max(5.0, r_tip * 0.52) + (0.0 if is_act else row_h * y_nudge)
+                kx = arect.center().x() * 0.78 + palm_cx * 0.22
+                ky = knuckle_y + (row_h * 0.10 if kind == "PINKY" else 0.0)
+                ctrl = QPointF(arect.center().x() * 0.62 + tx * 0.38, (ky + ty) * 0.5)
+
+                cap = make_capsule(QPointF(kx, ky), ctrl, QPointF(tx, ty), fw)
+                silhouette = silhouette.united(cap)
+                finger_capsules.append((cap, QPointF(tx, ty), fw, is_act))
+
+            # Natural 42-degree Thumb capsule extending diagonally from lower inner palm onto Space / AltGr
+            t_dest = dest_by_finger.get(thumb_name, sp)
+            t_is_act = thumb_name in active_set
+            th_w = max(14.0, unit_w * 0.66)
+            if hand_side == "L":
+                t_base = QPointF(palm_right - unit_w * 0.25, wrist_y - row_h * 0.32)
+                t_tip = QPointF(sp.left() + sp.width() * 0.30, sp.center().y() + row_h * 0.06)
+                t_ctrl = QPointF((t_base.x() + t_tip.x()) * 0.5 + unit_w * 0.12, (t_base.y() + t_tip.y()) * 0.5 - row_h * 0.08)
+            else:
+                t_base = QPointF(palm_left + unit_w * 0.25, wrist_y - row_h * 0.32)
+                tx_r = t_dest.center().x() if (t_is_act and t_dest is not sp) else (sp.left() + sp.width() * 0.70)
+                ty_r = (t_dest.center().y() + row_h * 0.06) if (t_is_act and t_dest is not sp) else (sp.center().y() + row_h * 0.06)
+                t_tip = QPointF(tx_r, ty_r)
+                t_ctrl = QPointF((t_base.x() + t_tip.x()) * 0.5 - unit_w * 0.12, (t_base.y() + t_tip.y()) * 0.5 - row_h * 0.08)
+
+            thumb_cap = make_capsule(t_base, t_ctrl, t_tip, th_w)
+            silhouette = silhouette.united(thumb_cap).simplified()
+
+            hand_has_active = t_is_act or any(fc[3] for fc in finger_capsules)
+            skin_tint = QColor("#64748B" if self.tokens.name == "light" else "#94A3B8")
+            fill_col = QColor(skin_tint)
+            fill_col.setAlphaF(self._op(0.14 if hand_has_active else 0.09))
+            stroke_col = QColor(self.tokens.accent if hand_has_active else skin_tint)
+            stroke_col.setAlphaF(self._op(0.44 if hand_has_active else 0.25))
+
+            painter.setPen(QPen(stroke_col, 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.setBrush(fill_col)
+            painter.drawPath(silhouette)
+
+            # Subtle fingernail crescents on resting fingers
+            rest_nail = QColor(skin_tint)
+            rest_nail.setAlphaF(self._op(0.26))
+            painter.setPen(QPen(rest_nail, 1.0))
+            painter.setBrush(Qt.NoBrush)
+            for _, tip_pt, fw, is_act in finger_capsules:
+                if not is_act:
+                    rn = fw * 0.28
+                    painter.drawArc(QRectF(tip_pt.x() - rn, tip_pt.y() - rn * 1.15, rn * 2.0, rn * 1.6), 28 * 16, 124 * 16)
+
+            # Smooth active finger highlight capsule (never pinches regardless of target angle!)
+            for cap, tip_pt, fw, is_act in finger_capsules:
+                if is_act:
+                    af = QColor(self.tokens.accent)
+                    af.setAlphaF(self._op(0.25))
+                    ap = QColor(self.tokens.accent)
+                    ap.setAlphaF(self._op(0.78))
+                    painter.setPen(QPen(ap, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                    painter.setBrush(af)
+                    painter.drawPath(cap)
+
+                    nail_pen = QColor("#FFFFFF" if self.tokens.name == "dark" else self.tokens.accent)
+                    nail_pen.setAlphaF(self._op(0.84))
+                    painter.setPen(QPen(nail_pen, 1.3))
+                    painter.setBrush(Qt.NoBrush)
+                    rn = fw * 0.28
+                    painter.drawArc(QRectF(tip_pt.x() - rn, tip_pt.y() - rn * 1.15, rn * 2.0, rn * 1.6), 25 * 16, 130 * 16)
+                    painter.drawEllipse(tip_pt, 3.0, 3.0)
+
+            if t_is_act:
+                af = QColor(self.tokens.accent)
+                af.setAlphaF(self._op(0.26))
+                ap = QColor(self.tokens.accent)
+                ap.setAlphaF(self._op(0.80))
+                painter.setPen(QPen(ap, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                painter.setBrush(af)
+                painter.drawPath(thumb_cap)
+
+    def _draw_classic_stem_overlay(
+        self, painter: QPainter, kb_bottom_y: float, unit_w: float, row_h: float
+    ) -> None:
+        """Classic schematic finger stems kept as an optional selectable style."""
         anchor_map = {
             "L_PINKY": "AC01",   # a
             "L_RING": "AC02",    # s
@@ -382,9 +615,9 @@ class KeyboardWidget(QWidget):
             stroke_alpha = 0.68 if is_active else 0.18
 
             fill_c = QColor(base_col)
-            fill_c.setAlphaF(fill_alpha)
+            fill_c.setAlphaF(self._op(fill_alpha))
             pen_c = QColor(base_col)
-            pen_c.setAlphaF(stroke_alpha)
+            pen_c.setAlphaF(self._op(stroke_alpha))
 
             # Draw sleek rounded finger stem from bottom edge toward key tip
             path = QPainterPath()

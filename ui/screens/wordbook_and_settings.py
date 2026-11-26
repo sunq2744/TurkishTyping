@@ -107,7 +107,7 @@ class WordbookScreen(QWidget):
         self.tp_l.addLayout(err_box, 1)
         self.tabs.addTab(tab_prac, "")
 
-        # Tab 2: Custom Words
+        # Tab 2: Custom Words (Add + Practice + Edit + Delete)
         tab_custom = QWidget()
         tc_l = QVBoxLayout(tab_custom)
         add_row = QHBoxLayout()
@@ -122,8 +122,23 @@ class WordbookScreen(QWidget):
         add_row.addWidget(self.in_ko)
         add_row.addWidget(self.btn_add_custom)
         self.custom_list = QListWidget()
+
+        cust_act_row = QHBoxLayout()
+        self.btn_prac_custom = QPushButton()
+        self.btn_prac_custom.setObjectName("PrimaryBtn")
+        self.btn_prac_custom.clicked.connect(self._practice_custom_words)
+        self.btn_edit_custom = QPushButton()
+        self.btn_edit_custom.clicked.connect(self._edit_selected_custom_word)
+        self.btn_del_custom = QPushButton()
+        self.btn_del_custom.setObjectName("DangerBtn")
+        self.btn_del_custom.clicked.connect(self._delete_selected_custom_word)
+        cust_act_row.addWidget(self.btn_prac_custom)
+        cust_act_row.addWidget(self.btn_edit_custom)
+        cust_act_row.addWidget(self.btn_del_custom)
+
         tc_l.addLayout(add_row)
         tc_l.addWidget(self.custom_list, 1)
+        tc_l.addLayout(cust_act_row)
         self.tabs.addTab(tab_custom, "")
 
         # Tab 3: Excluded Words
@@ -185,6 +200,9 @@ class WordbookScreen(QWidget):
         self.in_en.setPlaceholderText(t("wb_in_en"))
         self.in_ko.setPlaceholderText(t("wb_in_ko"))
         self.btn_add_custom.setText(t("btn_add_word"))
+        self.btn_prac_custom.setText(t("btn_prac_custom"))
+        self.btn_edit_custom.setText(t("btn_edit_word"))
+        self.btn_del_custom.setText(t("btn_del_word"))
         self.te_desc.setText(t("wb_excl_desc"))
         self.excl_search_edit.setPlaceholderText(t("wb_excl_search"))
         self.excl_add_edit.setPlaceholderText(t("wb_excl_input"))
@@ -215,13 +233,19 @@ class WordbookScreen(QWidget):
         for st in self.app_mgr.repo.list_word_stats(self.app_mgr.profile_id, order_by="errors", limit=80):
             if st["is_excluded"]:
                 continue
-            it = QListWidgetItem(f"{st['word']}   —  {st['attempts']} / {st['error_count']}  ({st['last_practiced_at'][:10]})")
+            it = QListWidgetItem(
+                t("wb_err_item_fmt", word=st["word"], att=st["attempts"], err=st["error_count"], date=st["last_practiced_at"][:10])
+            )
             it.setData(Qt.UserRole, st["word"])
             self.err_list.addItem(it)
 
         self.custom_list.clear()
         for uw in self.app_mgr.repo.list_user_words(self.app_mgr.profile_id):
-            self.custom_list.addItem(f"{uw['word']}  —  EN: {uw['meaning_en'] or '-'}  /  KO: {uw['meaning_ko'] or '-'}")
+            it = QListWidgetItem(f"{uw['word']}  —  EN: {uw['meaning_en'] or '-'}  /  KO: {uw['meaning_ko'] or '-'}")
+            it.setData(Qt.UserRole, uw["word"])
+            it.setData(Qt.UserRole + 1, uw["meaning_en"] or "")
+            it.setData(Qt.UserRole + 2, uw["meaning_ko"] or "")
+            self.custom_list.addItem(it)
 
         self._refresh_excluded_list()
 
@@ -278,6 +302,51 @@ class WordbookScreen(QWidget):
         self.in_word.clear()
         self.in_en.clear()
         self.in_ko.clear()
+        self.refresh()
+
+    def _practice_custom_words(self) -> None:
+        t = self.app_mgr.i18n.t
+        words = {u["word"] for u in self.app_mgr.repo.list_user_words(self.app_mgr.profile_id)}
+        excl = self.app_mgr.repo.get_excluded_words_set(self.app_mgr.profile_id)
+        active = {w for w in words if w not in excl}
+        if not active:
+            QMessageBox.information(self, t("msg_info_title"), t("msg_no_custom_words"))
+            return
+        self.startWordSetPractice.emit(t("btn_prac_custom"), active)
+
+    def _edit_selected_custom_word(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        t = self.app_mgr.i18n.t
+        it = self.custom_list.currentItem()
+        if not it:
+            QMessageBox.information(self, t("msg_info_title"), t("msg_select_word_first"))
+            return
+        old_w = str(it.data(Qt.UserRole))
+        old_en = str(it.data(Qt.UserRole + 1))
+        old_ko = str(it.data(Qt.UserRole + 2))
+        nw, ok1 = QInputDialog.getText(self, t("btn_edit_word"), t("wb_in_word"), text=old_w)
+        if not ok1 or not nw.strip():
+            return
+        nen, ok2 = QInputDialog.getText(self, t("btn_edit_word"), t("wb_in_en"), text=old_en)
+        if not ok2:
+            return
+        nko, ok3 = QInputDialog.getText(self, t("btn_edit_word"), t("wb_in_ko"), text=old_ko)
+        if not ok3:
+            return
+        if not self.app_mgr.repo.update_user_word(self.app_mgr.profile_id, old_w, nw, nen, nko):
+            QMessageBox.warning(self, t("msg_info_title"), t("msg_dup_word"))
+            return
+        self.refresh()
+
+    def _delete_selected_custom_word(self) -> None:
+        t = self.app_mgr.i18n.t
+        it = self.custom_list.currentItem()
+        if not it:
+            QMessageBox.information(self, t("msg_info_title"), t("msg_select_word_first"))
+            return
+        w = str(it.data(Qt.UserRole))
+        self.app_mgr.repo.delete_user_word(self.app_mgr.profile_id, w)
         self.refresh()
 
     def _manual_add_excluded(self) -> None:
@@ -439,14 +508,51 @@ class SettingsScreen(QWidget):
             self.key_snd_combo.addItem("", code)
         self.key_snd_combo.currentIndexChanged.connect(self._apply_changes)
 
+        self.lbl_fg_style = QLabel()
+        self.fg_style_combo = make_adaptive_combo(self, 12)
+        self._fg_items = [
+            ("fg_style_natural", "natural"),
+            ("fg_style_minimal", "minimal"),
+            ("fg_style_classic", "classic"),
+            ("fg_style_off", "off"),
+        ]
+        for _, scode in self._fg_items:
+            self.fg_style_combo.addItem("", scode)
+        self.fg_style_combo.currentIndexChanged.connect(self._apply_changes)
+
+        self.lbl_fg_op = QLabel()
+        self.fg_op_spin = QSpinBox()
+        self.fg_op_spin.setRange(15, 100)
+        self.fg_op_spin.setSingleStep(5)
+        self.fg_op_spin.setSuffix("%")
+        self.fg_op_spin.valueChanged.connect(self._apply_changes)
+
+        self.lbl_drill_cnt = QLabel()
+        self.drill_cnt_spin = QSpinBox()
+        self.drill_cnt_spin.setRange(12, 150)
+        self.drill_cnt_spin.setSingleStep(4)
+        self.drill_cnt_spin.valueChanged.connect(self._apply_changes)
+
+        self.lbl_word_cnt = QLabel()
+        self.word_cnt_spin = QSpinBox()
+        self.word_cnt_spin.setRange(5, 80)
+        self.word_cnt_spin.setSingleStep(3)
+        self.word_cnt_spin.valueChanged.connect(self._apply_changes)
+
         self.chk_sfx = QCheckBox()
         self.chk_sfx.toggled.connect(self._apply_changes)
         self.chk_anim = QCheckBox()
         self.chk_anim.toggled.connect(self._apply_changes)
         self.chk_fg = QCheckBox()
         self.chk_fg.toggled.connect(self._apply_changes)
+        self.chk_game_kb = QCheckBox()
+        self.chk_game_kb.toggled.connect(self._apply_changes)
+        self.chk_game_hand = QCheckBox()
+        self.chk_game_hand.toggled.connect(self._apply_changes)
         self.chk_cd = QCheckBox()
         self.chk_cd.toggled.connect(self._apply_changes)
+        self.chk_solo_start = QCheckBox()
+        self.chk_solo_start.toggled.connect(self._on_solo_toggled)
 
         root.addWidget(c2)
 
@@ -509,6 +615,10 @@ class SettingsScreen(QWidget):
         c2_pairs = [
             (self.lbl_goal, self.goal_spin),
             (self.lbl_weak, self.weak_ratio_spin),
+            (self.lbl_drill_cnt, self.drill_cnt_spin),
+            (self.lbl_word_cnt, self.word_cnt_spin),
+            (self.lbl_fg_style, self.fg_style_combo),
+            (self.lbl_fg_op, self.fg_op_spin),
             (self.lbl_snd, self.key_snd_combo),
         ]
         for idx, (l, w) in enumerate(c2_pairs):
@@ -517,8 +627,9 @@ class SettingsScreen(QWidget):
             self.g2.addWidget(l, r, c)
             self.g2.addWidget(w, r, c + 1)
 
-        base_r = len(c2_pairs)
-        for idx, chk in enumerate((self.chk_sfx, self.chk_anim, self.chk_fg, self.chk_cd)):
+        base_r = (len(c2_pairs) + cols - 1) // cols
+        all_chks = (self.chk_sfx, self.chk_anim, self.chk_fg, self.chk_game_kb, self.chk_game_hand, self.chk_cd, self.chk_solo_start)
+        for idx, chk in enumerate(all_chks):
             self.g2.addWidget(chk, base_r + (idx // cols), (idx % cols) * 2, 1, 2)
 
         btns = [self.btn_wiz, self.btn_profiles, self.btn_backup, self.btn_restore, self.btn_csv]
@@ -543,6 +654,12 @@ class SettingsScreen(QWidget):
         self.lbl_font.setText(t("set_font_size"))
         self.lbl_goal.setText(t("set_goal"))
         self.lbl_weak.setText(t("set_weak_ratio"))
+        self.lbl_drill_cnt.setText(t("set_drill_count"))
+        self.lbl_word_cnt.setText(t("set_word_count"))
+        self.drill_cnt_spin.setSuffix(f" {t('unit_keystrokes')}")
+        self.word_cnt_spin.setSuffix(f" {t('unit_words')}")
+        self.lbl_fg_style.setText(t("set_fg_style"))
+        self.lbl_fg_op.setText(t("set_fg_opacity"))
         self.lbl_snd.setText(t("set_key_snd"))
 
         for cb, items in [
@@ -552,6 +669,7 @@ class SettingsScreen(QWidget):
             (self.kb_color_combo, self._kb_items),
             (self.mpos_combo, self._mpos_items),
             (self.sent_trans_combo, self._str_items),
+            (self.fg_style_combo, self._fg_items),
             (self.key_snd_combo, self._snd_items),
         ]:
             cb.blockSignals(True)
@@ -564,7 +682,10 @@ class SettingsScreen(QWidget):
         self.chk_sfx.setText(t("chk_sfx"))
         self.chk_anim.setText(t("chk_anim"))
         self.chk_fg.setText(t("chk_finger_guide"))
+        self.chk_game_kb.setText(t("chk_game_kb"))
+        self.chk_game_hand.setText(t("chk_game_hand"))
         self.chk_cd.setText(t("chk_resume_cd"))
+        self.chk_solo_start.setText(t("chk_solo_auto_start"))
 
         self.btn_wiz.setText(t("btn_run_kb_wizard"))
         self.btn_profiles.setText(t("btn_manage_profiles"))
@@ -584,6 +705,7 @@ class SettingsScreen(QWidget):
             (self.kb_color_combo, s.get("keyboard_color_mode", "mastery")),
             (self.mpos_combo, s.get("meaning_position", "beside")),
             (self.sent_trans_combo, s.get("sentence_translation", "off")),
+            (self.fg_style_combo, s.get("finger_guide_style", "natural")),
             (self.key_snd_combo, s.get("key_sound_theme", "silent")),
         ]:
             idx = combo.findData(val)
@@ -594,11 +716,24 @@ class SettingsScreen(QWidget):
         self.goal_spin.setValue(int(self.app_mgr.active_profile.get("daily_goal_minutes", 15)))
         w_cfg = s.get("adaptive_weights", {"weak": 60, "normal": 30, "strong": 10})
         self.weak_ratio_spin.setValue(int(w_cfg.get("weak", 60)))
+        self.drill_cnt_spin.setValue(int(s.get("drill_char_count", 32)))
+        self.word_cnt_spin.setValue(int(s.get("lesson_word_count", 18)))
+        self.fg_op_spin.setValue(int(s.get("finger_guide_opacity", 55)))
         self.chk_sfx.setChecked(bool(s.get("sfx_error", True)))
         self.chk_anim.setChecked(bool(s.get("animations", True)))
-        self.chk_fg.setChecked(bool(s.get("show_finger_guide", True)))
+        self.chk_fg.setChecked(bool(s.get("show_finger_guide", True)) and s.get("finger_guide_style", "natural") != "off")
+        self.chk_game_kb.setChecked(bool(s.get("game_show_keyboard", True)))
+        self.chk_game_hand.setChecked(bool(s.get("game_show_hand", True)))
         self.chk_cd.setChecked(bool(s.get("game_resume_countdown", True)))
+        auto_flag = self.app_mgr.repo.get_dataset_metadata("skip_profile_selector") == "1" or bool(s.get("skip_profile_selector", False))
+        self.chk_solo_start.setChecked(auto_flag)
         self._loading = False
+
+    def _on_solo_toggled(self, checked: bool) -> None:
+        if self._loading:
+            return
+        self.app_mgr.repo.set_dataset_metadata("skip_profile_selector", "1" if checked else "0")
+        self.app_mgr.update_settings({"skip_profile_selector": checked})
 
     def _apply_changes(self) -> None:
         if self._loading:
@@ -606,6 +741,12 @@ class SettingsScreen(QWidget):
         weak_v = int(self.weak_ratio_spin.value())
         rem = max(0, 100 - weak_v)
         sfx_on = self.chk_sfx.isChecked()
+        sel_style = str(self.fg_style_combo.currentData() or "natural")
+        fg_on = self.chk_fg.isChecked() and sel_style != "off"
+        if self.chk_fg.isChecked() and sel_style == "off":
+            sel_style = "natural"
+        elif not self.chk_fg.isChecked():
+            sel_style = "off"
         self.app_mgr.update_settings({
             "ui_language": self.lang_combo.currentData(),
             "theme": self.theme_combo.currentData(),
@@ -616,13 +757,19 @@ class SettingsScreen(QWidget):
             "sentence_translation": self.sent_trans_combo.currentData(),
             "font_size": int(self.font_spin.value()),
             "adaptive_weights": {"weak": weak_v, "normal": int(rem * 0.75), "strong": rem - int(rem * 0.75)},
+            "drill_char_count": int(self.drill_cnt_spin.value()),
+            "lesson_word_count": int(self.word_cnt_spin.value()),
+            "finger_guide_style": sel_style,
+            "finger_guide_opacity": int(self.fg_op_spin.value()),
             "key_sound_theme": self.key_snd_combo.currentData(),
             "sfx_correct": sfx_on,
             "sfx_error": sfx_on,
             "sfx_game": sfx_on,
             "sfx_record": sfx_on,
             "animations": self.chk_anim.isChecked(),
-            "show_finger_guide": self.chk_fg.isChecked(),
+            "show_finger_guide": fg_on,
+            "game_show_keyboard": self.chk_game_kb.isChecked(),
+            "game_show_hand": self.chk_game_hand.isChecked(),
             "game_resume_countdown": self.chk_cd.isChecked(),
         })
         self.settingsUpdated.emit()

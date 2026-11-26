@@ -110,6 +110,7 @@ class BaseGameController:
         self.reaction_analyzer = ReactionAnalyzer()
 
         self.elapsed_sec: float = 0.0
+        self.active_typing_sec: float = 0.0
         self.paused: bool = False
         self.is_over: bool = False
         self._last_key_ts: Optional[float] = None
@@ -227,8 +228,28 @@ class BaseGameController:
         self.paused = bool(paused)
         self._last_key_ts = None
 
+    def cancel_lock(self) -> bool:
+        """Release current locked target (e.g. Backspace/Tab) so player can switch to a more urgent word."""
+        locked = self.get_locked_target()
+        if locked is None:
+            return False
+        locked.typed_len = 0
+        self.locked_target_id = None
+        return True
+
+    def get_guide_target_char(self) -> Optional[str]:
+        """Return the exact next character to highlight on the game virtual keyboard & hand guide."""
+        locked = self.get_locked_target()
+        if locked is not None and not locked.is_done:
+            return locked.current_char
+        active = [t for t in self.targets if not t.is_done and t.current_char]
+        if not active:
+            return None
+        active.sort(key=self.urgency_score, reverse=True)
+        return active[0].current_char
+
     def handle_Backspace(self) -> None:
-        pass
+        self.cancel_lock()
 
     def handle_char(self, typed_char: str, now_ts: Optional[float] = None) -> Dict[str, Any]:
         """Process a typed character against locked target or lock onto a matching target."""
@@ -307,6 +328,8 @@ class BaseGameController:
         if self.paused or self.is_over or not self.has_valid_supply:
             return
         self.elapsed_sec += dt_sec
+        if self.targets:
+            self.active_typing_sec += dt_sec
         self._timeline_accum += dt_sec
         if self._timeline_accum >= 1.0:
             self._timeline_accum -= 1.0
@@ -332,12 +355,37 @@ class BaseGameController:
     def on_typo(self, target: Optional[GameTarget]) -> None:
         pass
 
-    def build_metrics(self) -> Tuple[SessionMetrics, float]:
-        active_ms = max(250.0, self.elapsed_sec * 1000.0)
+    def _effective_active_ms(self) -> float:
+        base_sec = self.active_typing_sec if self.active_typing_sec >= 0.25 else self.elapsed_sec
+        if self.correct_keystrokes <= 0:
+            return max(0.0, base_sec * 1000.0)
+        if self.correct_keystrokes == 1 and base_sec < 0.45:
+            return 500.0
+        return max(250.0, base_sec * 1000.0)
+
+    def get_live_metrics(self) -> Dict[str, float]:
+        active_ms = self._effective_active_ms()
         mins = active_ms / 60000.0
-        cpm = self.correct_keystrokes / mins if mins > 0 else 0.0
-        wpm = (self.correct_keystrokes / 5.0) / mins if mins > 0 else 0.0
-        acc = (self.correct_keystrokes / max(1, self.total_keystrokes)) * 100.0
+        cpm = (self.correct_keystrokes / mins) if (self.correct_keystrokes > 0 and mins > 0) else 0.0
+        wpm = ((self.correct_keystrokes / 5.0) / mins) if (self.correct_keystrokes > 0 and mins > 0) else 0.0
+        acc = (self.correct_keystrokes / self.total_keystrokes) * 100.0 if self.total_keystrokes > 0 else 100.0
+        err_rate = (self.error_keystrokes / self.total_keystrokes) * 100.0 if self.total_keystrokes > 0 else 0.0
+        rx = self.reaction_analyzer.summary()["game_target_reaction"]["mean_ms"]
+        return {
+            "cpm": round(cpm, 1),
+            "wpm": round(wpm, 1),
+            "accuracy": round(acc, 1),
+            "error_rate": round(err_rate, 1),
+            "reaction_ms": round(rx, 0),
+        }
+
+    def build_metrics(self) -> Tuple[SessionMetrics, float]:
+        active_ms = max(250.0, self._effective_active_ms())
+        mins = active_ms / 60000.0
+        cpm = self.correct_keystrokes / mins if (self.correct_keystrokes > 0 and mins > 0) else 0.0
+        wpm = (self.correct_keystrokes / 5.0) / mins if (self.correct_keystrokes > 0 and mins > 0) else 0.0
+        acc = (self.correct_keystrokes / self.total_keystrokes) * 100.0 if self.total_keystrokes > 0 else 100.0
+        err_rate = (self.error_keystrokes / self.total_keystrokes) * 100.0 if self.total_keystrokes > 0 else 0.0
         rx = self.reaction_analyzer.summary()["game_target_reaction"]["mean_ms"]
 
         m = SessionMetrics(
@@ -351,8 +399,10 @@ class BaseGameController:
             final_accuracy=round(acc, 2),
             active_ms=round(active_ms, 1),
             paused_ms=0.0,
-            is_completed=True,
+            is_completed=self.is_over,
             prompt_hash=self.condition_key[:16],
             char_events=list(self.events),
+            keystroke_accuracy=round(acc, 2),
+            error_rate=round(err_rate, 2),
         )
         return m, rx

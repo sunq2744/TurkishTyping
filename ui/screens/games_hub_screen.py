@@ -8,6 +8,7 @@ from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPen, QResizeEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QCheckBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QStackedLayout,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -27,6 +29,7 @@ from games.space_shooter import SpaceShooterGame
 from games.typing_race import TypingRaceGame
 from games.whack_a_mole import WhackAMoleGame
 from ui.themes.theme_manager import ThemeManager, ThemeTokens
+from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width
 
 
@@ -46,7 +49,7 @@ class _GameCanvas(QWidget):
         super().__init__(parent)
         self.app_mgr = app_mgr
         self.setLayoutDirection(Qt.LeftToRight)
-        self.setMinimumHeight(290)
+        self.setMinimumHeight(210)
         self.tokens: ThemeTokens = ThemeManager.get_tokens("light")
         self.controller: Optional[BaseGameController] = None
         self.countdown_text: str = ""
@@ -280,25 +283,44 @@ class GamesHubScreen(QWidget):
 
         root.addWidget(self.cfg_card)
 
-        # --- Live HUD + Pause Button + 1-Click Game Gloss Toggle ---
+        # --- Live HUD + Speed/Accuracy + Keyboard/Hand Toggles + Pause ---
         hud = QFrame()
         hud.setObjectName("Card")
-        h_row = QHBoxLayout(hud)
-        h_row.setContentsMargins(12, 6, 12, 6)
-        h_row.setSpacing(10)
+        hud_col = QVBoxLayout(hud)
+        hud_col.setContentsMargins(12, 6, 12, 6)
+        hud_col.setSpacing(4)
 
+        h_row1 = QHBoxLayout()
+        h_row1.setSpacing(10)
         self.hud_score = QLabel()
         self.hud_combo = QLabel()
+        self.hud_acc = QLabel()
+        self.hud_speed = QLabel()
         self.hud_lives = QLabel()
         self.hud_time = QLabel()
         self.hud_best = QLabel()
-        for l in (self.hud_score, self.hud_combo, self.hud_lives, self.hud_time, self.hud_best):
+        for l in (self.hud_score, self.hud_combo, self.hud_acc, self.hud_speed, self.hud_lives, self.hud_time, self.hud_best):
             l.setStyleSheet("font-weight: 600;")
-            h_row.addWidget(l)
-        h_row.addStretch(1)
+            h_row1.addWidget(l)
+        h_row1.addStretch(1)
+
+        h_row2 = QHBoxLayout()
+        h_row2.setSpacing(6)
+        self.btn_game_kb = QPushButton()
+        self.btn_game_kb.setCheckable(True)
+        self.btn_game_kb.setFocusPolicy(Qt.NoFocus)
+        self.btn_game_kb.clicked.connect(self._toggle_game_kb)
+
+        self.btn_game_hand = QPushButton()
+        self.btn_game_hand.setCheckable(True)
+        self.btn_game_hand.setFocusPolicy(Qt.NoFocus)
+        self.btn_game_hand.clicked.connect(self._toggle_game_hand)
+
+        h_row2.addWidget(self.btn_game_kb)
+        h_row2.addWidget(self.btn_game_hand)
 
         self.lbl_g_meaning = QLabel()
-        h_row.addWidget(self.lbl_g_meaning)
+        h_row2.addWidget(self.lbl_g_meaning)
         self.g_meaning_group = QButtonGroup(self)
         self.g_meaning_btns: Dict[str, QPushButton] = {}
         for code in ("off", "en", "ko", "en_ko"):
@@ -308,15 +330,19 @@ class GamesHubScreen(QWidget):
             b.clicked.connect(lambda _c=False, m=code: self._set_game_meaning(m))
             self.g_meaning_btns[code] = b
             self.g_meaning_group.addButton(b)
-            h_row.addWidget(b)
+            h_row2.addWidget(b)
 
+        h_row2.addStretch(1)
         self.btn_pause_game = QPushButton()
         self.btn_pause_game.setFocusPolicy(Qt.NoFocus)
         self.btn_pause_game.clicked.connect(self.toggle_pause_menu)
-        h_row.addWidget(self.btn_pause_game)
+        h_row2.addWidget(self.btn_pause_game)
+
+        hud_col.addLayout(h_row1)
+        hud_col.addLayout(h_row2)
         root.addWidget(hud)
 
-        # --- Arena Container with Centered Pause Menu Overlay ---
+        # --- Arena Container with Centered Pause Menu & In-Pause Quick Settings ---
         arena_wrap = QWidget(self)
         self.arena_stack = QStackedLayout(arena_wrap)
         self.arena_stack.setStackingMode(QStackedLayout.StackAll)
@@ -330,10 +356,17 @@ class GamesHubScreen(QWidget):
 
         pause_card = QFrame()
         pause_card.setObjectName("OverlayCard")
-        pause_card.setMinimumWidth(290)
-        pc_layout = QVBoxLayout(pause_card)
-        pc_layout.setContentsMargins(24, 20, 24, 20)
-        pc_layout.setSpacing(10)
+        pause_card.setMinimumWidth(340)
+        self.pause_pages = QStackedWidget(pause_card)
+        pc_outer = QVBoxLayout(pause_card)
+        pc_outer.setContentsMargins(20, 16, 20, 16)
+        pc_outer.addWidget(self.pause_pages)
+
+        # Page 0: Main Pause Actions
+        p_main = QWidget()
+        pc_layout = QVBoxLayout(p_main)
+        pc_layout.setContentsMargins(4, 4, 4, 4)
+        pc_layout.setSpacing(8)
 
         self.pause_title_lbl = QLabel()
         self.pause_title_lbl.setAlignment(Qt.AlignCenter)
@@ -362,11 +395,54 @@ class GamesHubScreen(QWidget):
         pc_layout.addWidget(self.btn_po_restart)
         pc_layout.addWidget(self.btn_po_settings)
         pc_layout.addWidget(self.btn_po_quit)
+
+        # Page 1: Distinct In-Pause Quick Settings (applies immediately WITHOUT ending current round!)
+        p_qset = QWidget()
+        qs_layout = QVBoxLayout(p_qset)
+        qs_layout.setContentsMargins(4, 4, 4, 4)
+        qs_layout.setSpacing(8)
+        self.qs_title_lbl = QLabel()
+        self.qs_title_lbl.setAlignment(Qt.AlignCenter)
+        self.qs_title_lbl.setStyleSheet("font-size: 16px; font-weight: bold;")
+
+        qs_grid = QGridLayout()
+        self.qs_lbl_diff = QLabel()
+        self.qs_diff_combo = make_adaptive_combo(p_qset, 8)
+        for _, code in self._diff_items:
+            self.qs_diff_combo.addItem("", code)
+        qs_grid.addWidget(self.qs_lbl_diff, 0, 0)
+        qs_grid.addWidget(self.qs_diff_combo, 0, 1)
+
+        self.qs_chk_kb = QCheckBox()
+        self.qs_chk_hand = QCheckBox()
+        self.qs_chk_sfx = QCheckBox()
+        self.qs_chk_cd = QCheckBox()
+        qs_grid.addWidget(self.qs_chk_kb, 1, 0, 1, 2)
+        qs_grid.addWidget(self.qs_chk_hand, 2, 0, 1, 2)
+        qs_grid.addWidget(self.qs_chk_sfx, 3, 0, 1, 2)
+        qs_grid.addWidget(self.qs_chk_cd, 4, 0, 1, 2)
+
+        self.btn_qs_apply = QPushButton()
+        self.btn_qs_apply.setObjectName("PrimaryBtn")
+        self.btn_qs_apply.setFocusPolicy(Qt.NoFocus)
+        self.btn_qs_apply.clicked.connect(self._apply_in_pause_settings)
+
+        qs_layout.addWidget(self.qs_title_lbl)
+        qs_layout.addLayout(qs_grid)
+        qs_layout.addWidget(self.btn_qs_apply)
+
+        self.pause_pages.addWidget(p_main)
+        self.pause_pages.addWidget(p_qset)
         po_outer.addWidget(pause_card)
 
         self.arena_stack.addWidget(self.canvas)
         self.arena_stack.addWidget(self.pause_overlay)
-        root.addWidget(arena_wrap, 1)
+        root.addWidget(arena_wrap, 4)
+
+        # --- Game Virtual Keyboard & Hand Guide (Default ON per user request!) ---
+        self.game_keyboard = KeyboardWidget(self.app_mgr.kb_engine, self)
+        self.game_keyboard.setMaximumHeight(225)
+        root.addWidget(self.game_keyboard, 3)
 
         self._loop_timer = QTimer(self)
         self._loop_timer.setInterval(33)
@@ -430,6 +506,7 @@ class GamesHubScreen(QWidget):
             (self.len_combo, self._len_items),
             (self.scope_combo, self._scope_items),
             (self.diff_combo, self._diff_items),
+            (self.qs_diff_combo, self._diff_items),
             (self.dur_combo, self._dur_items),
         ]:
             cb.blockSignals(True)
@@ -438,12 +515,15 @@ class GamesHubScreen(QWidget):
             cb.blockSignals(False)
             refresh_combo_popup_width(cb)
 
+        self.btn_game_kb.setText(t("game_kb_toggle"))
+        self.btn_game_hand.setText(t("finger_guide_btn"))
         self.lbl_g_meaning.setText(t("game_meaning_lbl"))
         self.g_meaning_btns["off"].setText(t("meaning_off"))
         self.g_meaning_btns["en"].setText(t("meaning_en"))
         self.g_meaning_btns["ko"].setText(t("meaning_ko"))
         self.g_meaning_btns["en_ko"].setText(t("meaning_en_ko"))
         self.btn_pause_game.setText(t("btn_pause"))
+        self.hud_speed.setToolTip(t("metric_speed_tooltip"))
 
         self.pause_title_lbl.setText(t("game_pause_title"))
         self.btn_po_resume.setText(t("game_btn_resume"))
@@ -451,9 +531,56 @@ class GamesHubScreen(QWidget):
         self.btn_po_settings.setText(t("game_btn_settings"))
         self.btn_po_quit.setText(t("game_btn_quit"))
 
+        self.qs_title_lbl.setText(t("game_qs_title"))
+        self.qs_lbl_diff.setText(t("game_lbl_diff"))
+        self.qs_chk_kb.setText(t("chk_game_kb"))
+        self.qs_chk_hand.setText(t("chk_game_hand"))
+        self.qs_chk_sfx.setText(t("chk_sfx"))
+        self.qs_chk_cd.setText(t("chk_resume_cd"))
+        self.btn_qs_apply.setText(t("game_qs_apply"))
+
         self._update_hud_labels()
         self._update_best_score_label()
         self.canvas.update()
+
+    def _sync_game_keyboard_prefs(self) -> None:
+        s = self.app_mgr.settings
+        show_kb = bool(s.get("game_show_keyboard", True))
+        show_hand = bool(s.get("game_show_hand", True))
+        pref_style = str(s.get("finger_guide_style", "natural"))
+        eff_style = (pref_style if pref_style != "off" else "natural") if show_hand else "off"
+
+        self.btn_game_kb.setChecked(show_kb)
+        self.btn_game_hand.setChecked(show_hand)
+        self.btn_game_hand.setEnabled(show_kb)
+
+        cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
+        scope_code = self.controller.scope if self.controller else (self.scope_combo.currentData() or "full")
+        active_chars = set(self.app_mgr.kb_engine.get_scope_chars(scope_code)) if scope_code != "full" else set()
+        nxt_ch = self.controller.get_guide_target_char() if self.controller else None
+
+        self.game_keyboard.set_theme(s.get("theme", "light"))
+        self.game_keyboard.configure(
+            physical_type=s.get("physical_keyboard", "ansi"),
+            color_mode="hidden" if not show_kb else s.get("keyboard_color_mode", "mastery"),
+            blind_level=1,
+            dashboard_full_active=False,
+            show_finger_guide=show_hand,
+            finger_guide_style=eff_style,
+            finger_guide_opacity=int(s.get("finger_guide_opacity", 55)),
+        )
+        self.game_keyboard.set_state(char_stats_map=cmap, active_chars=active_chars, next_target_char=nxt_ch)
+        self.game_keyboard.setVisible(show_kb)
+
+    def _toggle_game_kb(self) -> None:
+        self.app_mgr.update_settings({"game_show_keyboard": self.btn_game_kb.isChecked()})
+        self._sync_game_keyboard_prefs()
+        self.setFocus()
+
+    def _toggle_game_hand(self) -> None:
+        self.app_mgr.update_settings({"game_show_hand": self.btn_game_hand.isChecked()})
+        self._sync_game_keyboard_prefs()
+        self.setFocus()
 
     def refresh(self) -> None:
         s = self.app_mgr.settings
@@ -461,6 +588,7 @@ class GamesHubScreen(QWidget):
         gm = s.get("game_meaning_mode", "en")
         if gm in self.g_meaning_btns:
             self.g_meaning_btns[gm].setChecked(True)
+        self._sync_game_keyboard_prefs()
         self.retranslate_ui()
 
     def preset_and_start(self, game_type: str, scope: str, length_filter: str) -> None:
@@ -499,19 +627,38 @@ class GamesHubScreen(QWidget):
         if not self.controller:
             self.hud_score.setText(t("game_hud_score", val=0))
             self.hud_combo.setText(t("game_hud_combo", val=0, max=0))
+            self.hud_acc.setText(t("metric_acc_fmt", val="100.0"))
+            self.hud_speed.setText(f"{t('metric_cpm_fmt', val=0)} · {t('metric_wpm_fmt', val='0.0')}")
             self.hud_lives.setText(t("game_hud_lives", val="♥♥♥♥♥"))
             self.hud_time.setText(t("game_hud_time", mm="00", ss="00"))
             return
         c = self.controller
+        live = c.get_live_metrics()
         sec = int(c.elapsed_sec)
         self.hud_score.setText(t("game_hud_score", val=c.score))
         self.hud_combo.setText(t("game_hud_combo", val=c.combo, max=c.max_combo))
+        self.hud_acc.setText(t("metric_acc_fmt", val=f"{live['accuracy']:.1f}"))
+        self.hud_speed.setText(f"{t('metric_cpm_fmt', val=int(round(live['cpm'])))} · {t('metric_wpm_fmt', val=f'{live['wpm']:.1f}')}")
         self.hud_lives.setText(t("game_hud_lives", val="♥" * max(0, c.lives)))
         self.hud_time.setText(t("game_hud_time", mm=f"{sec // 60:02d}", ss=f"{sec % 60:02d}"))
 
+    def _flush_partial_game_if_needed(self) -> None:
+        if self.controller and not self.controller.is_over and self.controller.total_keystrokes >= 8:
+            metrics, _ = self.controller.build_metrics()
+            self.app_mgr.repo.record_partial_game_keystrokes(
+                profile_id=self.app_mgr.profile_id,
+                game_type=self.controller.GAME_TYPE,
+                condition_key=self.controller.condition_key,
+                metrics=metrics,
+                word_outcomes=self.controller.word_outcomes,
+            )
+            self.app_mgr.reload_profile()
+
     def start_game(self) -> None:
+        self._flush_partial_game_if_needed()
         self._countdown_timer.stop()
         self.canvas.countdown_text = ""
+        self.pause_pages.setCurrentIndex(0)
         self.pause_overlay.setVisible(False)
 
         gtype = self.game_combo.currentData()
@@ -553,6 +700,8 @@ class GamesHubScreen(QWidget):
         self.controller = ctrl
         self.canvas.controller = ctrl
         self.cfg_card.setEnabled(False)
+        self.cfg_card.setVisible(False)
+        self._sync_game_keyboard_prefs()
         self._update_hud_labels()
         self._loop_timer.start()
         self.setFocus()
@@ -563,6 +712,7 @@ class GamesHubScreen(QWidget):
         self._countdown_timer.stop()
         self.canvas.countdown_text = ""
         self.controller.set_paused(True)
+        self.pause_pages.setCurrentIndex(0)
         self.pause_overlay.setVisible(True)
         self.pause_overlay.raise_()
         self.canvas.update()
@@ -600,17 +750,51 @@ class GamesHubScreen(QWidget):
             self.pause_game()
 
     def _open_game_settings_from_pause(self) -> None:
-        self.quit_game()
-        self.game_combo.setFocus()
+        """Open distinct in-place Quick Settings inside Pause Overlay without losing current round!"""
+        s = self.app_mgr.settings
+        cur_diff = self.controller.difficulty if self.controller else (self.diff_combo.currentData() or "auto")
+        d_idx = self.qs_diff_combo.findData(cur_diff)
+        if d_idx >= 0:
+            self.qs_diff_combo.setCurrentIndex(d_idx)
+        self.qs_chk_kb.setChecked(bool(s.get("game_show_keyboard", True)))
+        self.qs_chk_hand.setChecked(bool(s.get("game_show_hand", True)))
+        self.qs_chk_sfx.setChecked(bool(s.get("sfx_game", True)))
+        self.qs_chk_cd.setChecked(bool(s.get("game_resume_countdown", True)))
+        self.pause_pages.setCurrentIndex(1)
+
+    def _apply_in_pause_settings(self) -> None:
+        new_diff = self.qs_diff_combo.currentData() or "auto"
+        sfx_on = self.qs_chk_sfx.isChecked()
+        self.app_mgr.update_settings({
+            "game_show_keyboard": self.qs_chk_kb.isChecked(),
+            "game_show_hand": self.qs_chk_hand.isChecked(),
+            "sfx_correct": sfx_on,
+            "sfx_error": sfx_on,
+            "sfx_game": sfx_on,
+            "sfx_record": sfx_on,
+            "game_resume_countdown": self.qs_chk_cd.isChecked(),
+        })
+        if self.controller:
+            self.controller.difficulty = new_diff
+        d_idx = self.diff_combo.findData(new_diff)
+        if d_idx >= 0:
+            self.diff_combo.setCurrentIndex(d_idx)
+        self._sync_game_keyboard_prefs()
+        self.pause_pages.setCurrentIndex(0)
+        self.setFocus()
 
     def quit_game(self) -> None:
+        self._flush_partial_game_if_needed()
         self._loop_timer.stop()
         self._countdown_timer.stop()
         self.canvas.countdown_text = ""
+        self.pause_pages.setCurrentIndex(0)
         self.pause_overlay.setVisible(False)
         self.controller = None
         self.canvas.controller = None
+        self.cfg_card.setVisible(True)
         self.cfg_card.setEnabled(True)
+        self._sync_game_keyboard_prefs()
         self._update_hud_labels()
         self.canvas.update()
 
@@ -622,6 +806,7 @@ class GamesHubScreen(QWidget):
         if not self.controller:
             return
         self.controller.tick(0.033)
+        self.game_keyboard.set_state(next_target_char=self.controller.get_guide_target_char())
         self._update_hud_labels()
         self.canvas.update()
 
@@ -636,7 +821,10 @@ class GamesHubScreen(QWidget):
             return
 
         if event.key() == Qt.Key_Escape and self.controller and not self.controller.is_over:
-            self.toggle_pause_menu()
+            if self.controller.paused and self.pause_pages.currentIndex() == 1:
+                self.pause_pages.setCurrentIndex(0)
+            else:
+                self.toggle_pause_menu()
             return
 
         if not self.controller:
@@ -645,6 +833,12 @@ class GamesHubScreen(QWidget):
             return
 
         if self.controller.is_over or self.controller.paused or self._countdown_steps > 0:
+            return
+
+        if event.key() in (Qt.Key_Backspace, Qt.Key_Tab):
+            if self.controller.cancel_lock():
+                self.game_keyboard.set_state(next_target_char=self.controller.get_guide_target_char())
+                self.canvas.update()
             return
 
         shift = bool(mods & Qt.ShiftModifier)
@@ -664,7 +858,11 @@ class GamesHubScreen(QWidget):
             return
 
         self.app_mgr.sound.play_key(s.get("key_sound_theme", "silent"))
+        expected_before = self.controller.get_guide_target_char() or mapped_ch
         res = self.controller.handle_char(mapped_ch)
+        self.game_keyboard.trigger_feedback(expected_before if res.get("hit") else mapped_ch, bool(res.get("hit")))
+        self.game_keyboard.set_state(next_target_char=self.controller.get_guide_target_char())
+        self._update_hud_labels()
         if res.get("completed"):
             self.app_mgr.sound.play_sfx("game", bool(s.get("sfx_game", True)))
         elif not res.get("hit"):
@@ -673,6 +871,7 @@ class GamesHubScreen(QWidget):
 
     def _finish_game(self) -> None:
         self._loop_timer.stop()
+        self.cfg_card.setVisible(True)
         self.cfg_card.setEnabled(True)
         ctrl = self.controller
         if not ctrl:

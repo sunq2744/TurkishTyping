@@ -263,3 +263,134 @@ def test_tc42_dark_theme_game_pause_overlay_and_rtl_ltr_preservation(qtbot, tmp_
         win.close()
     finally:
         mgr.shutdown()
+
+
+def test_tc43_v13_realtime_metrics_profile_gate_natural_hand_game_kb_and_space_enter(qtbot, tmp_path):
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": "ko", "theme": "light"})
+        # 1. Default launch shows ProfileGateScreen first (sidebar hidden)
+        win = MainWindow(mgr, show_onboarding_if_new=True)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        win.resize(1280, 760)
+        win.show()
+        qtbot.wait(25)
+
+        assert win.stack.currentWidget() is win.profile_gate_screen
+        assert not win.sidebar.isVisible()
+        win.grab().save(str(shots / "profile_gate_ko_1280x760.png"))
+
+        # Check 'Solo user auto-start' toggle persistence
+        win.profile_gate_screen.chk_auto_start.setChecked(True)
+        assert mgr.repo.get_dataset_metadata("skip_profile_selector") == "1"
+        win.profile_gate_screen.chk_auto_start.setChecked(False)
+        assert mgr.repo.get_dataset_metadata("skip_profile_selector") == "0"
+
+        # Enter workspace via ProfileGateScreen (mark onboarding_done first so wizard modal doesn't block headless test)
+        mgr.repo.update_profile_progress(mgr.profile_id, onboarding_done=True)
+        mgr.reload_profile()
+        win.profile_gate_screen._enter_selected_profile()
+        assert win.stack.currentWidget() is win.home_screen and win.sidebar.isVisible()
+
+        # 2. Curriculum: zero '[시작 가능]' clutter + row naming uses parenthetical examples
+        win.switch_screen("curriculum")
+        qtbot.wait(20)
+        items_txt = [win.curriculum_screen.stage_list.item(i).text() for i in range(win.curriculum_screen.stage_list.count())]
+        assert all("시작 가능" not in t for t in items_txt)
+        assert any("기본열" in t and "예:" in t for t in items_txt)
+        win.grab().save(str(shots / "curriculum_v13_ko_1280x760.png"))
+
+        # 3. Customizable drill length & word count + Real-time accuracy/error-rate update + Space vs Enter post-drill!
+        mgr.update_settings({"drill_char_count": 14, "lesson_word_count": 9})
+        win.launch_curriculum_activity(2, "s2_single")
+        s = win.session_screen
+        assert len(s.engine.target_text) == 14
+        qtbot.wait(25)
+        # Verify Natural Hand guide & opacity slider + beginner-friendly WPM/CPM labels
+        assert s.keyboard_widget.finger_guide_style == "natural"
+        s.fg_opacity_slider.setValue(75)
+        assert s.keyboard_widget.finger_guide_opacity == 75
+        assert "(CPM)" in s.lbl_cpm.text() and "(WPM)" in s.lbl_wpm.text()
+        win.grab().save(str(shots / "gaze_natural_hand_ko_1280x760.png"))
+
+        # Test all 4 finger guide styles render without error
+        for style_idx in range(4):
+            s.fg_style_combo.setCurrentIndex(style_idx)
+            s.keyboard_widget.repaint()
+        s.fg_style_combo.setCurrentIndex(0)
+
+        # Make 1 correct keystroke + 1 intentional typo in accuracy_first -> accuracy & error rate MUST update immediately!
+        first_ch = s.engine.current_expected_char
+        s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, 0, Qt.NoModifier, first_ch))
+        assert "100.0%" in s.lbl_acc.text()
+        wrong_ch = "z" if s.engine.current_expected_char != "z" else "v"
+        s.engine.process_char(wrong_ch)
+        s._update_metrics_bar()
+        assert "50.0%" in s.lbl_acc.text() and "1 (50.0%)" in s.lbl_err.text()
+
+        # Finish the remaining characters of s2_single
+        while not s.engine.is_completed:
+            s.engine.process_char(s.engine.current_expected_char)
+        s._finalize_session()
+        assert s.result_card.isVisible()
+
+        # Space = keep practicing SAME stage/activity ('s2_single')!
+        s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Space, Qt.NoModifier, " "))
+        assert s.activity_key == "s2_single" and not s.engine.is_completed
+
+        # Finish again, then Enter = advance to NEXT activity ('s2_adj')!
+        while not s.engine.is_completed:
+            s.engine.process_char(s.engine.current_expected_char)
+        s._finalize_session()
+        s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Return, Qt.NoModifier, "\r"))
+        assert s.activity_key == "s2_adj"
+
+        # 4. Game screen: Virtual Keyboard & Hand Guide ON by default, live speed/acc, Backspace unlock, In-Pause Quick Settings vs Quit!
+        win.switch_screen("games")
+        gs = win.games_screen
+        assert gs.btn_game_kb.isChecked() and gs.btn_game_hand.isChecked() and gs.game_keyboard.isVisible()
+        gs.start_game()
+        gs._on_frame()
+        qtbot.wait(25)
+        assert not gs.cfg_card.isVisible() and gs.game_keyboard.isVisible()
+        win.grab().save(str(shots / "game_with_keyboard_ko_1280x760.png"))
+
+        # Lock onto first target, type >= 8 chars, cancel lock with Backspace, test In-Pause Quick Settings (keeps round!)
+        if gs.controller.targets:
+            t0 = gs.controller.targets[0]
+            t0.word = "arkadaşlık"
+            for ch in "arkadaşl":
+                gs.controller.handle_char(ch)
+            assert gs.controller.locked_target_id == t0.target_id
+            gs.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Backspace, Qt.NoModifier))
+            assert gs.controller.locked_target_id is None
+
+        gs.pause_game()
+        gs._open_game_settings_from_pause()
+        # Distinct behavior: opening Quick Settings does NOT destroy current game round!
+        assert gs.controller is not None and gs.pause_pages.currentIndex() == 1
+        gs.qs_diff_combo.setCurrentIndex(1)
+        gs._apply_in_pause_settings()
+        assert gs.controller is not None and gs.pause_pages.currentIndex() == 0
+
+        # Quitting after >= 8 keystrokes preserves character stats in DB!
+        gs.quit_game()
+        cmap_after = mgr.repo.get_char_stats_map(mgr.profile_id)
+        assert cmap_after.get("a", {}).get("attempts", 0) >= 1
+
+        # 5. Wordbook Custom Words update & delete + 3m Test unique paragraphs
+        mgr.repo.add_user_word(mgr.profile_id, "merhaba", "hello", "안녕하세요")
+        assert mgr.repo.update_user_word(mgr.profile_id, "merhaba", "merhabalar", "greetings", "안녕하세요")
+        assert any(u["word"] == "merhabalar" for u in mgr.repo.list_user_words(mgr.profile_id))
+        mgr.repo.delete_user_word(mgr.profile_id, "merhabalar")
+        assert not any(u["word"] == "merhabalar" for u in mgr.repo.list_user_words(mgr.profile_id))
+
+        sents = mgr.repo.query_sentences(mgr.profile_id)
+        cert_3m = mgr.lesson_gen.generate_sentence_lesson(sents, length_type="paragraph", count=12)
+        assert cert_3m.ok and len(cert_3m.target_text) > 800
+
+        win.close()
+    finally:
+        mgr.shutdown()
