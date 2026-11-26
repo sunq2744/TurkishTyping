@@ -1,19 +1,19 @@
-"""Main Window wiring navigation, RTL/LTR layout handling, F11 Fullscreen, Focus-out auto-pause, and Curriculum."""
+"""Responsive Main Window with Profile Switcher, Onboarding->Wizard Chain, Window Geometry Memory & RTL/LTR."""
 
 from __future__ import annotations
 
-from typing import Optional, Set
+from typing import Set
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
-    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from core.curriculum_engine import CurriculumStage, StageActivity
 from core.lesson_generator import GeneratedLesson
 from core.session_manager import AppSessionManager
-from ui.dialogs.key_detail_dialog import OnboardingDialog
+from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog, OnboardingDialog, ProfileManagerDialog
 from ui.screens.analytics_screen import AnalyticsScreen
 from ui.screens.free_and_test_screen import FreePracticeScreen, TypingTestScreen
 from ui.screens.games_hub_screen import GamesHubScreen
@@ -33,13 +33,13 @@ from ui.themes.theme_manager import ThemeManager
 
 
 class MainWindow(QMainWindow):
-    """Top-level window for Turkish Typing Trainer."""
+    """Top-level responsive window for Turkish Typing Trainer (supports 1024x600 through 4K)."""
 
     def __init__(self, app_mgr: AppSessionManager, show_onboarding_if_new: bool = True) -> None:
         super().__init__()
         self.app_mgr = app_mgr
-        self.resize(1180, 760)
-        self.setMinimumSize(860, 580)
+        self.setMinimumSize(800, 520)
+        self._restore_saved_geometry()
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -47,16 +47,19 @@ class MainWindow(QMainWindow):
         main_row.setContentsMargins(0, 0, 0, 0)
         main_row.setSpacing(0)
 
-        # --- Clean Slim Sidebar Navigation ---
+        # --- Responsive Sidebar Navigation (never clips long German/Russian/Arabic labels) ---
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Card")
-        self.sidebar.setFixedWidth(225)
+        self.sidebar.setMinimumWidth(170)
+        self.sidebar.setMaximumWidth(320)
+        self.sidebar.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         sb_layout = QVBoxLayout(self.sidebar)
-        sb_layout.setContentsMargins(12, 16, 12, 16)
+        sb_layout.setContentsMargins(10, 14, 10, 14)
         sb_layout.setSpacing(6)
 
         self.brand_lbl = QLabel("Turkish Q Trainer")
-        self.brand_lbl.setStyleSheet("font-size: 16px; font-weight: bold; padding: 4px 6px;")
+        self.brand_lbl.setWordWrap(True)
+        self.brand_lbl.setStyleSheet("font-size: 15px; font-weight: bold; padding: 4px 6px;")
         sb_layout.addWidget(self.brand_lbl)
 
         self.nav_buttons: dict[str, QPushButton] = {}
@@ -72,8 +75,8 @@ class MainWindow(QMainWindow):
         for key, i18n_key in nav_items:
             btn = QPushButton()
             btn.setCheckable(True)
-            btn.setMinimumHeight(36)
-            btn.setStyleSheet("text-align: left; padding-left: 12px;")
+            btn.setMinimumHeight(34)
+            btn.setStyleSheet("text-align: left; padding-left: 10px; padding-right: 10px;")
             btn.clicked.connect(lambda _c=False, k=key: self.switch_screen(k))
             btn._i18n_key = i18n_key  # type: ignore[attr-defined]
             self.nav_buttons[key] = btn
@@ -81,12 +84,15 @@ class MainWindow(QMainWindow):
 
         sb_layout.addStretch(1)
 
-        self.profile_chip_lbl = QLabel()
-        self.profile_chip_lbl.setStyleSheet("font-size: 12px; padding: 4px 6px;")
-        sb_layout.addWidget(self.profile_chip_lbl)
+        # Clickable Local User Profile Switcher Button
+        self.btn_profile_switch = QPushButton()
+        self.btn_profile_switch.setMinimumHeight(34)
+        self.btn_profile_switch.clicked.connect(self.open_profile_manager)
+        sb_layout.addWidget(self.btn_profile_switch)
 
         self.btn_settings = QPushButton()
         self.btn_settings.setCheckable(True)
+        self.btn_settings.setMinimumHeight(34)
         self.btn_settings._i18n_key = "nav_settings"  # type: ignore[attr-defined]
         self.btn_settings.clicked.connect(lambda: self.switch_screen("settings"))
         self.nav_buttons["settings"] = self.btn_settings
@@ -131,6 +137,42 @@ class MainWindow(QMainWindow):
         if show_onboarding_if_new and not bool(self.app_mgr.active_profile.get("onboarding_done", 0)):
             self._run_onboarding()
 
+    def _restore_saved_geometry(self) -> None:
+        geom = self.app_mgr.settings.get("window_geometry")
+        if isinstance(geom, dict):
+            w = max(800, int(geom.get("width", 1180)))
+            h = max(520, int(geom.get("height", 760)))
+            self.resize(w, h)
+            if "x" in geom and "y" in geom:
+                self.move(int(geom["x"]), int(geom["y"]))
+            if geom.get("maximized"):
+                self.setWindowState(Qt.WindowMaximized)
+        else:
+            self.resize(1180, 760)
+
+    def _save_window_geometry(self) -> None:
+        if not self.isFullScreen():
+            geom = {
+                "width": self.width(),
+                "height": self.height(),
+                "x": self.x(),
+                "y": self.y(),
+                "maximized": self.isMaximized(),
+            }
+            try:
+                self.app_mgr.update_settings({"window_geometry": geom})
+            except Exception:
+                pass
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        # Size sidebar from real translated label widths (+ padding/border) so no label is ever clipped
+        bold = self.font(); bold.setBold(True); bold.setPointSizeF(bold.pointSizeF() + 0.5)
+        from PySide6.QtGui import QFontMetrics
+        fm = QFontMetrics(bold)
+        max_lbl_px = max((fm.horizontalAdvance(b.text()) for b in self.nav_buttons.values()), default=150)
+        self.sidebar.setFixedWidth(max(170, min(320, max_lbl_px + 66)))
+        super().resizeEvent(event)
+
     def _wire_signals(self) -> None:
         self.home_screen.navigateTo.connect(self.switch_screen)
         self.home_screen.continueLastLesson.connect(self._resume_last_curriculum_lesson)
@@ -155,22 +197,26 @@ class MainWindow(QMainWindow):
         dlg = OnboardingDialog(self.app_mgr, self)
         if dlg.exec():
             self.apply_theme_and_locale()
-            if dlg.selected_action == "beginner":
-                self.launch_curriculum_activity(1, "s1_intro")
-            elif dlg.selected_action == "diagnosis":
-                self._launch_skill_diagnosis()
-            elif dlg.selected_action == "free":
-                self.switch_screen("free")
+            if dlg.run_keyboard_wizard_next:
+                wiz = KeyboardSetupWizardDialog(self.app_mgr, self)
+                wiz.exec()
+                self.apply_theme_and_locale()
+
+    def open_profile_manager(self) -> None:
+        dlg = ProfileManagerDialog(self.app_mgr, self)
+        dlg.profileChanged.connect(self.apply_theme_and_locale)
+        dlg.exec()
 
     def apply_theme_and_locale(self) -> None:
         theme_code = self.app_mgr.settings.get("theme", "light")
         tokens = ThemeManager.get_tokens(theme_code)
         self.setStyleSheet(ThemeManager.build_stylesheet(tokens))
 
-        # Apply RTL for Arabic on outer UI while TypingDisplayWidget & KeyboardWidget strictly stay LTR!
+        # Apply RTL for Arabic on outer UI while keeping Turkish typing & keyboards strictly LTR!
         is_rtl = self.app_mgr.i18n.is_rtl()
         self.setLayoutDirection(Qt.RightToLeft if is_rtl else Qt.LeftToRight)
         self.session_screen.display_widget.setLayoutDirection(Qt.LeftToRight)
+        self.session_screen.gaze_widget.canvas.setLayoutDirection(Qt.LeftToRight)
         self.session_screen.keyboard_widget.setLayoutDirection(Qt.LeftToRight)
         self.analytics_screen.heatmap_kb.setLayoutDirection(Qt.LeftToRight)
         self.free_screen.picker_kb.setLayoutDirection(Qt.LeftToRight)
@@ -179,15 +225,22 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(t("app_title"))
         for btn in self.nav_buttons.values():
             btn.setText(t(getattr(btn, "_i18n_key", "")))
-        self.profile_chip_lbl.setText(f"👤 {self.app_mgr.active_profile['name']}")
+        self.btn_profile_switch.setText(f"👤 {self.app_mgr.active_profile['name']}")
+        self.btn_profile_switch.setToolTip(t("profile_switch_tooltip"))
 
-        self.home_screen.refresh()
-        self.curriculum_screen.refresh()
-        self.free_screen.refresh()
-        self.games_screen.refresh()
-        self.test_screen.refresh()
-        self.analytics_screen.refresh()
-        self.wordbook_screen.refresh()
+        # Retranslate EVERY initialized screen immediately without requiring restart!
+        for scr in self._screen_map.values():
+            if hasattr(scr, "retranslate_ui"):
+                scr.retranslate_ui()
+            elif hasattr(scr, "refresh"):
+                scr.refresh()
+
+        # Re-adjust sidebar width to fit newly translated navigation button labels
+        bold = self.font(); bold.setBold(True); bold.setPointSizeF(bold.pointSizeF() + 0.5)
+        from PySide6.QtGui import QFontMetrics
+        fm = QFontMetrics(bold)
+        max_lbl_px = max((fm.horizontalAdvance(b.text()) for b in self.nav_buttons.values()), default=150)
+        self.sidebar.setFixedWidth(max(170, min(320, max_lbl_px + 66)))
 
     def _on_language_changed(self, _lang: str) -> None:
         self.apply_theme_and_locale()
@@ -202,6 +255,7 @@ class MainWindow(QMainWindow):
         if hasattr(target, "refresh"):
             target.refresh()
         self.stack.setCurrentWidget(target)
+        target.setFocus()
 
     # ---------------- Launch Helpers ----------------
     def _resume_last_curriculum_lesson(self) -> None:
@@ -216,6 +270,7 @@ class MainWindow(QMainWindow):
         self.launch_curriculum_activity(stage_no, act_key)
 
     def launch_curriculum_activity(self, stage_no: int, activity_key: str) -> None:
+        t = self.app_mgr.i18n.t
         stage: CurriculumStage = self.app_mgr.curriculum.get_stage(stage_no)
         act: StageActivity = next((a for a in stage.activities if a.key == activity_key), stage.activities[0])
 
@@ -225,13 +280,16 @@ class MainWindow(QMainWindow):
             pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
 
             if stage.stage_no == 1:
+                style = act.kind if act.kind in ("key_drill", "adjacent", "alternating") else "key_drill"
                 return self.app_mgr.lesson_gen.generate_key_drill(
                     scope="custom",
-                    drill_style=("single" if act.kind == "single" else act.kind if act.kind != "test" else "random"),
+                    drill_style=style,
                     custom_chars={"f", "j", "d", "k", "s", "l", "a", "ş"},
                     char_stats_map=cmap,
+                    adaptive_weights=weights,
+                    recent_error_chars=self.app_mgr.recent_error_chars,
                 )
-            if act.kind in ("single", "adjacent", "alternating", "random", "shift_upper"):
+            if act.kind in ("key_drill", "adjacent", "alternating", "combo", "shift_upper"):
                 return self.app_mgr.lesson_gen.generate_key_drill(
                     scope=act.scope,
                     drill_style=act.kind,
@@ -242,7 +300,7 @@ class MainWindow(QMainWindow):
             if act.kind == "weak_review":
                 return self.app_mgr.lesson_gen.generate_key_drill(
                     scope=act.scope,
-                    drill_style="random",
+                    drill_style="key_drill",
                     char_stats_map=cmap,
                     adaptive_weights={"weak": 80, "normal": 15, "strong": 5},
                     recent_error_chars=self.app_mgr.recent_error_chars,
@@ -265,11 +323,11 @@ class MainWindow(QMainWindow):
                 sents = self.app_mgr.repo.query_sentences(self.app_mgr.profile_id)
                 return self.app_mgr.lesson_gen.generate_sentence_lesson(sents, length_type="paragraph", count=3)
 
-            return self.app_mgr.lesson_gen.generate_key_drill(scope=act.scope, drill_style="random", char_stats_map=cmap)
+            return self.app_mgr.lesson_gen.generate_key_drill(scope=act.scope, drill_style="key_drill", char_stats_map=cmap)
 
         lesson = make_lesson()
         if not lesson.ok:
-            QMessageBox.warning(self, "출제 안내", lesson.insufficient_reason)
+            QMessageBox.warning(self, t("msg_info_title"), t("insuff_banner_fmt", count=lesson.available_count))
             return
 
         t_limit = {"cert_1m": 60, "cert_3m": 180, "cert_5m": 300}.get(act.kind)
@@ -279,7 +337,7 @@ class MainWindow(QMainWindow):
         self._return_screen_key = "curriculum"
         self.stack.setCurrentWidget(self.session_screen)
         self.session_screen.start_session(
-            title=f"{stage.title_ko}  —  {act.title_ko}",
+            title=f"{t(stage.title_i18n)}  —  {t(act.title_i18n)}",
             lesson=lesson,
             mode="curriculum",
             sub_mode=act.key,
@@ -321,7 +379,7 @@ class MainWindow(QMainWindow):
         )
 
     def launch_focused_key_practice(self, target_char: str) -> None:
-        """Directly launched from Analytics KeyDetailDialog ('이 키 집중 연습 바로 시작')."""
+        t = self.app_mgr.i18n.t
         pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
         matching_words = [w for w in pool if target_char.lower() in w["word"].lower() or target_char in w["word"]]
         if len(matching_words) >= 3:
@@ -335,7 +393,7 @@ class MainWindow(QMainWindow):
         self._return_screen_key = "analytics"
         self.stack.setCurrentWidget(self.session_screen)
         self.session_screen.start_session(
-            title=f"집중 보충 연습 — 키 [{target_char}]",
+            title=f"{t('focus_this_key')} — [{target_char}]",
             lesson=lesson,
             mode="free",
             sub_mode=f"focus_key:{target_char}",
@@ -343,6 +401,7 @@ class MainWindow(QMainWindow):
         )
 
     def _launch_weak_diagnosis_drill(self) -> None:
+        t = self.app_mgr.i18n.t
         diag = self.app_mgr.refresh_daily_diagnosis()
         weak_keys = set(diag.get("weakest_keys") or [])
         pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
@@ -353,38 +412,26 @@ class MainWindow(QMainWindow):
                 char_stats_map=self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id),
             )
         else:
-            lesson = self.app_mgr.lesson_gen.generate_word_lesson(words_pool=pool, scope="home", length_filter="short")
+            lesson = self.app_mgr.lesson_gen.generate_key_drill(scope="home", drill_style="key_drill")
 
         self._return_screen_key = "home"
         self.stack.setCurrentWidget(self.session_screen)
         self.session_screen.start_session(
-            title="취약 자리 자동 맞춤 연습",
+            title=t("btn_weak_drill"),
             lesson=lesson,
             mode="free",
             sub_mode="daily_weak_drill",
             typing_mode="accuracy_first",
         )
 
-    def _launch_skill_diagnosis(self) -> None:
-        pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
-        lesson = self.app_mgr.lesson_gen.generate_word_lesson(words_pool=pool, scope="full", word_count=20)
-        self._return_screen_key = "home"
-        self.stack.setCurrentWidget(self.session_screen)
-        self.session_screen.start_session(
-            title="실력 진단 테스트 (고빈도 터키어 단어 20선)",
-            lesson=lesson,
-            mode="test",
-            sub_mode="initial_diagnosis",
-            typing_mode="speed_first",
-        )
-
     def _launch_wordbook_set(self, title: str, words_set: Set[str]) -> None:
+        t = self.app_mgr.i18n.t
         pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
         lesson = self.app_mgr.lesson_gen.generate_word_lesson(
             words_pool=pool, scope="full", only_words_set=words_set, word_count=18, min_required_unique=1
         )
         if not lesson.ok:
-            QMessageBox.warning(self, "단어장 안내", lesson.insufficient_reason)
+            QMessageBox.warning(self, t("msg_info_title"), t("insuff_banner_fmt", count=lesson.available_count))
             return
         self._return_screen_key = "wordbook"
         self.stack.setCurrentWidget(self.session_screen)
@@ -396,7 +443,6 @@ class MainWindow(QMainWindow):
             typing_mode="accuracy_first",
         )
 
-    # ---------------- Global Window Shortcuts & Auto-Pause ----------------
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key_F11:
             if self.isFullScreen():
@@ -415,5 +461,7 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
 
     def closeEvent(self, event) -> None:
+        self._save_window_geometry()
         self.app_mgr.shutdown()
         super().closeEvent(event)
+

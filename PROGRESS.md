@@ -1,8 +1,8 @@
 # PROGRESS.md — 실제 개발 진행 상태 및 세션 인계 기록
 
 - **최종 갱신 시각**: 2026-11-26
-- **현재 명세 버전**: v1.1 (사전·문장 코퍼스 v1.2 대규모 확장 완료)
-- **현재 검증 환경**: Windows 11 IoT Enterprise LTSC 24H2 (x86_64), Python 3.12.9 (`.venv`), `PySide6-Essentials 6.12.0`, `pytest 9.2.0`, `pytest-qt 4.5.0`
+- **현재 명세 버전**: v1.2 (UI/UX 및 실사용 안정성 전면 개선 + 54,306단어 코퍼스 완료)
+- **현재 검증 환경**: Windows 11 IoT Enterprise LTSC 24H2 (x86_64, 2560×1440 @ 125% DPI), Python 3.12.9 (`.venv`), `PySide6-Essentials 6.12.0`, `pytest 9.2.0`, `pytest-qt 4.5.0`
 
 ---
 
@@ -34,7 +34,7 @@
   - **배포 용량 최적화**: `expanded_words.jsonl.gz` (2.79 MB) + `expanded_sentences.jsonl.gz` (0.30 MB) = **총 3.09 MB** 경량 내장.
 
 ### 1.3 실행한 자동화 및 GUI 테스트 결과
-- `.\.venv\Scripts\pytest.exe -v`: **총 26개 테스트 스위트(`TC-01`~`TC-32`) 전원 통과**
+- `.\.venv\Scripts\pytest.exe -v`: **총 38개 테스트 항목(`TC-01`~`TC-42`, 다국어 파라메트릭 포함) 전원 통과 (실패 0건, Qt 경고 0건)**
 - Windows 11 실제 GUI 기동 및 54,306단어 자동 적재·종료 검증 통과 (`LIVE_GUI_EXIT_CODE=0`)
 
 ---
@@ -42,5 +42,26 @@
 ## 2. 미완료 후속 과제 (다음 세션 인계 안내)
 
 1. **한국어 단어 뜻 추가 확충 (선택)**: 현재 엄격한 품질 기준으로 9,278개 한국어 뜻을 확보했으므로, 추후 추가 공개 한-터 사전 소스를 확보하면 10,000개 이상으로 자연스럽게 확장 가능.
-2. **부가 10개 다국어 UI 세부 문구 감수 (`TASK-604`)**: `ko`, `en`, `tr`, `ar` 외 10개 인터페이스 언어의 세부 설정 설명 보강.
-3. **실제 배포용 바이너리 패키징 및 타 OS 실기 검증 (`TASK-703`)**: `PyInstaller` 설치 후 `scripts/build_release.py`로 Windows 포터블(`--onedir`) 및 설치형 패키지를 생성하고 Windows 10 / Linux x86-64 / Linux ARM64 실기 환경에서 테스트.
+2. **실제 배포용 바이너리 패키징 및 타 OS 실기 검증 (`TASK-703`)**: `PyInstaller` 설치 후 `scripts/build_release.py`로 Windows 포터블(`--onedir`) 및 설치형 패키지를 생성하고 Windows 10 / Linux x86-64 / Linux ARM64 실기 환경에서 테스트.
+
+---
+
+## 3. v1.2 UX 개선 검증 현황 (2026-11-26)
+
+| 항목 | 상태 | 근거 |
+| :--- | :---: | :--- |
+| 14개 지원 언어(`ko, tr, en, de, fr, es, it, pt, ru, ar, zh-CN, zh-TW, ja, nl`) 419키 100% 네이티브 번역·플레이스홀더 일치·미번역 영문 0건 | 검증 완료 | `test_tc34`, `locales/*.json` |
+| 런타임 언어 전환 시 14개 전 언어 메뉴·게임·설정·일시정지 버튼 즉시 반영 및 아랍어 RTL 시 타자/키보드 LTR 보존 | 검증 완료 | `test_tc41`, `test_tc42`, `home_ar_1280x720.png` |
+| 가중치 셔플백 균형 자리 연습: `EEEE JJJJ` 폐지, 연속 동일 문자 없음, 전 키 고른 등장, 취약 키 비연속 우대 | 검증 완료 | `test_tc35`, `test_tc36` |
+| 시선 고정형 자리 연습(`GazeKeyDrillWidget`) + 반투명 손가락 가이드 + `Space` 시작/진행 + 애니메이션 중 고속 연타 무손실 | 검증 완료 | `test_tc40`, `gaze_drill_ko_1024x600.png`, `gaze_drill_dark_1920x1080.png`, `gaze_drill_tr_1280x720.png` |
+| 5종 게임 `Esc`/버튼 일시 정지 오버레이 표시, 재개 카운트다운, 일시 정지 중 시간·목표물·점수·반응시간 완전 동결 | 검증 완료 | `test_tc37`, `test_tc42`, `games_paused_ko_1280x720.png` |
+| 로컬 프로필 추가·전환·이름 변경·개별 사용자 JSON 백업·삭제(최소 1개 유지), `friendly → light` 테마 자동 이전 | 검증 완료 | `test_tc38` |
+| 라이트(`light`) / 고대비 다크(`dark`) 2종 테마 통합 및 시각 대비 검증 | 검증 완료 | `test_tc38`, `test_tc42`, `analytics_dark_1920x1080.png` |
+| 키보드 설정 마법사: 좌우 `Shift`만으로 `ISO/ANSI`를 단정하지 않고 `0x56(< > |)` 추가 키 또는 명시적 선택 확인 | 검증 완료(로직·다이얼로그) | `test_tc39` |
+| 6개 해상도(`1024×600`~`3840×2160`) 반응형 재배치, 사이드바·드롭다운(`AdjustToContents`) 글자 잘림 0건 | 검증 완료 | `test_tc40`, `test_tc42`, `docs/screenshots/` |
+
+### 아직 실기 검증하지 못한 항목 (정직한 기록)
+- **Windows 디스플레이 배율 100% / 150% / 200% 실측**: 현재 개발 PC의 실제 모니터 배율인 **125% (2560×1440)** 환경에서 실측 검증했으며, 100%·150%·200% OS 배율 전환 실측은 수행하지 않음.
+- **실제 물리 ISO 105키 하드웨어 및 터키어 OS 입력기 실기 타건**: 스캔코드(`0x56`) 및 `;`/`ş` 분기 로직은 단위·위젯 이벤트로 검증했으나 물리 ISO 하드웨어 실기 연결 테스트는 미실시.
+- **3840×2160 해상도**: QHD 모니터에서 창 크기 지정(`win.resize(3840, 2160)`)으로 검증했으며 실제 물리 4K 모니터 출력은 미확인.
+- **타 운영체제 실기 테스트**: Windows 10, Linux x86-64, Linux ARM64(Raspberry Pi / Orange Pi) 실기 실행은 미실시.

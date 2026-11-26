@@ -1,4 +1,4 @@
-# TASKS.md — 전체 요구사항 매핑 및 개발 체크리스트 (v1.1)
+# TASKS.md — 전체 요구사항 매핑 및 개발 체크리스트 (v1.2)
 
 각 항목은 `PRD.md`의 요구사항 ID(`REQ-*`) 및 `TESTS.md`의 검증 항목과 연결된다. 실제 실행·테스트를 통과한 항목만 `[x]`로 표시하며, 장기 확장 과제 및 타 OS 실기 검증은 정직하게 미완료(`[ ]`)로 추적한다.
 
@@ -40,9 +40,18 @@
 - [x] `TASK-601` (`REQ-UI-01`, `REQ-LRN-02`, `REQ-LRN-04`): 온보딩, 메인 홈, 추천 학습 화면, 자유 연습(기본 3요소 + 고급 접기 + 프리셋), 타자 검정 화면, 원클릭 단어 뜻 전환(`끔/EN/KO/EN+KO`)
 - [x] `TASK-602` (`REQ-LRN-06`): 개인 단어장 (즐겨찾기, 최근/오타 단어, 사용자 단어 추가·중복 감지, **프로필별 제외 단어 관리 및 결과 화면 즉시 제외**, CSV 가져오기/내보내기) (`ui/screens/wordbook_and_settings.py`) — `TC-11`, `TC-20` 통과
 - [x] `TASK-603` (`REQ-DAT-02`, `REQ-DAT-03`): 절차적 합성 타건음(4테마)/효과음 매니저, 일일 목표·스트릭·업적, 전체화면(`F11`), 창 전환 자동 일시정지, CSV 통계 내보내기 — `TC-24`, `TC-27` 통과
-- [ ] `TASK-604` (`REQ-I18N-01` 후속 고도화): 나머지 10개 부가 언어(`de`, `fr`, `es`, `it`, `pt`, `ru`, `zh-CN`, `zh-TW`, `ja`, `nl`)의 세부 도움말·문구 네이티브 감수 확장 (현재 핵심 네비게이션 번역 + 영어 자동 폴백 완비)
+- [x] `TASK-604` (`REQ-I18N-01`, `REQ-V12-01` 14개 국어 전체 완결): 14개 지원 언어(`ko, tr, en, de, fr, es, it, pt, ru, ar, zh-CN, zh-TW, ja, nl`) 전체 419개 UI 번역 키 100% 네이티브 번역 완료, 하드코딩 문자열 제거 및 전 화면 `retranslate_ui()` 실시간 반영 — `TC-34`, `TC-41` 통과
 
 ## Phase 7: 필수 테스트 검증 및 배포 패키징
-- [x] `TASK-701` (`TESTS.md` TC-01~TC-27 전 항목): `pytest` 및 `pytest-qt` 자동화 테스트 22건 전원 통과 및 Windows 11 실제 GUI 실행 확인 (`LIVE_GUI_EXIT_CODE=0`)
+- [x] `TASK-701` (`TESTS.md` TC-01~TC-42 전 항목): `pytest` 및 `pytest-qt` 자동화 테스트 전원 통과 및 Windows 11 실제 GUI 실행 확인 (`LIVE_GUI_EXIT_CODE=0`)
 - [x] `TASK-702` (`REQ-ENV-03`): 원클릭 실행 배치(`run_trainer.bat`), LGPLv3 준수 `--onedir` 빌드 스크립트(`scripts/build_release.py`) 및 한국어 사용자 안내서(`README.md`) 작성
 - [ ] `TASK-703` (`REQ-ENV-03` 크로스플랫폼 및 설치파일 실기 검증): PyInstaller 실바이너리 패키징/인스톨러 생성 및 Windows 10, Linux x86-64, Linux ARM64(Raspberry Pi/Orange Pi) 실기 테스트
+
+## Phase 8: v1.2 UI/UX 및 실사용 안정성 전면 개선 (`REQ-V12-01`~`REQ-V12-07`)
+- [x] `TASK-801` (`REQ-V12-01`): 14개 다국어 전수 점검, `I18nManager.t()` 위치 전용 인자 수정(`{key}` 충돌 해결), 전 화면/다이얼로그/차트 `retranslate_ui()` 도입 및 번역 누락·플레이스홀더 자동 검증 (`TC-34`, `TC-41`)
+- [x] `TASK-802` (`REQ-V12-02`): 전 화면 반응형 레이아웃(`QScrollArea`, 폭 기반 그리드 재배치, 적응형 `QComboBox` 팝업 너비, 굵은 글꼴 폭 반영 사이드바, 창 크기·위치 저장) 및 6종 해상도 검증 (`TC-40`)
+- [x] `TASK-803` (`REQ-V12-03`): 시선 고정형 자리 연습(`GazeKeyDrillWidget`, 중앙 고정 대문자 카드 + `125ms` 슬라이드 애니메이션 + 입력 엔진 완전 분리), 반투명 양손·손가락 벡터 가이드(`KeyboardWidget`), 스마트 `Space`/`Ctrl+R` 단축키 (`TC-40`, `TC-42`)
+- [x] `TASK-804` (`REQ-V12-04`): 가중치 셔플백(`sample_balanced_key_sequence`) 기반 균형 자리 연습 알고리즘 적용 (`EEEE JJJJ` 폐지, 연속 동일 문자 금지, 전 키 균형 출제 + 취약 문자 비연속 가중치, `same_key_repeat` 선택 분리) (`TC-35`, `TC-36`)
+- [x] `TASK-805` (`REQ-V12-05`): 5종 게임 전체 일시 정지 오버레이 메뉴(`Esc`/버튼/창 전환 자동 정지, `계속하기 · 다시 시작 · 게임 설정 · 종료`, 선택적 재개 카운트다운) 및 일시정지 중 타이머·목표물·반응시간 완전 동결 (`TC-37`, `TC-42`)
+- [x] `TASK-806` (`REQ-V12-06`): 로컬 사용자 프로필 관리(사이드바 원클릭 전환·추가·이름 변경·개별 사용자 JSON 백업·확인 후 삭제) 및 물리 키보드 설정 마법사(좌우 Shift + `ISO 0x56 < > |` 추가 키 유무 명시 확인 + OS 입력기 자동 감지) (`TC-38`, `TC-39`)
+- [x] `TASK-807` (`REQ-V12-07`): 라이트(`light`) / 고대비 다크(`dark`) 2종 테마 통합 및 기존 `friendly` 설정 자동 마이그레이션 (`TC-38`, `TC-42`)

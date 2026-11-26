@@ -42,6 +42,10 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "sfx_game": True,
     "sfx_record": True,
     "animations": True,
+    "show_finger_guide": True,
+    "manual_space_advance": False,
+    "game_resume_countdown": True,
+    "window_geometry": None,
     "font_family": "Segoe UI",
     "font_size": 22,
 }
@@ -132,6 +136,54 @@ class RepositoryBundle:
                 ),
             )
 
+    def rename_profile(self, profile_id: int, new_name: str) -> Dict[str, Any]:
+        cleaned = new_name.strip()
+        if not cleaned:
+            raise ValueError("empty_name")
+        now = datetime.now().isoformat(timespec="seconds")
+        with self.db.conn:
+            self.db.conn.execute(
+                "UPDATE profiles SET name = ?, last_active_at = ? WHERE id = ?;",
+                (cleaned, now, profile_id),
+            )
+        return self.get_profile(profile_id)  # type: ignore[return-value]
+
+    def delete_profile(self, profile_id: int) -> int:
+        """Delete a profile (CASCADE cleans its isolated stats) and return the next active profile_id."""
+        all_profs = self.list_profiles()
+        if len(all_profs) <= 1:
+            raise ValueError("cannot_delete_last_profile")
+        with self.db.conn:
+            self.db.conn.execute("DELETE FROM profiles WHERE id = ?;", (profile_id,))
+        remaining = self.list_profiles()
+        return int(remaining[0]["id"])
+
+    def export_profile_backup(self, profile_id: int, target_path: Path) -> Path:
+        """Export an isolated per-user JSON backup containing all stats, history, presets, and wordbook."""
+        prof = self.get_profile(profile_id)
+        if not prof:
+            raise ValueError(f"Profile {profile_id} not found")
+
+        tables = [
+            "presets", "user_words", "favorite_words", "excluded_words", "word_stats",
+            "sessions", "char_stats", "char_daily_history", "confusion_stats",
+            "bigram_stats", "stage_progress", "game_records", "achievements",
+        ]
+        payload: Dict[str, Any] = {
+            "backup_type": "turkish_typing_profile_v1.2",
+            "exported_at": datetime.now().isoformat(timespec="seconds"),
+            "profile": {k: v for k, v in prof.items() if k != "settings"},
+            "settings": prof["settings"],
+            "tables": {},
+        }
+        for tbl in tables:
+            rows = self.db.conn.execute(f"SELECT * FROM {tbl} WHERE profile_id = ?;", (profile_id,)).fetchall()
+            payload["tables"][tbl] = [dict(r) for r in rows]
+
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        return target_path
+
     def _hydrate_profile(self, row: Dict[str, Any]) -> Dict[str, Any]:
         merged = dict(DEFAULT_PROFILE_SETTINGS)
         try:
@@ -140,6 +192,9 @@ class RepositoryBundle:
                 merged.update(saved)
         except json.JSONDecodeError:
             pass
+        # v1.2 Theme consolidation: migrate legacy 'friendly' theme safely to 'light'
+        if merged.get("theme") not in ("light", "dark"):
+            merged["theme"] = "light"
         row["settings"] = merged
         return row
 

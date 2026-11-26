@@ -220,8 +220,14 @@ class BaseGameController:
         """Deterministic tie-breaker when multiple targets start with the same first character."""
         return (target.y, -target.target_id)
 
+    def set_paused(self, paused: bool) -> None:
+        """Freeze/unfreeze game cleanly and clear inter-keystroke reference so pause duration never leaks into IKI or WPM."""
+        if self.is_over:
+            return
+        self.paused = bool(paused)
+        self._last_key_ts = None
+
     def handle_Backspace(self) -> None:
-        # Optional unlock if user wants to release a mistakenly locked 1-char prefix? Keep lock per spec ("단어 완성까지 선택을 유지")
         pass
 
     def handle_char(self, typed_char: str, now_ts: Optional[float] = None) -> Dict[str, Any]:

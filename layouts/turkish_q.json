@@ -23,7 +23,7 @@
     {"id": "AE10", "row": 0, "col": 10, "width": 1.0, "hand": "R", "finger": "R_PINKY", "us_key": "0", "us_shift": ")", "normal": "0", "shift": "=", "altgr": "}", "shift_altgr": ""},
     {"id": "AE11", "row": 0, "col": 11, "width": 1.0, "hand": "R", "finger": "R_PINKY", "us_key": "-", "us_shift": "_", "normal": "*", "shift": "?", "altgr": "\\", "shift_altgr": ""},
     {"id": "AE12", "row": 0, "col": 12, "width": 1.0, "hand": "R", "finger": "R_PINKY", "us_key": "=", "us_shift": "+", "normal": "-", "shift": "_", "altgr": "|", "shift_altgr": ""},
-    {"id": "BKSP", "row": 0, "col": 13, "width": 2.0, "hand": "R", "finger": "R_PINKY", "is_modifier": true, "label": "⌫"},
+    {"id": "BKSP", "row": 0, "col": 13, "width": 2.0, "hand": "R", "finger": "R_PINKY", "is_modifier": true, "label": "← Bksp"},
 
     {"id": "TAB",  "row": 1, "col": 0, "width": 1.5, "hand": "L", "finger": "L_PINKY", "is_modifier": true, "label": "Tab"},
     {"id": "AD01", "row": 1, "col": 1, "width": 1.0, "hand": "L", "finger": "L_PINKY", "us_key": "q", "us_shift": "Q", "normal": "q", "shift": "Q", "altgr": "@", "shift_altgr": "", "is_letter": true},

@@ -1,14 +1,14 @@
-"""Active typing session screen shared by Guided Course, Free Practice, Focused Key, and Typing Test."""
+"""Active typing session screen supporting both Gaze-Fixed Key Drills and Multi-Word/Sentence Flow."""
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+import time
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -24,17 +25,21 @@ from core.lesson_generator import GeneratedLesson
 from core.session_manager import AppSessionManager
 from core.turkish_text import tr_lower
 from core.typing_engine import SessionMetrics, TypingEngine
+from ui.widgets.gaze_drill_widget import GazeKeyDrillWidget
 from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.typing_display import TypingDisplayWidget
+from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width
 
 
 class TypingSessionScreen(QWidget):
     """
-    Executes any typing lesson or timed certification test:
-    - Captures keystrokes ONLY while active and focused (no global keylogging).
-    - Provides 1-click Word Meaning toggle (Off / EN / KO / EN+KO) without touching scoring.
-    - Provides live Blind Level & Color Mode switching mid-session.
-    - Displays post-session summary with immediate Word Exclusion & Favorite buttons.
+    Executes any key drill, word lesson, sentence practice, or timed certification test:
+    - Uses Gaze-Fixed Carousel (`GazeKeyDrillWidget`) when `lesson.is_key_drill == True`,
+      and flowing `TypingDisplayWidget` for words/sentences/paragraphs.
+    - Supports Space to start before typing, Space to advance to next bundle on completion,
+      automatic character progression by default (with optional manual_space_advance),
+      Ctrl+R instant restart, Esc pause, 1-click Hand Guide & Word Meaning toggles.
+    - 100% dynamically localized via `retranslate_ui()`.
     """
 
     requestBack = Signal()
@@ -47,6 +52,7 @@ class TypingSessionScreen(QWidget):
 
         self.engine: Optional[TypingEngine] = None
         self.current_lesson: Optional[GeneratedLesson] = None
+        self.session_title_raw: str = ""
         self.session_mode: str = "curriculum"
         self.session_sub_mode: str = ""
         self.stage_no: Optional[int] = None
@@ -54,130 +60,163 @@ class TypingSessionScreen(QWidget):
         self.time_limit_sec: Optional[int] = None
         self._next_generator_cb: Optional[Callable[[], GeneratedLesson]] = None
         self._session_recorded: bool = False
+        self._waiting_manual_space: bool = False
+        self._last_result_payload: Optional[Dict] = None
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(16, 12, 16, 12)
-        root.setSpacing(10)
+        root.setContentsMargins(14, 10, 14, 10)
+        root.setSpacing(8)
 
-        # --- Top Metrics & One-Click Meaning / Blind Bar ---
+        # --- Responsive Top Metrics & Controls Bar ---
         top_bar = QFrame()
         top_bar.setObjectName("Card")
-        tb_layout = QHBoxLayout(top_bar)
-        tb_layout.setContentsMargins(12, 8, 12, 8)
-        tb_layout.setSpacing(12)
+        tb_col = QVBoxLayout(top_bar)
+        tb_col.setContentsMargins(12, 8, 12, 8)
+        tb_col.setSpacing(6)
 
-        self.btn_back = QPushButton("← 뒤로")
+        row1 = QHBoxLayout()
+        row1.setSpacing(10)
+        self.btn_back = QPushButton()
         self.btn_back.setFocusPolicy(Qt.NoFocus)
         self.btn_back.clicked.connect(self._on_back)
 
-        self.title_lbl = QLabel("연습 세션")
+        self.title_lbl = QLabel("")
+        self.title_lbl.setWordWrap(True)
         self.title_lbl.setStyleSheet("font-weight: bold; font-size: 14px;")
 
-        self.lbl_wpm = QLabel("WPM: 0.0")
-        self.lbl_cpm = QLabel("CPM: 0")
-        self.lbl_acc = QLabel("정확도: 100%")
-        self.lbl_err = QLabel("오타: 0")
-        self.lbl_time = QLabel("00:00")
-        for m_lbl in (self.lbl_wpm, self.lbl_cpm, self.lbl_acc, self.lbl_err, self.lbl_time):
+        self.lbl_prog = QLabel()
+        self.lbl_acc = QLabel()
+        self.lbl_cpm = QLabel()
+        self.lbl_wpm = QLabel()
+        self.lbl_err = QLabel()
+        self.lbl_time = QLabel()
+        for m_lbl in (self.lbl_prog, self.lbl_acc, self.lbl_cpm, self.lbl_wpm, self.lbl_err, self.lbl_time):
             m_lbl.setStyleSheet("font-weight: 600;")
 
-        # One-click Word Meaning Toggle [끔 | EN | KO | EN+KO]
-        self.meaning_lbl = QLabel("단어 뜻:")
+        row1.addWidget(self.btn_back)
+        row1.addWidget(self.title_lbl, 1)
+        row1.addWidget(self.lbl_prog)
+        row1.addWidget(self.lbl_acc)
+        row1.addWidget(self.lbl_cpm)
+        row1.addWidget(self.lbl_wpm)
+        row1.addWidget(self.lbl_err)
+        row1.addWidget(self.lbl_time)
+
+        row2 = QHBoxLayout()
+        row2.setSpacing(8)
+
+        self.btn_finger_guide = QPushButton()
+        self.btn_finger_guide.setCheckable(True)
+        self.btn_finger_guide.setFocusPolicy(Qt.NoFocus)
+        self.btn_finger_guide.clicked.connect(self._toggle_finger_guide)
+
+        self.meaning_wrap = QWidget()
+        mw_row = QHBoxLayout(self.meaning_wrap)
+        mw_row.setContentsMargins(0, 0, 0, 0)
+        mw_row.setSpacing(4)
+        self.meaning_lbl = QLabel()
         self.meaning_group = QButtonGroup(self)
         self.meaning_group.setExclusive(True)
         self.meaning_btns: Dict[str, QPushButton] = {}
-        for code, txt in (("off", "끔"), ("en", "EN"), ("ko", "KO"), ("en_ko", "EN+KO")):
-            b = QPushButton(txt)
+        mw_row.addWidget(self.meaning_lbl)
+        for code in ("off", "en", "ko", "en_ko"):
+            b = QPushButton()
             b.setCheckable(True)
             b.setFocusPolicy(Qt.NoFocus)
-            b.setFixedHeight(28)
-            b.clicked.connect(lambda _checked, c=code: self._set_meaning_mode(c))
+            b.clicked.connect(lambda _checked=False, c=code: self._set_meaning_mode(c))
             self.meaning_btns[code] = b
             self.meaning_group.addButton(b)
+            mw_row.addWidget(b)
 
-        # Live Blind Mode combo
-        self.blind_combo = QComboBox()
+        self.blind_combo = make_adaptive_combo(self, 12)
         self.blind_combo.setFocusPolicy(Qt.NoFocus)
-        self.blind_combo.addItem("키보드: 전체 표시", 1)
-        self.blind_combo.addItem("키보드: 다음 키만", 2)
-        self.blind_combo.addItem("키보드: 무각인 윤곽", 3)
-        self.blind_combo.addItem("키보드: 숨김", 4)
+        for i in range(1, 5):
+            self.blind_combo.addItem("", i)
         self.blind_combo.currentIndexChanged.connect(self._on_blind_changed)
 
-        self.btn_pause = QPushButton("일시정지 (Esc)")
+        self.btn_restart = QPushButton()
+        self.btn_restart.setFocusPolicy(Qt.NoFocus)
+        self.btn_restart.clicked.connect(self.retry_same_lesson)
+
+        self.btn_pause = QPushButton()
         self.btn_pause.setFocusPolicy(Qt.NoFocus)
         self.btn_pause.clicked.connect(self.toggle_pause)
 
-        tb_layout.addWidget(self.btn_back)
-        tb_layout.addWidget(self.title_lbl)
-        tb_layout.addStretch(1)
-        tb_layout.addWidget(self.lbl_wpm)
-        tb_layout.addWidget(self.lbl_cpm)
-        tb_layout.addWidget(self.lbl_acc)
-        tb_layout.addWidget(self.lbl_err)
-        tb_layout.addWidget(self.lbl_time)
-        tb_layout.addSpacing(8)
-        tb_layout.addWidget(self.meaning_lbl)
-        for b in self.meaning_btns.values():
-            tb_layout.addWidget(b)
-        tb_layout.addWidget(self.blind_combo)
-        tb_layout.addWidget(self.btn_pause)
+        row2.addWidget(self.btn_finger_guide)
+        row2.addWidget(self.meaning_wrap)
+        row2.addStretch(1)
+        row2.addWidget(self.blind_combo)
+        row2.addWidget(self.btn_restart)
+        row2.addWidget(self.btn_pause)
+
+        tb_col.addLayout(row1)
+        tb_col.addLayout(row2)
         root.addWidget(top_bar)
 
-        # --- Warning / Pause Banner ---
+        # --- Pause / Warning Banner ---
         self.banner_lbl = QLabel("")
         self.banner_lbl.setVisible(False)
+        self.banner_lbl.setWordWrap(True)
         self.banner_lbl.setAlignment(Qt.AlignCenter)
         self.banner_lbl.setStyleSheet(
-            "background-color: #FEF3C7; color: #92400E; padding: 6px 12px; border-radius: 6px; font-weight: bold;"
+            "background-color: #FEF3C7; color: #92400E; padding: 6px 12px; border-radius: 8px; font-weight: bold;"
         )
         root.addWidget(self.banner_lbl)
 
-        # --- Typing Display & Virtual Keyboard ---
+        # --- Prompt Stack: [0] Gaze-Fixed Key Drill  |  [1] Multi-Word/Sentence Display ---
+        self.prompt_stack = QStackedWidget(self)
+        self.gaze_widget = GazeKeyDrillWidget(self.app_mgr.kb_engine, self.app_mgr.i18n, self)
         self.display_widget = TypingDisplayWidget(self)
+        self.prompt_stack.addWidget(self.gaze_widget)
+        self.prompt_stack.addWidget(self.display_widget)
+
         self.keyboard_widget = KeyboardWidget(self.app_mgr.kb_engine, self)
 
-        root.addWidget(self.display_widget, 1)
-        root.addWidget(self.keyboard_widget, 0)
+        root.addWidget(self.prompt_stack, 3)
+        root.addWidget(self.keyboard_widget, 4)
 
-        # --- Post-Session Result Card (with Immediate Word Exclusion!) ---
+        # --- Post-Session Result Card ---
         self.result_card = QFrame()
         self.result_card.setObjectName("Card")
         self.result_card.setVisible(False)
         res_layout = QVBoxLayout(self.result_card)
-        res_layout.setContentsMargins(16, 12, 16, 12)
-        res_layout.setSpacing(8)
+        res_layout.setContentsMargins(14, 10, 14, 10)
+        res_layout.setSpacing(6)
 
         self.res_summary_lbl = QLabel("")
-        self.res_summary_lbl.setStyleSheet("font-size: 15px; font-weight: bold;")
+        self.res_summary_lbl.setWordWrap(True)
+        self.res_summary_lbl.setStyleSheet("font-size: 14px; font-weight: bold;")
         self.res_detail_lbl = QLabel("")
         self.res_detail_lbl.setWordWrap(True)
 
-        word_ctrl_row = QHBoxLayout()
+        self.word_manage_wrap = QWidget()
+        word_ctrl_row = QHBoxLayout(self.word_manage_wrap)
+        word_ctrl_row.setContentsMargins(0, 0, 0, 0)
+        self.lbl_word_manage = QLabel()
         self.practiced_words_list = QListWidget()
-        self.practiced_words_list.setMaximumHeight(74)
+        self.practiced_words_list.setMaximumHeight(64)
         self.practiced_words_list.setFlow(QListWidget.LeftToRight)
         self.practiced_words_list.setWrapping(True)
 
-        self.btn_exclude_sel = QPushButton("선택 단어 즉시 제외")
+        self.btn_exclude_sel = QPushButton()
         self.btn_exclude_sel.setFocusPolicy(Qt.NoFocus)
         self.btn_exclude_sel.clicked.connect(self._exclude_selected_word)
 
-        self.btn_fav_sel = QPushButton("즐겨찾기 토글")
+        self.btn_fav_sel = QPushButton()
         self.btn_fav_sel.setFocusPolicy(Qt.NoFocus)
         self.btn_fav_sel.clicked.connect(self._fav_selected_word)
 
-        word_ctrl_row.addWidget(QLabel("출제 단어 관리:"))
+        word_ctrl_row.addWidget(self.lbl_word_manage)
         word_ctrl_row.addWidget(self.practiced_words_list, 1)
         word_ctrl_row.addWidget(self.btn_fav_sel)
         word_ctrl_row.addWidget(self.btn_exclude_sel)
 
         action_row = QHBoxLayout()
-        self.btn_retry = QPushButton("동일 문제 다시 도전")
+        self.btn_retry = QPushButton()
         self.btn_retry.setFocusPolicy(Qt.NoFocus)
         self.btn_retry.clicked.connect(self.retry_same_lesson)
 
-        self.btn_next = QPushButton("다음 연습 계속하기")
+        self.btn_next = QPushButton()
         self.btn_next.setObjectName("PrimaryBtn")
         self.btn_next.setFocusPolicy(Qt.NoFocus)
         self.btn_next.clicked.connect(self._start_next_lesson)
@@ -188,13 +227,49 @@ class TypingSessionScreen(QWidget):
 
         res_layout.addWidget(self.res_summary_lbl)
         res_layout.addWidget(self.res_detail_lbl)
-        res_layout.addLayout(word_ctrl_row)
+        res_layout.addWidget(self.word_manage_wrap)
         res_layout.addLayout(action_row)
         root.addWidget(self.result_card)
 
         self._tick_timer = QTimer(self)
         self._tick_timer.setInterval(120)
         self._tick_timer.timeout.connect(self._on_tick)
+
+        self.retranslate_ui()
+
+    def retranslate_ui(self) -> None:
+        t = self.app_mgr.i18n.t
+        self.btn_back.setText(f"← {t('btn_back')}")
+        self.btn_finger_guide.setText(t("finger_guide_btn"))
+        self.meaning_lbl.setText(t("meaning_toggle_label"))
+        self.meaning_btns["off"].setText(t("meaning_off"))
+        self.meaning_btns["en"].setText(t("meaning_en"))
+        self.meaning_btns["ko"].setText(t("meaning_ko"))
+        self.meaning_btns["en_ko"].setText(t("meaning_en_ko"))
+
+        self.blind_combo.blockSignals(True)
+        for idx in range(4):
+            self.blind_combo.setItemText(idx, t(f"blind_{idx + 1}"))
+        self.blind_combo.blockSignals(False)
+        refresh_combo_popup_width(self.blind_combo)
+
+        self.btn_restart.setText(t("btn_restart"))
+        is_paused = bool(self.engine and self.engine.is_paused)
+        self.btn_pause.setText(t("btn_resume") if is_paused else t("btn_pause"))
+
+        self.lbl_word_manage.setText(t("res_word_manage"))
+        self.btn_exclude_sel.setText(t("btn_exclude_word"))
+        self.btn_fav_sel.setText(t("btn_fav_toggle"))
+        self.btn_retry.setText(t("btn_retry"))
+        self.btn_next.setText(t("btn_next"))
+
+        if is_paused:
+            self.banner_lbl.setText(t("paused_banner"))
+
+        self.gaze_widget.refresh_labels()
+        self._update_metrics_bar()
+        if self._last_result_payload:
+            self._render_result_labels(self._last_result_payload)
 
     def start_session(
         self,
@@ -209,6 +284,7 @@ class TypingSessionScreen(QWidget):
         blind_level: Optional[int] = None,
         next_generator_cb: Optional[Callable[[], GeneratedLesson]] = None,
     ) -> None:
+        self.session_title_raw = title
         self.title_lbl.setText(title)
         self.current_lesson = lesson
         self.session_mode = mode
@@ -218,11 +294,12 @@ class TypingSessionScreen(QWidget):
         self.time_limit_sec = time_limit_sec
         self._next_generator_cb = next_generator_cb
         self._session_recorded = False
+        self._waiting_manual_space = False
+        self._last_result_payload = None
 
-        s = self.app_mgr.settings
         eff_typing_mode = typing_mode
         if eff_typing_mode == "auto":
-            eff_typing_mode = "accuracy_first" if mode == "curriculum" and (stage_no or 1) <= 9 else "speed_first"
+            eff_typing_mode = "accuracy_first" if (lesson.is_key_drill or (mode == "curriculum" and (stage_no or 1) <= 9)) else "speed_first"
 
         self.engine = TypingEngine(
             target_text=lesson.target_text,
@@ -230,11 +307,22 @@ class TypingSessionScreen(QWidget):
             time_limit_sec=time_limit_sec,
         )
 
-        # Lookup verified meanings ONLY for display (never passed into TypingEngine)
-        meanings_map = self.app_mgr.repo.lookup_word_meanings(self.app_mgr.profile_id, lesson.words)
-        self.display_widget.bind_engine(self.engine, meanings_map, lesson.sentence_meanings)
-        self._sync_visual_preferences(blind_override=blind_level)
+        s = self.app_mgr.settings
+        if lesson.is_key_drill:
+            self.prompt_stack.setCurrentWidget(self.gaze_widget)
+            self.meaning_wrap.setVisible(False)
+            self.gaze_widget.bind_engine(
+                self.engine,
+                physical_type=s.get("physical_keyboard", "ansi"),
+                animations=bool(s.get("animations", True)),
+            )
+        else:
+            self.prompt_stack.setCurrentWidget(self.display_widget)
+            self.meaning_wrap.setVisible(True)
+            meanings_map = self.app_mgr.repo.lookup_word_meanings(self.app_mgr.profile_id, lesson.words)
+            self.display_widget.bind_engine(self.engine, meanings_map, lesson.sentence_meanings)
 
+        self._sync_visual_preferences(blind_override=blind_level)
         self.result_card.setVisible(False)
         self.banner_lbl.setVisible(False)
         self._update_metrics_bar()
@@ -248,13 +336,22 @@ class TypingSessionScreen(QWidget):
         if m_mode in self.meaning_btns:
             self.meaning_btns[m_mode].setChecked(True)
 
+        fg_on = bool(s.get("show_finger_guide", True))
+        self.btn_finger_guide.setChecked(fg_on)
+
         eff_blind = blind_override if blind_override is not None else int(s.get("blind_level", 1))
         self.blind_combo.blockSignals(True)
         self.blind_combo.setCurrentIndex(max(0, min(3, eff_blind - 1)))
         self.blind_combo.blockSignals(False)
 
+        theme_code = s.get("theme", "light")
+        self.gaze_widget.apply_theme(
+            theme_code=theme_code,
+            animations=bool(s.get("animations", True)),
+            physical_type=s.get("physical_keyboard", "ansi"),
+        )
         self.display_widget.apply_preferences(
-            theme_code=s.get("theme", "light"),
+            theme_code=theme_code,
             meaning_mode=m_mode,
             meaning_position=s.get("meaning_position", "beside"),
             meaning_font_size=int(s.get("meaning_font_size", 13)),
@@ -264,17 +361,24 @@ class TypingSessionScreen(QWidget):
             font_size=int(s.get("font_size", 22)),
         )
         cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
-        self.keyboard_widget.set_theme(s.get("theme", "light"))
+        self.keyboard_widget.set_theme(theme_code)
         self.keyboard_widget.configure(
             physical_type=s.get("physical_keyboard", "ansi"),
             color_mode=s.get("keyboard_color_mode", "mastery"),
             blind_level=eff_blind,
             dashboard_full_active=False,
+            show_finger_guide=fg_on,
         )
         self.keyboard_widget.set_state(
             char_stats_map=cmap,
             active_chars=self.current_lesson.active_chars if self.current_lesson else set(),
         )
+
+    def _toggle_finger_guide(self) -> None:
+        on = self.btn_finger_guide.isChecked()
+        self.app_mgr.update_settings({"show_finger_guide": on})
+        self.keyboard_widget.configure(show_finger_guide=on)
+        self.setFocus()
 
     def _set_meaning_mode(self, code: str) -> None:
         self.app_mgr.update_settings({"meaning_mode": code})
@@ -290,7 +394,7 @@ class TypingSessionScreen(QWidget):
         if not self.current_lesson or not self.engine:
             return
         self.start_session(
-            title=self.title_lbl.text(),
+            title=self.session_title_raw,
             lesson=self.current_lesson,
             mode=self.session_mode,
             sub_mode=self.session_sub_mode,
@@ -307,7 +411,7 @@ class TypingSessionScreen(QWidget):
             nxt = self._next_generator_cb()
             if nxt.ok:
                 self.start_session(
-                    title=self.title_lbl.text(),
+                    title=self.session_title_raw,
                     lesson=nxt,
                     mode=self.session_mode,
                     sub_mode=self.session_sub_mode,
@@ -322,21 +426,24 @@ class TypingSessionScreen(QWidget):
         self.requestNextLesson.emit()
 
     def on_window_deactivated(self) -> None:
-        """Automatically pause session when user switches to another window."""
         if self.engine and self.engine.started_ts is not None and not self.engine.is_completed and not self.engine.is_paused:
             self.engine.pause()
+            self.btn_pause.setText(self.app_mgr.i18n.t("btn_resume"))
             self.banner_lbl.setText(self.app_mgr.i18n.t("paused_banner"))
             self.banner_lbl.setVisible(True)
 
     def toggle_pause(self) -> None:
         if not self.engine or self.engine.is_completed:
             return
+        t = self.app_mgr.i18n.t
         if self.engine.is_paused:
             self.engine.resume()
+            self.btn_pause.setText(t("btn_pause"))
             self.banner_lbl.setVisible(False)
         else:
             self.engine.pause()
-            self.banner_lbl.setText(self.app_mgr.i18n.t("paused_banner"))
+            self.btn_pause.setText(t("btn_resume"))
+            self.banner_lbl.setText(t("paused_banner"))
             self.banner_lbl.setVisible(True)
         self.setFocus()
 
@@ -345,6 +452,13 @@ class TypingSessionScreen(QWidget):
         self.requestBack.emit()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        mods = event.modifiers()
+
+        # Ctrl + R: Instant restart
+        if (mods & Qt.ControlModifier) and not (mods & Qt.AltModifier) and event.key() == Qt.Key_R:
+            self.retry_same_lesson()
+            return
+
         if event.key() == Qt.Key_Escape:
             if self.engine and self.engine.started_ts is not None and not self.engine.is_completed:
                 self.toggle_pause()
@@ -352,32 +466,53 @@ class TypingSessionScreen(QWidget):
                 self._on_back()
             return
 
-        if not self.engine or self.engine.is_completed:
+        if not self.engine:
             super().keyPressEvent(event)
             return
 
+        # Smart Space handling when completed: Space advances immediately to the next drill bundle!
+        if self.engine.is_completed:
+            if event.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+                self._start_next_lesson()
+            return
+
         if self.engine.is_paused:
-            # Pressing Return/Space while paused resumes cleanly
-            if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
                 self.toggle_pause()
+            return
+
+        # Smart Space before session start: if Space is NOT the target character, pressing Space starts the session timer!
+        if event.key() == Qt.Key_Space and self.engine.current_expected_char != " ":
+            if self._waiting_manual_space:
+                self._waiting_manual_space = False
+                self.gaze_widget.set_waiting_manual_space(False)
+                self._update_keyboard_target()
+                return
+            if self.engine.started_ts is None:
+                now = time.perf_counter()
+                self.engine.started_ts = now
+                self.engine.last_input_ts = now
+                self.gaze_widget.refresh_labels()
+                return
+
+        if self._waiting_manual_space:
             return
 
         if event.key() == Qt.Key_Backspace:
             if self.engine.handle_backspace():
                 self.display_widget.refresh()
+                self.gaze_widget.refresh_labels()
+                self.gaze_widget.canvas.update()
                 self._update_keyboard_target()
                 self._update_metrics_bar()
             return
 
-        mods = event.modifiers()
         shift = bool(mods & Qt.ShiftModifier)
-        # Windows sends AltGr as Ctrl+Alt or GroupSwitchModifier
         altgr = bool((mods & Qt.ControlModifier and mods & Qt.AltModifier) or (mods & Qt.GroupSwitchModifier))
         if (mods & Qt.ControlModifier) and not altgr:
             super().keyPressEvent(event)
             return
 
-        # Detect CapsLock state when possible
         caps_on = False
         try:
             import ctypes
@@ -414,14 +549,19 @@ class TypingSessionScreen(QWidget):
         ev = self.engine.process_char(mapped_ch)
         if ev is not None:
             self.keyboard_widget.trigger_feedback(ev.expected_char, ev.is_correct)
-            if ev.is_correct:
-                self.app_mgr.sound.play_sfx("correct", bool(s.get("sfx_correct", True)) and False)  # subtle only on completion
-            else:
+            if not ev.is_correct:
                 self.app_mgr.sound.play_sfx("error", bool(s.get("sfx_error", True)))
                 if s.get("instant_error_repeat", True):
                     self.app_mgr.recent_error_chars.add(tr_lower(ev.expected_char))
 
-            self.display_widget.refresh()
+            if self.current_lesson and self.current_lesson.is_key_drill:
+                self.gaze_widget.on_keystroke_result(ev.is_correct)
+                if ev.is_correct and not self.engine.is_completed and bool(s.get("manual_space_advance", False)):
+                    self._waiting_manual_space = True
+                    self.gaze_widget.set_waiting_manual_space(True)
+            else:
+                self.display_widget.refresh()
+
             self._update_keyboard_target()
             self._update_metrics_bar()
 
@@ -429,7 +569,7 @@ class TypingSessionScreen(QWidget):
                 self._finalize_session()
 
     def _update_keyboard_target(self) -> None:
-        nxt = self.engine.current_expected_char if self.engine else None
+        nxt = " " if self._waiting_manual_space else (self.engine.current_expected_char if self.engine else None)
         self.keyboard_widget.set_state(next_target_char=nxt)
 
     def _on_tick(self) -> None:
@@ -443,17 +583,27 @@ class TypingSessionScreen(QWidget):
         self._update_metrics_bar()
 
     def _update_metrics_bar(self) -> None:
+        t = self.app_mgr.i18n.t
         if not self.engine:
+            self.lbl_prog.setText(t("metric_progress_fmt", pct=0))
+            self.lbl_acc.setText(t("metric_acc_fmt", val="100.0"))
+            self.lbl_cpm.setText(t("metric_cpm_fmt", val=0))
+            self.lbl_wpm.setText(t("metric_wpm_fmt", val="0.0"))
+            self.lbl_err.setText(t("metric_err_fmt", val=0))
+            self.lbl_time.setText("00:00")
             return
+
         m = self.engine.get_metrics()
-        self.lbl_wpm.setText(f"WPM: {m.wpm:.1f}")
-        self.lbl_cpm.setText(f"CPM: {int(m.cpm)}")
-        self.lbl_acc.setText(f"정확도: {m.final_accuracy:.1f}%")
-        self.lbl_err.setText(f"오타: {m.error_keystrokes}")
+        pct = int((self.engine.cursor / max(1, len(self.engine.target_text))) * 100)
+        self.lbl_prog.setText(t("metric_progress_fmt", pct=pct))
+        self.lbl_acc.setText(t("metric_acc_fmt", val=f"{m.final_accuracy:.1f}"))
+        self.lbl_cpm.setText(t("metric_cpm_fmt", val=int(m.cpm)))
+        self.lbl_wpm.setText(t("metric_wpm_fmt", val=f"{m.wpm:.1f}"))
+        self.lbl_err.setText(t("metric_err_fmt", val=m.error_keystrokes))
         sec = int(m.active_ms / 1000.0)
         if self.time_limit_sec:
             rem = max(0, self.time_limit_sec - sec)
-            self.lbl_time.setText(f"남은 시간: {rem // 60:02d}:{rem % 60:02d}")
+            self.lbl_time.setText(t("metric_time_rem_fmt", mm=f"{rem // 60:02d}", ss=f"{rem % 60:02d}"))
         else:
             self.lbl_time.setText(f"{sec // 60:02d}:{sec % 60:02d}")
 
@@ -476,9 +626,11 @@ class TypingSessionScreen(QWidget):
             prompt_snapshot=self.engine.target_text,
         )
 
-        # Record word-level practice stats & populate Immediate Exclusion list
+        t = self.app_mgr.i18n.t
         self.practiced_words_list.clear()
-        if self.current_lesson and self.current_lesson.words:
+        has_real_words = bool(self.current_lesson and not self.current_lesson.is_key_drill and self.current_lesson.words)
+        self.word_manage_wrap.setVisible(has_real_words)
+        if has_real_words and self.current_lesson:
             error_indices = {ev.index for ev in metrics.char_events if not ev.is_correct}
             outcomes: List[Tuple[str, bool]] = []
             pos = 0
@@ -488,15 +640,14 @@ class TypingSessionScreen(QWidget):
                 outcomes.append((w, not w_err))
                 clean_w = w.strip(".,!?;:\"'()[]{}")
                 if clean_w and clean_w not in seen_ui and len(clean_w) >= 2:
-                    item = QListWidgetItem(f"{clean_w}{' (오타)' if w_err else ''}")
+                    item = QListWidgetItem(f"{clean_w}{t('res_word_err_tag') if w_err else ''}")
                     item.setData(Qt.UserRole, clean_w)
                     self.practiced_words_list.addItem(item)
                     seen_ui.add(clean_w)
                 pos += len(w) + 1
             self.app_mgr.repo.record_word_practice(self.app_mgr.profile_id, outcomes)
 
-        # Update stage progress if in curriculum mode
-        grad_msg = ""
+        graduated_stage = False
         if self.stage_no is not None:
             grad_acc = float(self.app_mgr.settings.get("graduation_accuracy", 98.0))
             grad_wpm = float(self.app_mgr.settings.get("graduation_word_wpm", 20.0))
@@ -514,16 +665,16 @@ class TypingSessionScreen(QWidget):
                 current_stage=self.stage_no,
                 last_lesson_key=f"stage_{self.stage_no}:{self.activity_key or 'drill'}",
             )
-            grad_msg = " · [단계 통과 기준 달성!]" if st_res["graduated"] else ""
+            graduated_stage = bool(st_res["graduated"])
 
         self.app_mgr.reload_profile()
         self.app_mgr.refresh_daily_diagnosis()
 
-        # Refresh keyboard mastery colors after session completion (never abruptly mid-keystroke!)
         self.keyboard_widget.set_state(
             char_stats_map=self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id),
             next_target_char=None,
         )
+        self.gaze_widget.refresh_labels()
 
         is_record = metrics.wpm > prev_best_wpm and prev_best_wpm > 0
         if is_record:
@@ -531,36 +682,46 @@ class TypingSessionScreen(QWidget):
         else:
             self.app_mgr.sound.play_sfx("correct", bool(self.app_mgr.settings.get("sfx_correct", True)))
 
-        rec_tag = "  ★ 최고 속도 경신!" if is_record else ""
-        ach_tag = f"  · 새 업적 달성: {', '.join(unlocked)}" if unlocked else ""
+        self._last_result_payload = {
+            "metrics": metrics,
+            "is_record": is_record,
+            "graduated_stage": graduated_stage,
+            "unlocked": unlocked,
+        }
+        self._render_result_labels(self._last_result_payload)
+        self.result_card.setVisible(True)
+        self.setFocus()
+
+    def _render_result_labels(self, payload: Dict) -> None:
+        t = self.app_mgr.i18n.t
+        m: SessionMetrics = payload["metrics"]
+        extra = (t("res_new_record") if payload["is_record"] else "") + (t("res_stage_grad") if payload["graduated_stage"] else "")
+        ach = t("res_new_ach_fmt", items=", ".join(payload["unlocked"])) if payload["unlocked"] else ""
         self.res_summary_lbl.setText(
-            f"연습 완료!  WPM {metrics.wpm:.1f}  |  CPM {int(metrics.cpm)}  |  "
-            f"첫 시도 정확도 {metrics.first_accuracy:.1f}%  |  최종 정확도 {metrics.final_accuracy:.1f}%{rec_tag}{grad_msg}"
+            t("res_summary_fmt", wpm=f"{m.wpm:.1f}", cpm=int(m.cpm), acc1=f"{m.first_accuracy:.1f}", acc2=f"{m.final_accuracy:.1f}", extra=extra)
         )
         self.res_detail_lbl.setText(
-            f"총 타수 {metrics.total_keystrokes}타 · 오타 {metrics.error_keystrokes}회 · 교정 {metrics.correction_count}회 · "
-            f"소요 시간 {metrics.active_ms / 1000.0:.1f}초{ach_tag}"
+            t("res_detail_fmt", keys=m.total_keystrokes, err=m.error_keystrokes, corr=m.correction_count, sec=f"{m.active_ms / 1000.0:.1f}", ach=ach)
         )
-        self.result_card.setVisible(True)
 
     def _exclude_selected_word(self) -> None:
+        t = self.app_mgr.i18n.t
         item = self.practiced_words_list.currentItem()
         if not item:
-            QMessageBox.information(self, "안내", "목록에서 제외할 단어를 먼저 클릭해 주세요.")
+            QMessageBox.information(self, t("msg_info_title"), t("msg_select_word_first"))
             return
         word = item.data(Qt.UserRole)
         self.app_mgr.repo.add_excluded_word(self.app_mgr.profile_id, word, "result_screen")
-        item.setText(f"{word} [제외됨]")
-        QMessageBox.information(
-            self,
-            "제외 단어 등록 완료",
-            f"'{word}' 단어가 모든 자동 출제 및 게임에서 제외되었습니다.\n(개인 단어장 → 제외 단어 탭에서 언제든 해제 가능)",
-        )
+        item.setText(f"{word}{t('res_word_excl_tag')}")
+        QMessageBox.information(self, t("msg_excluded_title"), t("msg_excluded_body", word=word))
+        self.setFocus()
 
     def _fav_selected_word(self) -> None:
+        t = self.app_mgr.i18n.t
         item = self.practiced_words_list.currentItem()
         if not item:
             return
         word = item.data(Qt.UserRole)
         added = self.app_mgr.repo.toggle_favorite_word(self.app_mgr.profile_id, word)
-        item.setText(f"{word} {'[★즐겨찾기]' if added else ''}")
+        item.setText(f"{word}{t('res_word_fav_tag') if added else ''}")
+        self.setFocus()

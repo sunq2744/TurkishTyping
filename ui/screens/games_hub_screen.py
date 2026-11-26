@@ -1,20 +1,20 @@
-"""5 Minimal 2D Typing Games Hub & QPainter Arena Screen."""
+"""5 Minimal 2D Typing Games Hub with Full Pause Overlay Menu, Resume Countdown, Responsive Layout & i18n."""
 
 from __future__ import annotations
 
 from typing import Dict, Optional, Type
 
-from PySide6.QtCore import Qt, QRectF, QTimer
-from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPen
+from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPen, QResizeEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
+    QStackedLayout,
     QVBoxLayout,
     QWidget,
 )
@@ -27,6 +27,7 @@ from games.space_shooter import SpaceShooterGame
 from games.typing_race import TypingRaceGame
 from games.whack_a_mole import WhackAMoleGame
 from ui.themes.theme_manager import ThemeManager, ThemeTokens
+from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width
 
 
 GAME_CLASSES: Dict[str, Type[BaseGameController]] = {
@@ -39,19 +40,22 @@ GAME_CLASSES: Dict[str, Type[BaseGameController]] = {
 
 
 class _GameCanvas(QWidget):
-    """Clean, minimal 2D QPainter canvas supporting all 3 themes without visual clutter or shaking."""
+    """Minimal 2D QPainter game arena supporting Light & Dark themes and full i18n strings."""
 
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        self.app_mgr = app_mgr
         self.setLayoutDirection(Qt.LeftToRight)
-        self.setMinimumHeight(360)
+        self.setMinimumHeight(290)
         self.tokens: ThemeTokens = ThemeManager.get_tokens("light")
         self.controller: Optional[BaseGameController] = None
+        self.countdown_text: str = ""
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         w, h = float(self.width()), float(self.height())
+        t = self.app_mgr.i18n.t
 
         p.setPen(QPen(QColor(self.tokens.border), 1.2))
         p.setBrush(QColor(self.tokens.bg_surface))
@@ -61,47 +65,53 @@ class _GameCanvas(QWidget):
         if not ctrl:
             p.setPen(QColor(self.tokens.text_muted))
             p.setFont(QFont("Segoe UI", 12))
-            p.drawText(QRectF(0, 0, w, h), Qt.AlignCenter, "상단에서 게임 종류와 조건을 선택한 뒤 [게임 시작]을 누르세요.")
+            p.drawText(QRectF(16, 16, w - 32, h - 32), Qt.AlignCenter | Qt.TextWordWrap, t("game_idle_hint"))
             return
 
         gtype = ctrl.GAME_TYPE
         if gtype == "typing_race" and isinstance(ctrl, TypingRaceGame):
             self._draw_race(p, ctrl, w, h)
-            return
+        else:
+            if gtype == "whack_a_mole":
+                slot_w = min(136.0, w * 0.24)
+                slot_h = min(56.0, h * 0.16)
+                p.setPen(QPen(QColor(self.tokens.border), 1.2, Qt.DashLine))
+                p.setBrush(QColor(self.tokens.bg_elevated))
+                for gx, gy in WhackAMoleGame.GRID_COORDS:
+                    p.drawRoundedRect(QRectF(gx * w - slot_w / 2, gy * h - slot_h / 2, slot_w, slot_h), 12, 12)
+            elif gtype in ("falling_letters", "space_shooter"):
+                line_y = h * (0.92 if gtype == "falling_letters" else 0.88)
+                p.setPen(QPen(QColor(self.tokens.accent), 1.5, Qt.DotLine))
+                p.drawLine(20, int(line_y), int(w - 20), int(line_y))
 
-        if gtype == "whack_a_mole":
-            # Draw clean 3x3 slot rings
-            p.setPen(QPen(QColor(self.tokens.border), 1.2, Qt.DashLine))
-            p.setBrush(QColor(self.tokens.bg_elevated))
-            for gx, gy in WhackAMoleGame.GRID_COORDS:
-                p.drawRoundedRect(QRectF(gx * w - 68, gy * h - 28, 136, 56), 12, 12)
-        elif gtype in ("falling_letters", "space_shooter"):
-            # Baseline / shield line
-            line_y = h * (0.92 if gtype == "falling_letters" else 0.88)
-            p.setPen(QPen(QColor(self.tokens.accent), 1.5, Qt.DotLine))
-            p.drawLine(int(20), int(line_y), int(w - 20), int(line_y))
+            if gtype == "space_shooter" and isinstance(ctrl, SpaceShooterGame):
+                tx, ty = w * 0.5, h * 0.93
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(self.tokens.accent))
+                p.drawRoundedRect(QRectF(tx - 18, ty - 10, 36, 16), 6, 6)
+                for lx, ly, _ in ctrl.laser_beams:
+                    p.setPen(QPen(QColor(self.tokens.correct_fg), 2.5))
+                    p.drawLine(int(tx), int(ty - 10), int(lx * w), int(ly * h))
 
-        if gtype == "space_shooter" and isinstance(ctrl, SpaceShooterGame):
-            # Minimal turret & clean laser beam
-            tx, ty = w * 0.5, h * 0.93
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(self.tokens.accent))
-            p.drawRoundedRect(QRectF(tx - 18, ty - 10, 36, 16), 6, 6)
-            for lx, ly, _ in ctrl.laser_beams:
-                p.setPen(QPen(QColor(self.tokens.correct_fg), 2.5))
-                p.drawLine(int(tx), int(ty - 10), int(lx * w), int(ly * h))
+            for target in ctrl.targets:
+                self._draw_target_pill(p, ctrl, target, w, h)
 
-        for target in ctrl.targets:
-            self._draw_target_pill(p, ctrl, target, w, h)
+        if self.countdown_text:
+            overlay_col = QColor(self.tokens.bg_main)
+            overlay_col.setAlphaF(0.68)
+            p.fillRect(QRectF(2, 2, w - 4, h - 4), overlay_col)
+            p.setPen(QColor(self.tokens.accent))
+            p.setFont(QFont("Segoe UI", 22, QFont.Bold))
+            p.drawText(QRectF(0, 0, w, h), Qt.AlignCenter, self.countdown_text)
 
     def _draw_race(self, p: QPainter, ctrl: TypingRaceGame, w: float, h: float) -> None:
-        # Two clean horizontal lanes: Player vs Past Best Ghost
-        track_left, track_w = 50.0, max(120.0, w - 110.0)
+        t = self.app_mgr.i18n.t
+        track_left, track_w = 40.0, max(120.0, w - 80.0)
         for idx, (label, prog, col) in enumerate([
-            (f"나의 차량 ({int(ctrl.current_speed_kph)} km/h)", ctrl.player_progress, QColor(self.tokens.accent)),
-            ("과거 최고 기록 고스트", ctrl.ghost_progress, QColor(self.tokens.text_muted)),
+            (t("game_race_player", kph=int(ctrl.current_speed_kph)), ctrl.player_progress, QColor(self.tokens.accent)),
+            (t("game_race_ghost"), ctrl.ghost_progress, QColor(self.tokens.text_muted)),
         ]):
-            ly = 62.0 + idx * 72.0
+            ly = 56.0 + idx * 68.0
             p.setPen(QColor(self.tokens.text_secondary))
             p.setFont(QFont("Segoe UI", 10, QFont.DemiBold))
             p.drawText(QRectF(track_left, ly - 24, track_w, 20), Qt.AlignLeft, label)
@@ -115,10 +125,9 @@ class _GameCanvas(QWidget):
             p.setBrush(col)
             p.drawRoundedRect(QRectF(car_x, ly + 2, 42, 18), 9, 9)
 
-        # Upcoming word queue centered below tracks
-        y_cards = h * 0.66
+        y_cards = h * 0.68
         for idx, target in enumerate(ctrl.targets[:3]):
-            target.x = 0.22 + idx * 0.28
+            target.x = 0.20 + idx * 0.30
             target.y = y_cards / h
             self._draw_target_pill(p, ctrl, target, w, h)
 
@@ -127,7 +136,7 @@ class _GameCanvas(QWidget):
         is_locked = (ctrl.locked_target_id == t.target_id)
         scale = t.scale if ctrl.GAME_TYPE == "balloon_pop" else 1.0
 
-        font_word = QFont("Segoe UI", int(14 * scale), QFont.Bold)
+        font_word = QFont("Segoe UI", int(13 * scale), QFont.Bold)
         font_gloss = QFont("Segoe UI", 9)
         p.setFont(font_word)
         fm = p.fontMetrics()
@@ -137,8 +146,14 @@ class _GameCanvas(QWidget):
         rem_w = fm.horizontalAdvance(t.remaining_part)
         total_txt_w = done_w + cur_w + rem_w
 
-        box_w = max(84.0 * scale, total_txt_w + 28.0)
+        p.setFont(font_gloss)
+        gfm = p.fontMetrics()
+        gloss_w = gfm.horizontalAdvance(t.meaning) if t.meaning else 0
+
+        box_w = max(82.0 * scale, float(max(total_txt_w, gloss_w)) + 26.0)
         box_h = (52.0 if t.meaning else 38.0) * scale
+        # Clamp inside canvas horizontally so long words/translations NEVER clip at screen edges!
+        cx = max(box_w / 2.0 + 8.0, min(w - box_w / 2.0 - 8.0, cx))
         rect = QRectF(cx - box_w / 2.0, cy - box_h / 2.0, box_w, box_h)
 
         border_col = QColor(self.tokens.accent if is_locked else self.tokens.border)
@@ -147,7 +162,6 @@ class _GameCanvas(QWidget):
         radius = (box_h / 2.0) if ctrl.GAME_TYPE == "balloon_pop" else 10.0
         p.drawRoundedRect(rect, radius, radius)
 
-        # Render 3-state word progress: completed | current | remaining
         tx = cx - total_txt_w / 2.0
         ty = cy + (fm.ascent() / 2.0) - (6.0 if t.meaning else 2.0)
 
@@ -176,9 +190,9 @@ class _GameCanvas(QWidget):
 class GamesHubScreen(QWidget):
     """
     Hosts all 5 minimal 2D typing games with:
-    - Independent one-click game meaning toggle (Off / EN / KO / EN+KO)
-    - Independent speed difficulty & word length selection
-    - Condition-specific high score tracking & unified mastery integration
+    - Prominent Pause button & Esc Pause Overlay Menu ([Continue | Restart | Game Settings | Quit])
+    - Strict freeze of timers/targets/reaction measurement during pause + optional resume countdown
+    - Responsive configuration bar & anti-clipping adaptive dropdowns
     """
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
@@ -186,123 +200,260 @@ class GamesHubScreen(QWidget):
         self.app_mgr = app_mgr
         self.setFocusPolicy(Qt.StrongFocus)
         self.controller: Optional[BaseGameController] = None
+        self._countdown_steps: int = 0
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(20, 14, 20, 14)
-        root.setSpacing(10)
+        root.setContentsMargins(16, 12, 16, 12)
+        root.setSpacing(8)
 
-        # --- Game Configuration Bar ---
-        cfg_card = QFrame()
-        cfg_card.setObjectName("Card")
-        grid = QGridLayout(cfg_card)
-        grid.setContentsMargins(14, 10, 14, 10)
-        grid.setSpacing(8)
+        # --- Responsive Game Configuration Card ---
+        self.cfg_card = QFrame()
+        self.cfg_card.setObjectName("Card")
+        self.cfg_grid = QGridLayout(self.cfg_card)
+        self.cfg_grid.setContentsMargins(14, 10, 14, 10)
+        self.cfg_grid.setSpacing(8)
 
-        self.game_combo = QComboBox()
-        for code, key in [
-            ("falling_letters", "game_falling"),
-            ("space_shooter", "game_shooter"),
-            ("balloon_pop", "game_balloon"),
-            ("typing_race", "game_race"),
-            ("whack_a_mole", "game_mole"),
-        ]:
-            self.game_combo.addItem(self.app_mgr.i18n.t(key), code)
+        self.lbl_game = QLabel()
+        self.game_combo = make_adaptive_combo(self, 14)
+        self._game_items = [
+            ("game_falling", "falling_letters"),
+            ("game_shooter", "space_shooter"),
+            ("game_balloon", "balloon_pop"),
+            ("game_race", "typing_race"),
+            ("game_mole", "whack_a_mole"),
+        ]
+        for _, code in self._game_items:
+            self.game_combo.addItem("", code)
         self.game_combo.currentIndexChanged.connect(self._update_best_score_label)
 
-        self.len_combo = QComboBox()
-        for lbl, code in [
-            ("단어 길이 혼합 (권장)", "mixed"),
-            ("짧은 단어 (2~4글자)", "short"),
-            ("중간 단어 (5~7글자)", "medium"),
-            ("긴 단어 (8글자 이상)", "long"),
-            ("개별 문자 (기초·반응속도)", "single_char"),
-        ]:
-            self.len_combo.addItem(lbl, code)
+        self.lbl_unit = QLabel()
+        self.len_combo = make_adaptive_combo(self, 12)
+        self._len_items = [
+            ("len_mixed", "mixed"),
+            ("len_short", "short"),
+            ("len_med", "medium"),
+            ("len_long", "long"),
+            ("game_unit_single", "single_char"),
+        ]
+        for _, code in self._len_items:
+            self.len_combo.addItem("", code)
         self.len_combo.currentIndexChanged.connect(self._update_best_score_label)
 
-        self.scope_combo = QComboBox()
-        for lbl, code in [
-            ("전체열 혼합", "full"),
-            ("기본열 전용", "home"),
-            ("윗열 전용", "top"),
-            ("기본열 + 윗열", "home_top"),
-            ("아랫열 집중 혼합", "bottom"),
-            ("터키어 고유 문자", "turkish_special"),
-            ("취약 문자 집중", "weak_focus"),
-            ("왼손", "left_hand"),
-            ("오른손", "right_hand"),
-        ]:
-            self.scope_combo.addItem(lbl, code)
+        self.lbl_scope = QLabel()
+        self.scope_combo = make_adaptive_combo(self, 12)
+        self._scope_items = [
+            ("scope_full", "full"),
+            ("scope_home", "home"),
+            ("scope_top", "top"),
+            ("scope_home_top", "home_top"),
+            ("scope_bottom", "bottom"),
+            ("scope_special", "turkish_special"),
+            ("scope_weak", "weak_focus"),
+            ("scope_left", "left_hand"),
+            ("scope_right", "right_hand"),
+        ]
+        for _, code in self._scope_items:
+            self.scope_combo.addItem("", code)
         self.scope_combo.currentIndexChanged.connect(self._update_best_score_label)
 
-        self.diff_combo = QComboBox()
-        for lbl, code in [("자동 조절", "auto"), ("쉬움", "easy"), ("보통", "normal"), ("어려움", "hard")]:
-            self.diff_combo.addItem(lbl, code)
+        self.lbl_diff = QLabel()
+        self.diff_combo = make_adaptive_combo(self, 8)
+        self._diff_items = [("diff_auto", "auto"), ("diff_easy", "easy"), ("diff_normal", "normal"), ("diff_hard", "hard")]
+        for _, code in self._diff_items:
+            self.diff_combo.addItem("", code)
         self.diff_combo.currentIndexChanged.connect(self._update_best_score_label)
 
-        self.dur_combo = QComboBox()
-        for lbl, sec in [("1분", 60), ("30초", 30), ("3분", 180), ("5분", 300), ("무제한", 0)]:
-            self.dur_combo.addItem(lbl, sec)
+        self.lbl_time = QLabel()
+        self.dur_combo = make_adaptive_combo(self, 8)
+        self._dur_items = [("dur_1m", 60), ("dur_30s", 30), ("dur_3m", 180), ("dur_5m", 300), ("dur_unlimited", 0)]
+        for _, sec in self._dur_items:
+            self.dur_combo.addItem("", sec)
         self.dur_combo.currentIndexChanged.connect(self._update_best_score_label)
 
         for c in (self.game_combo, self.len_combo, self.scope_combo, self.diff_combo, self.dur_combo):
             c.setFocusPolicy(Qt.NoFocus)
 
-        self.btn_start = QPushButton("게임 시작")
+        self.btn_start = QPushButton()
         self.btn_start.setObjectName("PrimaryBtn")
         self.btn_start.setFocusPolicy(Qt.NoFocus)
         self.btn_start.clicked.connect(self.start_game)
 
-        grid.addWidget(QLabel("게임:"), 0, 0)
-        grid.addWidget(self.game_combo, 0, 1)
-        grid.addWidget(QLabel("출제 단위:"), 0, 2)
-        grid.addWidget(self.len_combo, 0, 3)
-        grid.addWidget(QLabel("범위:"), 0, 4)
-        grid.addWidget(self.scope_combo, 0, 5)
-        grid.addWidget(QLabel("난이도:"), 1, 0)
-        grid.addWidget(self.diff_combo, 1, 1)
-        grid.addWidget(QLabel("시간:"), 1, 2)
-        grid.addWidget(self.dur_combo, 1, 3)
-        grid.addWidget(self.btn_start, 1, 4, 1, 2)
-        root.addWidget(cfg_card)
+        root.addWidget(self.cfg_card)
 
-        # --- Live HUD & Independent Game Meaning One-Click Toggle ---
+        # --- Live HUD + Pause Button + 1-Click Game Gloss Toggle ---
         hud = QFrame()
         hud.setObjectName("Card")
         h_row = QHBoxLayout(hud)
-        h_row.setContentsMargins(14, 6, 14, 6)
-        self.hud_score = QLabel("점수: 0")
-        self.hud_combo = QLabel("콤보: 0")
-        self.hud_lives = QLabel("생명: ♥♥♥♥♥")
-        self.hud_time = QLabel("시간: 00:00")
-        self.hud_best = QLabel("동일 조건 최고점: -")
+        h_row.setContentsMargins(12, 6, 12, 6)
+        h_row.setSpacing(10)
+
+        self.hud_score = QLabel()
+        self.hud_combo = QLabel()
+        self.hud_lives = QLabel()
+        self.hud_time = QLabel()
+        self.hud_best = QLabel()
         for l in (self.hud_score, self.hud_combo, self.hud_lives, self.hud_time, self.hud_best):
             l.setStyleSheet("font-weight: 600;")
             h_row.addWidget(l)
         h_row.addStretch(1)
 
-        h_row.addWidget(QLabel("게임 단어 뜻:"))
+        self.lbl_g_meaning = QLabel()
+        h_row.addWidget(self.lbl_g_meaning)
         self.g_meaning_group = QButtonGroup(self)
         self.g_meaning_btns: Dict[str, QPushButton] = {}
-        for code, txt in (("off", "끔"), ("en", "EN"), ("ko", "KO"), ("en_ko", "EN+KO")):
-            b = QPushButton(txt)
+        for code in ("off", "en", "ko", "en_ko"):
+            b = QPushButton()
             b.setCheckable(True)
             b.setFocusPolicy(Qt.NoFocus)
-            b.setFixedHeight(26)
             b.clicked.connect(lambda _c=False, m=code: self._set_game_meaning(m))
             self.g_meaning_btns[code] = b
             self.g_meaning_group.addButton(b)
             h_row.addWidget(b)
 
+        self.btn_pause_game = QPushButton()
+        self.btn_pause_game.setFocusPolicy(Qt.NoFocus)
+        self.btn_pause_game.clicked.connect(self.toggle_pause_menu)
+        h_row.addWidget(self.btn_pause_game)
         root.addWidget(hud)
 
-        self.canvas = _GameCanvas(self)
-        root.addWidget(self.canvas, 1)
+        # --- Arena Container with Centered Pause Menu Overlay ---
+        arena_wrap = QWidget(self)
+        self.arena_stack = QStackedLayout(arena_wrap)
+        self.arena_stack.setStackingMode(QStackedLayout.StackAll)
+
+        self.canvas = _GameCanvas(self.app_mgr, arena_wrap)
+
+        self.pause_overlay = QWidget(arena_wrap)
+        self.pause_overlay.setVisible(False)
+        po_outer = QVBoxLayout(self.pause_overlay)
+        po_outer.setAlignment(Qt.AlignCenter)
+
+        pause_card = QFrame()
+        pause_card.setObjectName("OverlayCard")
+        pause_card.setMinimumWidth(290)
+        pc_layout = QVBoxLayout(pause_card)
+        pc_layout.setContentsMargins(24, 20, 24, 20)
+        pc_layout.setSpacing(10)
+
+        self.pause_title_lbl = QLabel()
+        self.pause_title_lbl.setAlignment(Qt.AlignCenter)
+        self.pause_title_lbl.setStyleSheet("font-size: 18px; font-weight: bold;")
+
+        self.btn_po_resume = QPushButton()
+        self.btn_po_resume.setObjectName("PrimaryBtn")
+        self.btn_po_resume.setFocusPolicy(Qt.NoFocus)
+        self.btn_po_resume.clicked.connect(self.resume_game)
+
+        self.btn_po_restart = QPushButton()
+        self.btn_po_restart.setFocusPolicy(Qt.NoFocus)
+        self.btn_po_restart.clicked.connect(self.start_game)
+
+        self.btn_po_settings = QPushButton()
+        self.btn_po_settings.setFocusPolicy(Qt.NoFocus)
+        self.btn_po_settings.clicked.connect(self._open_game_settings_from_pause)
+
+        self.btn_po_quit = QPushButton()
+        self.btn_po_quit.setObjectName("DangerBtn")
+        self.btn_po_quit.setFocusPolicy(Qt.NoFocus)
+        self.btn_po_quit.clicked.connect(self.quit_game)
+
+        pc_layout.addWidget(self.pause_title_lbl)
+        pc_layout.addWidget(self.btn_po_resume)
+        pc_layout.addWidget(self.btn_po_restart)
+        pc_layout.addWidget(self.btn_po_settings)
+        pc_layout.addWidget(self.btn_po_quit)
+        po_outer.addWidget(pause_card)
+
+        self.arena_stack.addWidget(self.canvas)
+        self.arena_stack.addWidget(self.pause_overlay)
+        root.addWidget(arena_wrap, 1)
 
         self._loop_timer = QTimer(self)
-        self._loop_timer.setInterval(33)  # ~30 FPS minimal smooth 2D
+        self._loop_timer.setInterval(33)
         self._loop_timer.timeout.connect(self._on_frame)
+
+        self._countdown_timer = QTimer(self)
+        self._countdown_timer.setInterval(450)
+        self._countdown_timer.timeout.connect(self._on_countdown_step)
+
+        self._compact_cfg: Optional[bool] = None
+        self._reflow_cfg(compact=False)
+        self.retranslate_ui()
         self.refresh()
+
+    def _reflow_cfg(self, compact: bool) -> None:
+        if self._compact_cfg is compact:
+            return
+        self._compact_cfg = compact
+        while self.cfg_grid.count():
+            self.cfg_grid.takeAt(0)
+        if compact:
+            pairs = [
+                (self.lbl_game, self.game_combo),
+                (self.lbl_unit, self.len_combo),
+                (self.lbl_scope, self.scope_combo),
+                (self.lbl_diff, self.diff_combo),
+                (self.lbl_time, self.dur_combo),
+            ]
+            for idx, (l, w) in enumerate(pairs):
+                self.cfg_grid.addWidget(l, idx // 2, (idx % 2) * 2)
+                self.cfg_grid.addWidget(w, idx // 2, (idx % 2) * 2 + 1)
+            self.cfg_grid.addWidget(self.btn_start, 2, 2, 1, 2)
+        else:
+            self.cfg_grid.addWidget(self.lbl_game, 0, 0)
+            self.cfg_grid.addWidget(self.game_combo, 0, 1)
+            self.cfg_grid.addWidget(self.lbl_unit, 0, 2)
+            self.cfg_grid.addWidget(self.len_combo, 0, 3)
+            self.cfg_grid.addWidget(self.lbl_scope, 0, 4)
+            self.cfg_grid.addWidget(self.scope_combo, 0, 5)
+            self.cfg_grid.addWidget(self.lbl_diff, 1, 0)
+            self.cfg_grid.addWidget(self.diff_combo, 1, 1)
+            self.cfg_grid.addWidget(self.lbl_time, 1, 2)
+            self.cfg_grid.addWidget(self.dur_combo, 1, 3)
+            self.cfg_grid.addWidget(self.btn_start, 1, 4, 1, 2)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        self._reflow_cfg(compact=(event.size().width() < 920))
+        super().resizeEvent(event)
+
+    def retranslate_ui(self) -> None:
+        t = self.app_mgr.i18n.t
+        self.lbl_game.setText(t("game_lbl_select"))
+        self.lbl_unit.setText(t("game_lbl_unit"))
+        self.lbl_scope.setText(t("game_lbl_scope"))
+        self.lbl_diff.setText(t("game_lbl_diff"))
+        self.lbl_time.setText(t("game_lbl_time"))
+        self.btn_start.setText(t("btn_game_start"))
+
+        for cb, items in [
+            (self.game_combo, self._game_items),
+            (self.len_combo, self._len_items),
+            (self.scope_combo, self._scope_items),
+            (self.diff_combo, self._diff_items),
+            (self.dur_combo, self._dur_items),
+        ]:
+            cb.blockSignals(True)
+            for idx, (k, _) in enumerate(items):
+                cb.setItemText(idx, t(k))
+            cb.blockSignals(False)
+            refresh_combo_popup_width(cb)
+
+        self.lbl_g_meaning.setText(t("game_meaning_lbl"))
+        self.g_meaning_btns["off"].setText(t("meaning_off"))
+        self.g_meaning_btns["en"].setText(t("meaning_en"))
+        self.g_meaning_btns["ko"].setText(t("meaning_ko"))
+        self.g_meaning_btns["en_ko"].setText(t("meaning_en_ko"))
+        self.btn_pause_game.setText(t("btn_pause"))
+
+        self.pause_title_lbl.setText(t("game_pause_title"))
+        self.btn_po_resume.setText(t("game_btn_resume"))
+        self.btn_po_restart.setText(t("game_btn_restart"))
+        self.btn_po_settings.setText(t("game_btn_settings"))
+        self.btn_po_quit.setText(t("game_btn_quit"))
+
+        self._update_hud_labels()
+        self._update_best_score_label()
+        self.canvas.update()
 
     def refresh(self) -> None:
         s = self.app_mgr.settings
@@ -310,8 +461,7 @@ class GamesHubScreen(QWidget):
         gm = s.get("game_meaning_mode", "en")
         if gm in self.g_meaning_btns:
             self.g_meaning_btns[gm].setChecked(True)
-        self._update_best_score_label()
-        self.canvas.update()
+        self.retranslate_ui()
 
     def preset_and_start(self, game_type: str, scope: str, length_filter: str) -> None:
         for combo, val in ((self.game_combo, game_type), (self.scope_combo, scope), (self.len_combo, length_filter)):
@@ -321,12 +471,11 @@ class GamesHubScreen(QWidget):
         self.start_game()
 
     def _set_game_meaning(self, mode: str) -> None:
-        # Independent from general practice meaning_mode!
         self.app_mgr.update_settings({"game_meaning_mode": mode})
         if self.controller:
             self.controller.meaning_mode = mode
-            for t in self.controller.targets:
-                t.meaning = self.controller.format_meaning(t.word)
+            for t_obj in self.controller.targets:
+                t_obj.meaning = self.controller.format_meaning(t_obj.word)
         self.canvas.update()
         self.setFocus()
 
@@ -337,12 +486,34 @@ class GamesHubScreen(QWidget):
         )
 
     def _update_best_score_label(self) -> None:
+        t = self.app_mgr.i18n.t
         gtype = self.game_combo.currentData()
         ckey = self._current_condition_key()
         best = self.app_mgr.repo.get_best_game_record(self.app_mgr.profile_id, gtype, ckey)
-        self.hud_best.setText(f"동일 조건 최고점: {best['score']}점 ({best['wpm']:.1f} WPM)" if best else "동일 조건 최고점: 기록 없음")
+        self.hud_best.setText(
+            t("game_hud_best", score=best["score"], wpm=f"{best['wpm']:.1f}") if best else t("game_hud_no_best")
+        )
+
+    def _update_hud_labels(self) -> None:
+        t = self.app_mgr.i18n.t
+        if not self.controller:
+            self.hud_score.setText(t("game_hud_score", val=0))
+            self.hud_combo.setText(t("game_hud_combo", val=0, max=0))
+            self.hud_lives.setText(t("game_hud_lives", val="♥♥♥♥♥"))
+            self.hud_time.setText(t("game_hud_time", mm="00", ss="00"))
+            return
+        c = self.controller
+        sec = int(c.elapsed_sec)
+        self.hud_score.setText(t("game_hud_score", val=c.score))
+        self.hud_combo.setText(t("game_hud_combo", val=c.combo, max=c.max_combo))
+        self.hud_lives.setText(t("game_hud_lives", val="♥" * max(0, c.lives)))
+        self.hud_time.setText(t("game_hud_time", mm=f"{sec // 60:02d}", ss=f"{sec % 60:02d}"))
 
     def start_game(self) -> None:
+        self._countdown_timer.stop()
+        self.canvas.countdown_text = ""
+        self.pause_overlay.setVisible(False)
+
         gtype = self.game_combo.currentData()
         lmode = self.len_combo.currentData()
         scope = self.scope_combo.currentData()
@@ -375,44 +546,107 @@ class GamesHubScreen(QWidget):
             ghost_timeline=ghost,
         )
         if not ctrl.has_valid_supply:
-            QMessageBox.warning(
-                self,
-                "출제 가능 단어 부족",
-                "선택한 키 범위 및 단어 길이에 해당하는 실제 터키어 단어가 부족합니다.\n단어 길이를 '혼합'으로 바꾸거나 '개별 문자' 모드를 선택해 주세요.",
-            )
+            t = self.app_mgr.i18n.t
+            QMessageBox.warning(self, t("msg_info_title"), t("game_insuff_words"))
             return
 
         self.controller = ctrl
         self.canvas.controller = ctrl
+        self.cfg_card.setEnabled(False)
+        self._update_hud_labels()
         self._loop_timer.start()
         self.setFocus()
 
+    def pause_game(self) -> None:
+        if not self.controller or self.controller.is_over:
+            return
+        self._countdown_timer.stop()
+        self.canvas.countdown_text = ""
+        self.controller.set_paused(True)
+        self.pause_overlay.setVisible(True)
+        self.pause_overlay.raise_()
+        self.canvas.update()
+
+    def resume_game(self) -> None:
+        if not self.controller or self.controller.is_over:
+            return
+        self.pause_overlay.setVisible(False)
+        if bool(self.app_mgr.settings.get("game_resume_countdown", True)):
+            self._countdown_steps = 3
+            self.canvas.countdown_text = self.app_mgr.i18n.t("game_countdown_fmt", sec=self._countdown_steps)
+            self._countdown_timer.start()
+            self.canvas.update()
+        else:
+            self.controller.set_paused(False)
+        self.setFocus()
+
+    def _on_countdown_step(self) -> None:
+        self._countdown_steps -= 1
+        if self._countdown_steps <= 0:
+            self._countdown_timer.stop()
+            self.canvas.countdown_text = ""
+            if self.controller and not self.controller.is_over:
+                self.controller.set_paused(False)
+        else:
+            self.canvas.countdown_text = self.app_mgr.i18n.t("game_countdown_fmt", sec=self._countdown_steps)
+        self.canvas.update()
+
+    def toggle_pause_menu(self) -> None:
+        if not self.controller or self.controller.is_over:
+            return
+        if self.controller.paused:
+            self.resume_game()
+        else:
+            self.pause_game()
+
+    def _open_game_settings_from_pause(self) -> None:
+        self.quit_game()
+        self.game_combo.setFocus()
+
+    def quit_game(self) -> None:
+        self._loop_timer.stop()
+        self._countdown_timer.stop()
+        self.canvas.countdown_text = ""
+        self.pause_overlay.setVisible(False)
+        self.controller = None
+        self.canvas.controller = None
+        self.cfg_card.setEnabled(True)
+        self._update_hud_labels()
+        self.canvas.update()
+
     def on_window_deactivated(self) -> None:
-        if self.controller and not self.controller.is_over:
-            self.controller.paused = True
+        if self.controller and not self.controller.is_over and not self.controller.paused:
+            self.pause_game()
 
     def _on_frame(self) -> None:
         if not self.controller:
             return
         self.controller.tick(0.033)
-        self.hud_score.setText(f"점수: {self.controller.score}")
-        self.hud_combo.setText(f"콤보: {self.controller.combo} (최대 {self.controller.max_combo})")
-        self.hud_lives.setText(f"생명: {'♥' * max(0, self.controller.lives)}")
-        sec = int(self.controller.elapsed_sec)
-        self.hud_time.setText(f"시간: {sec // 60:02d}:{sec % 60:02d}")
+        self._update_hud_labels()
         self.canvas.update()
 
         if self.controller.is_over:
             self._finish_game()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key_Escape and self.controller and not self.controller.is_over:
-            self.controller.paused = not self.controller.paused
-            return
-        if not self.controller or self.controller.is_over or self.controller.paused:
+        mods = event.modifiers()
+        if (mods & Qt.ControlModifier) and not (mods & Qt.AltModifier) and event.key() == Qt.Key_R:
+            if self.controller:
+                self.start_game()
             return
 
-        mods = event.modifiers()
+        if event.key() == Qt.Key_Escape and self.controller and not self.controller.is_over:
+            self.toggle_pause_menu()
+            return
+
+        if not self.controller:
+            if event.key() == Qt.Key_Space:
+                self.start_game()
+            return
+
+        if self.controller.is_over or self.controller.paused or self._countdown_steps > 0:
+            return
+
         shift = bool(mods & Qt.ShiftModifier)
         altgr = bool((mods & Qt.ControlModifier and mods & Qt.AltModifier) or (mods & Qt.GroupSwitchModifier))
         s = self.app_mgr.settings
@@ -439,6 +673,7 @@ class GamesHubScreen(QWidget):
 
     def _finish_game(self) -> None:
         self._loop_timer.stop()
+        self.cfg_card.setEnabled(True)
         ctrl = self.controller
         if not ctrl:
             return
@@ -465,12 +700,20 @@ class GamesHubScreen(QWidget):
         if is_new_best:
             self.app_mgr.sound.play_sfx("record", bool(self.app_mgr.settings.get("sfx_record", True)))
 
+        t = self.app_mgr.i18n.t
+        best_tag = t("res_new_record") if is_new_best else ""
         QMessageBox.information(
             self,
-            "게임 종료 — 기록 저장 완료",
-            f"점수: {ctrl.score}점 {'(★ 동일 조건 최고 기록 경신!)' if is_new_best else ''}\n"
-            f"완성 단어: {ctrl.words_cleared}개  |  정확 입력 문자: {ctrl.correct_keystrokes}자\n"
-            f"타자 속도: {metrics.wpm:.1f} WPM  |  정확도: {metrics.final_accuracy:.1f}%  |  최대 콤보: {ctrl.max_combo}\n"
-            f"목표 평균 초기 반응시간: {avg_rx:.0f} ms\n\n"
-            "※ 모든 입력 기록이 통합 숙련도 분석 시스템에 자동 반영되었습니다.",
+            t("game_over_title"),
+            t(
+                "game_over_body",
+                score=ctrl.score,
+                best=best_tag,
+                words=ctrl.words_cleared,
+                chars=ctrl.correct_keystrokes,
+                wpm=f"{metrics.wpm:.1f}",
+                acc=f"{metrics.final_accuracy:.1f}",
+                combo=ctrl.max_combo,
+                rx=f"{avg_rx:.0f}",
+            ),
         )

@@ -1,4 +1,4 @@
-"""Lesson, word, combo, sentence, and external text generator with strict scope & exclusion rules."""
+"""Lesson, word, combo, sentence, and external text generator with Balanced Key-Drill & Exclusion rules."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from core.turkish_text import (
 
 @dataclass
 class GeneratedLesson:
-    """Output of LessonGenerator. Never mixes fake strings into word mode."""
+    """Output of LessonGenerator. `is_key_drill=True` enables the Gaze-Fixed Single-Key Conveyor UI."""
     ok: bool
     target_text: str
     words: List[str] = field(default_factory=list)
@@ -32,22 +32,18 @@ class GeneratedLesson:
     available_count: int = 0
     alternatives: List[str] = field(default_factory=list)
     sentence_meanings: Dict[str, str] = field(default_factory=dict)
+    is_key_drill: bool = False
 
 
 def load_text_file_safely(path: Path) -> Tuple[str, str]:
-    """
-    Load user `.txt` file supporting UTF-8 (with/without BOM) and Windows-1254 (Turkish ANSI).
-    Raises ValueError with clear user-facing encoding diagnosis if unreadable.
-    """
+    """Load user `.txt` file supporting UTF-8 and Windows-1254 (Turkish ANSI)."""
     if not path.exists():
-        raise FileNotFoundError(f"파일을 찾을 수 없습니다: {path}")
+        raise FileNotFoundError(str(path))
     raw = path.read_bytes()
     if not raw:
-        raise ValueError("선택한 텍스트 파일이 비어 있습니다.")
-
-    # Reject binary files containing NUL bytes
+        raise ValueError("empty_file")
     if b"\x00" in raw:
-        raise ValueError("지원하지 않는 바이너리 또는 인코딩 형식입니다. UTF-8 또는 Windows-1254 TXT 파일을 선택해 주세요.")
+        raise ValueError("binary_encoding_error")
 
     for enc in ("utf-8-sig", "utf-8", "cp1254"):
         try:
@@ -57,11 +53,11 @@ def load_text_file_safely(path: Path) -> Tuple[str, str]:
         except UnicodeDecodeError:
             continue
 
-    raise ValueError("인코딩 오류: UTF-8 또는 터키어 Windows-1254 형식으로 읽을 수 없는 파일입니다.")
+    raise ValueError("unsupported_encoding")
 
 
 class LessonGenerator:
-    """Generates key drills, combos, strictly-filtered Turkish words, and sentences."""
+    """Generates balanced key-position drills, combos, strictly-filtered Turkish words, and sentences."""
 
     def __init__(
         self,
@@ -71,15 +67,16 @@ class LessonGenerator:
         self.kb = keyboard_engine or KeyboardEngine()
         self.rng = rng or random.Random()
 
-    # ---------------- Key & Combo Drills ----------------
+    # ---------------- Key Position & Combo Drills (v1.2 Shuffle-Bag) ----------------
     def generate_key_drill(
         self,
         scope: str = "home",
-        drill_style: str = "random",  # 'single', 'adjacent', 'alternating', 'random', 'shift_upper'
+        drill_style: str = "key_drill",  # 'key_drill' (default balanced), 'adjacent', 'alternating', 'combo', 'shift_upper', 'same_key_repeat'
         custom_chars: Optional[Set[str]] = None,
         char_stats_map: Optional[Dict[str, Dict[str, Any]]] = None,
         adaptive_weights: Optional[Dict[str, int]] = None,
         recent_error_chars: Optional[Set[str]] = None,
+        item_count: int = 28,
         group_count: int = 12,
         group_size: int = 4,
     ) -> GeneratedLesson:
@@ -89,61 +86,76 @@ class LessonGenerator:
 
         stats = char_stats_map or {}
         sampler = AdaptiveSampler(adaptive_weights, recent_error_chars, rng=self.rng)
-        groups: List[str] = []
+        active = set(base_chars)
 
+        # Map legacy 'single' to balanced 'key_drill' so default drills NEVER produce EEEE JJJJ!
         if drill_style == "single":
-            for i in range(group_count):
-                ch = base_chars[i % len(base_chars)]
-                groups.append(ch * group_size)
-        elif drill_style == "adjacent" and len(base_chars) >= 2:
-            for i in range(group_count):
-                idx = i % (len(base_chars) - 1)
-                pair = base_chars[idx] + base_chars[idx + 1]
-                groups.append((pair * ((group_size + 1) // 2))[:group_size])
+            drill_style = "key_drill"
+
+        # 1. Explicit opt-in Same-Key Repeat mode (ONLY when explicitly requested in Free Practice)
+        if drill_style == "same_key_repeat":
+            groups = [base_chars[i % len(base_chars)] * group_size for i in range(group_count)]
+            return GeneratedLesson(ok=True, target_text=" ".join(groups), words=groups, active_chars=active, is_key_drill=False)
+
+        # 2. Multi-character Word-like Combo mode ('combo')
+        if drill_style in ("combo", "random_groups"):
+            sampled = sampler.sample_characters(base_chars, stats, group_count * group_size)
+            groups = ["".join(sampled[i : i + group_size]) for i in range(0, len(sampled), group_size)]
+            return GeneratedLesson(ok=True, target_text=" ".join(groups), words=groups, active_chars=active, is_key_drill=False)
+
+        # 3. Gaze-Fixed Single-Character Position Drills ('key_drill', 'adjacent', 'alternating', 'shift_upper', 'random')
+        seq: List[str] = []
+        if drill_style == "adjacent" and len(base_chars) >= 2:
+            pairs: List[Tuple[str, str]] = [
+                (base_chars[i], base_chars[i + 1]) for i in range(len(base_chars) - 1)
+            ]
+            while len(seq) < item_count:
+                self.rng.shuffle(pairs)
+                for a, b in pairs:
+                    if seq and seq[-1] == a:
+                        seq.extend([b, a])
+                    else:
+                        seq.extend([a, b])
+                    if len(seq) >= item_count:
+                        break
+            seq = seq[:item_count]
         elif drill_style == "alternating":
             lefts = [c for c in base_chars if c in self.kb.get_scope_chars("left_hand")]
             rights = [c for c in base_chars if c in self.kb.get_scope_chars("right_hand")]
             if lefts and rights:
-                for _ in range(group_count):
-                    l_ch = self.rng.choice(lefts)
-                    r_ch = self.rng.choice(rights)
-                    groups.append("".join(l_ch if j % 2 == 0 else r_ch for j in range(group_size)))
-            else:
-                drill_style = "random"
+                l_seq = sampler.sample_balanced_key_sequence(lefts, stats, (item_count + 1) // 2)
+                r_seq = sampler.sample_balanced_key_sequence(rights, stats, (item_count + 1) // 2)
+                for l_c, r_c in zip(l_seq, r_seq):
+                    seq.extend([l_c, r_c])
+                seq = seq[:item_count]
 
-        if drill_style in ("random", "shift_upper") or not groups:
-            sampled = sampler.sample_characters(base_chars, stats, group_count * group_size)
-            if scope == "shift_upper" or drill_style == "shift_upper":
-                sampled = [
-                    tr_upper(c) if (idx % 3 == 0 and c.isalpha()) else c
-                    for idx, c in enumerate(sampled)
-                ]
-            for i in range(0, len(sampled), group_size):
-                groups.append("".join(sampled[i : i + group_size]))
+        if not seq:
+            seq = sampler.sample_balanced_key_sequence(base_chars, stats, count=item_count)
 
-        text = " ".join(groups)
-        active = set(base_chars)
         if scope == "shift_upper" or drill_style == "shift_upper":
+            seq = [
+                tr_upper(c) if (idx % 2 == 0 and c.isalpha()) else c
+                for idx, c in enumerate(seq)
+            ]
             active |= {tr_upper(c) for c in base_chars if c.isalpha()}
-        return GeneratedLesson(ok=True, target_text=text, words=groups, active_chars=active)
+
+        # Contiguous sequence for Gaze-Fixed mode (advances automatically on each correct character without Space!)
+        text = "".join(seq)
+        return GeneratedLesson(ok=True, target_text=text, words=seq, active_chars=active, is_key_drill=True)
 
     # ---------------- Real Word Filtering & Generation ----------------
     def filter_words(
         self,
         words_pool: Sequence[Dict[str, Any]],
         scope: str = "full",
-        length_filter: str = "mixed",         # 'short' (2..4), 'medium' (5..7), 'long' (8+), 'mixed'
-        freq_limit: Optional[int] = None,     # 100, 500, 1000, 5000, None
+        length_filter: str = "mixed",
+        freq_limit: Optional[int] = None,
         category: Optional[str] = None,
         custom_chars: Optional[Set[str]] = None,
         bottom_min_ratio: float = 0.50,
         only_words_set: Optional[Set[str]] = None,
         weak_chars_focus: Optional[Set[str]] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        Strictly filter real Turkish words according to physical row, length, frequency, and custom keys.
-        NEVER relaxes constraints silently.
-        """
         allowed_set: Optional[Set[str]] = None
         if scope == "home":
             allowed_set = set(HOME_ROW_CHARS)
@@ -168,30 +180,23 @@ class LessonGenerator:
 
             if only_words_set is not None and (word_str not in only_words_set and w_low not in only_words_set):
                 continue
-
             if freq_limit is not None and int(w.get("freq_rank", 99999)) > freq_limit:
                 continue
-
             if category and category != "all" and w.get("category") != category:
                 continue
-
             if length_filter == "short" and not (2 <= w_len <= 4):
                 continue
             if length_filter == "medium" and not (5 <= w_len <= 7):
                 continue
             if length_filter == "long" and not (w_len >= 8):
                 continue
-
-            # Exclude rare loanwords (q/w/x) from standard Turkish pools unless full/loanword/custom requested
             if w.get("is_loanword") and scope not in ("full", "all_letters", "custom", "loanwords"):
                 continue
 
-            # Row / key constraint check
             if allowed_set is not None:
                 if not all(ch in allowed_set for ch in w_low):
                     continue
             elif scope == "bottom":
-                # Bottom-row focused mixed words: full keyboard allowed, bottom_ratio >= threshold
                 if float(w.get("bottom_ratio", 0.0)) < bottom_min_ratio:
                     continue
             elif scope == "turkish_special":
@@ -202,7 +207,6 @@ class LessonGenerator:
                     continue
 
             matched.append(w)
-
         return matched
 
     def generate_word_lesson(
@@ -228,11 +232,7 @@ class LessonGenerator:
             if st.get("mastery_level") in ("very_weak", "weak")
         } | ({tr_lower(c) for c in recent_error_chars} if recent_error_chars else set())
 
-        effective_scope = scope
-        if scope == "weak_focus" and not weak_set:
-            # No weak keys yet -> gracefully use full vocabulary without claiming fake error
-            effective_scope = "full"
-
+        effective_scope = "full" if (scope == "weak_focus" and not weak_set) else scope
         candidates = self.filter_words(
             words_pool=words_pool,
             scope=effective_scope,
@@ -260,27 +260,26 @@ class LessonGenerator:
                 target_text="",
                 words=[],
                 active_chars=set(self.kb.get_scope_chars(scope, custom_chars)),
-                insufficient_reason="선택한 키 범위 및 조건을 만족하는 실제 터키어 단어가 부족합니다.",
+                insufficient_reason="insufficient_words",
                 available_count=len(candidates),
                 alternatives=alts,
             )
 
+        # Sample from top candidate window when pool is huge (50k+) so selection stays instantaneous
+        working_pool = candidates[:1500] if len(candidates) > 1500 else candidates
         sampler = AdaptiveSampler(adaptive_weights, recent_error_chars, rng=self.rng)
         chosen_words: List[str] = []
         bottom_char_usage: Dict[str, int] = {c: 0 for c in BOTTOM_ROW_CHARS}
 
         for _ in range(word_count):
             weights: List[float] = []
-            for entry in candidates:
+            for entry in working_pool:
                 w_str = entry["word"]
                 score = sampler.score_word(entry, stats)
-                # Prevent monotonous word repeats
                 if chosen_words and chosen_words[-1] == w_str:
-                    score *= 0.05
+                    score *= 0.02
                 elif w_str in chosen_words[-4:]:
-                    score *= 0.35
-
-                # Anti-monopoly bonus for bottom row mode so diverse bottom chars (ç, ö, z, v, b, c) appear
+                    score *= 0.30
                 if scope == "bottom":
                     w_bottom_chars = {c for c in tr_lower(w_str) if c in BOTTOM_ROW_CHARS}
                     if w_bottom_chars:
@@ -288,7 +287,7 @@ class LessonGenerator:
                         score *= (1.0 + rarity_bonus * 0.5)
                 weights.append(max(0.05, score))
 
-            picked = self.rng.choices(candidates, weights=weights, k=1)[0]
+            picked = self.rng.choices(working_pool, weights=weights, k=1)[0]
             out_w = picked["word"]
             if capitalize_mode or scope == "shift_upper":
                 out_w = tr_upper(out_w[0]) + out_w[1:]
@@ -310,13 +309,13 @@ class LessonGenerator:
             words=chosen_words,
             active_chars=active_chars,
             available_count=len(candidates),
+            is_key_drill=False,
         )
 
-    # ---------------- Sentence & Paragraph Generation ----------------
     def generate_sentence_lesson(
         self,
         sentences_pool: Sequence[Dict[str, Any]],
-        length_type: str = "short",   # 'short', 'long', 'paragraph'
+        length_type: str = "short",
         count: int = 3,
     ) -> GeneratedLesson:
         filtered = [s for s in sentences_pool if s.get("length_type") == length_type]
@@ -326,7 +325,7 @@ class LessonGenerator:
             return GeneratedLesson(
                 ok=False,
                 target_text="",
-                insufficient_reason="조건에 맞는 문장 데이터가 없습니다(제외 단어 설정 확인).",
+                insufficient_reason="insufficient_sentences",
                 alternatives=["expand_scope"],
             )
 
@@ -344,4 +343,5 @@ class LessonGenerator:
             active_chars=active_chars,
             available_count=len(filtered),
             sentence_meanings={"en": en_joined, "ko": ko_joined},
+            is_key_drill=False,
         )

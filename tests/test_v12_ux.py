@@ -1,0 +1,265 @@
+"""v1.2 tests: i18n completeness, shuffle-bag drills, game pause timing, profiles, themes, wizard, responsive captures."""
+
+import json
+import random
+import re
+import sqlite3
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import QPushButton
+
+from core.adaptive_learning import AdaptiveSampler
+from core.i18n import SUPPORTED_LANGUAGES
+from core.session_manager import AppSessionManager
+from games.falling_letters import FallingWordsGame
+from ui.main_window import MainWindow
+from ui.themes.theme_manager import THEMES, normalize_theme_code
+
+ROOT = Path(__file__).resolve().parent.parent
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+
+def test_tc34_all_14_locales_complete_with_matching_placeholders():
+    en = json.loads((ROOT / "locales" / "en.json").read_text(encoding="utf-8"))
+    assert len(SUPPORTED_LANGUAGES) == 14
+    for code, _ in SUPPORTED_LANGUAGES:
+        cat = json.loads((ROOT / "locales" / f"{code}.json").read_text(encoding="utf-8"))
+        assert set(cat) >= set(en), f"{code} missing {set(en) - set(cat)}"
+        same_as_en = []
+        long_same_as_en = []
+        for k, v in en.items():
+            assert cat[k] and cat[k].strip(), f"{code}:{k} empty"
+            assert set(PLACEHOLDER.findall(cat[k])) == set(PLACEHOLDER.findall(v)), f"{code}:{k} placeholder mismatch"
+            if code != "en" and cat[k] == v:
+                same_as_en.append(k)
+                if len(v) >= 24:
+                    long_same_as_en.append(k)
+        if code != "en":
+            assert len(long_same_as_en) == 0, f"{code} still has untranslated long strings: {long_same_as_en}"
+            assert len(same_as_en) <= 30, f"{code} has too many English-identical keys ({len(same_as_en)}): {same_as_en}"
+
+
+def test_tc35_shuffle_bag_no_consecutive_repeats_and_balanced():
+    chars = list("asdfghjklşi")
+    for seed in range(40):
+        s = AdaptiveSampler(rng=random.Random(seed))
+        cmap = {"ş": {"mastery_level": "very_weak"}}
+        seq = s.sample_balanced_key_sequence(chars, cmap, 60)
+        assert all(a != b for a, b in zip(seq, seq[1:]))
+        assert set(seq) == set(chars)
+        assert seq.count("ş") >= seq.count("a")
+    one = AdaptiveSampler().sample_balanced_key_sequence(["f"], {}, 5)
+    assert one == ["f"] * 5
+
+
+def test_tc36_default_key_drill_never_emits_eeee_style(tmp_path):
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        les = mgr.lesson_gen.generate_key_drill(scope="home", drill_style="key_drill")
+        assert les.is_key_drill and " " not in les.target_text
+        assert all(a != b for a, b in zip(les.target_text, les.target_text[1:]))
+        legacy = mgr.lesson_gen.generate_key_drill(scope="home", drill_style="single")
+        assert all(a != b for a, b in zip(legacy.target_text, legacy.target_text[1:]))
+        rep = mgr.lesson_gen.generate_key_drill(scope="home", drill_style="same_key_repeat")
+        assert not rep.is_key_drill and "aaaa" in rep.target_text
+    finally:
+        mgr.shutdown()
+
+
+def test_tc37_game_pause_freezes_everything(tmp_path):
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        pool = mgr.repo.query_words_pool(mgr.profile_id)
+        g = FallingWordsGame(mgr.lesson_gen, pool, {}, length_mode="short", scope="home", duration_sec=60)
+        g.tick(1.0)
+        g.tick(1.0)
+        g.set_paused(True)
+        snap = (g.elapsed_sec, [(t.y, t.typed_len) for t in g.targets], g.score, g.lives)
+        for _ in range(100):
+            g.tick(0.033)
+        assert snap == (g.elapsed_sec, [(t.y, t.typed_len) for t in g.targets], g.score, g.lives)
+        if g.targets:
+            before = g.total_keystrokes
+            g.handle_char(g.targets[0].word[0])
+            assert g.total_keystrokes == before
+        g.set_paused(False)
+        g.tick(0.5)
+        assert g.elapsed_sec > snap[0]
+    finally:
+        mgr.shutdown()
+
+
+def test_tc38_profiles_rename_delete_backup_theme_migration(tmp_path):
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        repo = mgr.repo
+        p1 = mgr.profile_id
+        repo.add_excluded_word(p1, "elma")
+        p2 = repo.create_profile("Ayşe")["id"]
+        repo.rename_profile(p2, "Ayşe K.")
+        assert repo.get_profile(p2)["name"] == "Ayşe K."
+        out = repo.export_profile_backup(p1, tmp_path / "b.json")
+        data = json.loads(out.read_text(encoding="utf-8"))
+        assert any(r["word"] == "elma" for r in data["tables"]["excluded_words"])
+        assert "elma" not in repo.get_excluded_words_set(p2)
+        nxt = repo.delete_profile(p2)
+        assert nxt == p1 and repo.get_profile(p2) is None
+        with pytest.raises(ValueError):
+            repo.delete_profile(p1)
+        # legacy 'friendly' theme -> light
+        legacy = json.dumps({"theme": "friendly"})
+        mgr.db.conn.execute("UPDATE profiles SET settings_json=? WHERE id=?", (legacy, p1))
+        mgr.db.conn.commit()
+        assert repo.get_profile(p1)["settings"]["theme"] == "light"
+        assert set(THEMES) == {"light", "dark"} and normalize_theme_code("friendly") == "light"
+    finally:
+        mgr.shutdown()
+
+
+def test_tc39_keyboard_wizard_does_not_infer_iso_from_shift(qtbot, tmp_path):
+    from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        dlg = KeyboardSetupWizardDialog(mgr)
+        qtbot.addWidget(dlg)
+        assert dlg.detected_phys == "ansi" and not dlg.iso_step_done
+        dlg.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Shift, Qt.ShiftModifier))
+        assert dlg.lshift_ok and not dlg.iso_step_done and dlg.detected_phys == "ansi"
+        dlg._set_physical_choice("iso")
+        assert dlg.detected_phys == "iso" and dlg.iso_step_done
+        dlg._save_and_close()
+        assert mgr.settings["physical_keyboard"] == "iso"
+    finally:
+        mgr.shutdown()
+
+
+SIZES = [(1024, 600), (1280, 720), (1366, 768), (1920, 1080), (2560, 1440), (3840, 2160)]
+
+
+@pytest.mark.parametrize("lang", ["ko", "de", "ru", "ar"])
+def test_tc40_responsive_captures_and_gaze_drill(qtbot, tmp_path, lang):
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": lang})
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        sizes = SIZES if lang == "ko" else SIZES[:2]
+        for w, h in sizes:
+            win.resize(w, h)
+            win.show()
+            for key in ("home", "curriculum", "free", "games", "analytics", "settings"):
+                win.switch_screen(key)
+                qtbot.wait(20)
+                if lang == "ko" and (w, h) in ((1024, 600), (1920, 1080)):
+                    win.grab().save(str(shots / f"{key}_{lang}_{w}x{h}.png"))
+            # no nav button text clipped by the sidebar
+            for b in win.nav_buttons.values():
+                assert b.fontMetrics().horizontalAdvance(b.text()) + 40 <= b.width(), (lang, b.text())
+        win.launch_curriculum_activity(2, "s2_single")
+        s = win.session_screen
+        assert s.current_lesson.is_key_drill and s.prompt_stack.currentWidget() is s.gaze_widget
+        win.resize(1024, 600)
+        qtbot.wait(30)
+        if lang == "ko":
+            win.grab().save(str(shots / "gaze_drill_ko_1024x600.png"))
+        first = s.engine.current_expected_char
+        # Space starts the session (target is not a space), then typing advances automatically
+        s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Space, Qt.NoModifier, " "))
+        assert s.engine.started_ts is not None and s.engine.cursor == 0
+        ev = s.engine.process_char(first)
+        assert ev.is_correct and s.engine.cursor == 1
+        # burst typing during animation never drops keystrokes
+        for _ in range(8):
+            s.gaze_widget.on_keystroke_result(True)
+            ch = s.engine.current_expected_char
+            if ch:
+                assert s.engine.process_char(ch).is_correct
+        assert s.engine.cursor == 9
+        win.close()
+    finally:
+        mgr.shutdown()
+
+
+def test_tc41_ui_texts_are_translated_everywhere(qtbot, tmp_path):
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        en = json.loads((ROOT / "locales" / "en.json").read_text(encoding="utf-8"))
+        for code, _ in SUPPORTED_LANGUAGES:
+            mgr.update_settings({"ui_language": code})
+            win.apply_theme_and_locale()
+            cat = json.loads((ROOT / "locales" / f"{code}.json").read_text(encoding="utf-8"))
+            assert win.nav_buttons["games"].text() == cat["nav_games"]
+            assert win.games_screen.btn_start.text() == cat["btn_game_start"]
+            assert win.settings_screen.hdr_lbl.text() == cat["set_title"]
+            assert win.session_screen.btn_pause.text() == cat["btn_pause"]
+            if code != "en":
+                assert win.settings_screen.hdr_lbl.text() != en["set_title"]
+        win.close()
+    finally:
+        mgr.shutdown()
+
+
+def test_tc42_dark_theme_game_pause_overlay_and_rtl_ltr_preservation(qtbot, tmp_path):
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": "ko", "theme": "dark"})
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+
+        win.resize(1920, 1080)
+        win.show()
+        win.launch_curriculum_activity(2, "s2_single")
+        qtbot.wait(30)
+        win.grab().save(str(shots / "gaze_drill_dark_1920x1080.png"))
+
+        win.switch_screen("analytics")
+        qtbot.wait(30)
+        win.grab().save(str(shots / "analytics_dark_1920x1080.png"))
+
+        # Game Pause Overlay via Esc key + Resume Countdown + Quit
+        win.resize(1280, 720)
+        win.switch_screen("games")
+        gs = win.games_screen
+        qtbot.wait(20)
+        assert gs.game_combo.fontMetrics().horizontalAdvance(gs.game_combo.currentText()) + 26 <= gs.game_combo.width()
+        gs.start_game()
+        assert gs.controller is not None and not gs.controller.paused
+        gs._on_frame()
+        gs.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier))
+        qtbot.wait(25)
+        assert gs.controller.paused and gs.pause_overlay.isVisible()
+        win.grab().save(str(shots / "games_paused_ko_1280x720.png"))
+
+        gs.resume_game()
+        assert not gs.pause_overlay.isVisible() and gs._countdown_steps == 3 and gs.controller.paused
+        gs.quit_game()
+        assert gs.controller is None and gs.cfg_card.isEnabled()
+
+        # Arabic RTL outer shell while preserving LTR on Turkish typing & keyboard widgets
+        mgr.update_settings({"ui_language": "ar", "theme": "light"})
+        win.apply_theme_and_locale()
+        win.switch_screen("home")
+        qtbot.wait(25)
+        assert win.layoutDirection() == Qt.RightToLeft
+        assert win.session_screen.keyboard_widget.layoutDirection() == Qt.LeftToRight
+        assert win.session_screen.gaze_widget.canvas.layoutDirection() == Qt.LeftToRight
+        assert win.session_screen.display_widget.layoutDirection() == Qt.LeftToRight
+        win.grab().save(str(shots / "home_ar_1280x720.png"))
+
+        mgr.update_settings({"ui_language": "tr"})
+        win.apply_theme_and_locale()
+        win.launch_curriculum_activity(1, "s1_anchor")
+        qtbot.wait(25)
+        win.grab().save(str(shots / "gaze_drill_tr_1280x720.png"))
+        win.close()
+    finally:
+        mgr.shutdown()

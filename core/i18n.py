@@ -96,7 +96,7 @@ class I18nManager:
         if callback not in self._listeners:
             self._listeners.append(callback)
 
-    def t(self, key: str, **kwargs: object) -> str:
+    def t(self, key: str, /, **kwargs: object) -> str:
         cat = self._catalogs.get(self.current_lang, {})
         if key in cat and cat[key]:
             text = cat[key]
