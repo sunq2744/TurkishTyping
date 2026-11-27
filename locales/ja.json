@@ -3,9 +3,9 @@
   "nav_home": "ホーム",
   "nav_curriculum": "1. 段階別コース",
   "nav_free": "2. フリー練習",
-  "nav_games": "3. タイピングゲーム",
-  "nav_test": "4. タイピング検定",
-  "nav_analytics": "5. 記録と習熟度",
+  "nav_games": "4. タイピングゲーム",
+  "nav_test": "5. タイピング検定",
+  "nav_analytics": "6. 記録と習熟度",
   "nav_wordbook": "単語帳・除外設定",
   "nav_settings": "設定",
   "profile_switch_tooltip": "クリックしてローカルプロフィールを切り替え・管理",
@@ -545,5 +545,5 @@
   "an_finger_title": "左右バランス＆8本指エラー分析（指をクリックで強化）",
   "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "指別集中強化ドリル",
-  "nav_proverbs": "ことわざ・名言・会話"
+  "nav_proverbs": "3. ことわざ・名言・会話"
 }

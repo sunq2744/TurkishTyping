@@ -3,9 +3,9 @@
   "nav_home": "Home",
   "nav_curriculum": "1. Corso guidato",
   "nav_free": "2. Pratica libera",
-  "nav_games": "3. Giochi di digitazione",
-  "nav_test": "4. Test di velocità",
-  "nav_analytics": "5. Progressi e padronanza",
+  "nav_games": "4. Giochi di digitazione",
+  "nav_test": "5. Test di velocità",
+  "nav_analytics": "6. Progressi e padronanza",
   "nav_wordbook": "Vocabolario ed esclusioni",
   "nav_settings": "Impostazioni",
   "profile_switch_tooltip": "Fai clic per cambiare o gestire i profili utente locali",
@@ -545,5 +545,5 @@
   "an_finger_title": "Bilanciamento mani e analisi 8 dita (Clicca per allenare)",
   "an_hand_bal_fmt": "Mano sin.: {l_acc}% ({l_ms} ms)   |   Mano des.: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Potenziamento dito",
-  "nav_proverbs": "Proverbi e Citazioni"
+  "nav_proverbs": "3. Proverbi e Citazioni"
 }

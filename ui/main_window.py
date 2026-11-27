@@ -66,9 +66,9 @@ class MainWindow(QMainWindow):
         self.nav_buttons: dict[str, QPushButton] = {}
         nav_items = [
             ("home", "nav_home"),
-            ("proverbs", "nav_proverbs"),
             ("curriculum", "nav_curriculum"),
             ("free", "nav_free"),
+            ("proverbs", "nav_proverbs"),
             ("games", "nav_games"),
             ("test", "nav_test"),
             ("analytics", "nav_analytics"),

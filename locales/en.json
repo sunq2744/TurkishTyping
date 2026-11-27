@@ -3,9 +3,9 @@
   "nav_home": "Home",
   "nav_curriculum": "1. Guided Course",
   "nav_free": "2. Free Practice",
-  "nav_games": "3. Typing Games",
-  "nav_test": "4. Typing Test",
-  "nav_analytics": "5. Progress & Mastery",
+  "nav_games": "4. Typing Games",
+  "nav_test": "5. Typing Test",
+  "nav_analytics": "6. Progress & Mastery",
   "nav_wordbook": "Wordbook & Exclusions",
   "nav_settings": "Settings",
   "profile_switch_tooltip": "Click to switch or manage local user profiles",
@@ -545,5 +545,5 @@
   "an_finger_title": "Hand Balance & 8-Finger Error Analysis (Click a finger to drill!)",
   "an_hand_bal_fmt": "Left Hand: {l_acc}% ({l_ms} ms)   |   Right Hand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Finger Strengthening Drill",
-  "nav_proverbs": "Proverbs & Quotes"
+  "nav_proverbs": "3. Proverbs & Quotes"
 }

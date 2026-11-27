@@ -114,37 +114,57 @@ class HomeScreen(QWidget):
         self.diag_layout.addWidget(self.btn_weak_drill)
         root.addWidget(diag_card)
 
-        # Responsive Menu Cards Grid
-        self.grid_layout = QGridLayout()
-        self.grid_layout.setSpacing(12)
-        self._menu_defs = [
-            ("free", "nav_free", "home_desc_free"),
-            ("games", "nav_games", "home_desc_games"),
-            ("test", "nav_test", "home_desc_test"),
-            ("analytics", "nav_analytics", "home_desc_analytics"),
-        ]
-        self._cards: list[tuple[QFrame, QPushButton, QLabel, str, str]] = []
-        for dest, title_k, desc_k in self._menu_defs:
-            card = QFrame()
-            card.setObjectName("Card")
-            cl = QVBoxLayout(card)
-            cl.setContentsMargins(16, 14, 16, 14)
-            cl.setSpacing(6)
-            btn = QPushButton()
-            btn.setStyleSheet("font-size: 15px; font-weight: bold; text-align: left;")
-            btn.clicked.connect(lambda _c=False, d=dest: self.navigateTo.emit(d))
-            lbl = QLabel()
-            lbl.setWordWrap(True)
-            cl.addWidget(btn)
-            cl.addWidget(lbl)
-            self._cards.append((card, btn, lbl, title_k, desc_k))
+        # Dashboard Report Summary Card (KPIs + Error Diagnosis + Weekly Growth + Full Report Shortcut)
+        report_card = QFrame()
+        report_card.setObjectName("Card")
+        rep_layout = QVBoxLayout(report_card)
+        rep_layout.setContentsMargins(18, 14, 18, 14)
+        rep_layout.setSpacing(10)
 
-        root.addLayout(self.grid_layout)
+        rep_top = QHBoxLayout()
+        self.rep_hdr_lbl = QLabel()
+        self.rep_hdr_lbl.setStyleSheet("font-size: 16px; font-weight: bold;")
+        self.btn_open_analytics = QPushButton()
+        self.btn_open_analytics.clicked.connect(lambda: self.navigateTo.emit("analytics"))
+        rep_top.addWidget(self.rep_hdr_lbl, 1)
+        rep_top.addWidget(self.btn_open_analytics)
+        rep_layout.addLayout(rep_top)
+
+        self.grid_layout = QGridLayout()
+        self.grid_layout.setSpacing(10)
+        self._kpi_tiles: list[tuple[QFrame, QLabel, QLabel]] = []
+        for _ in range(4):
+            tile = QFrame()
+            tile.setObjectName("Card")
+            tl = QVBoxLayout(tile)
+            tl.setContentsMargins(14, 10, 14, 10)
+            tl.setSpacing(4)
+            k_lbl = QLabel()
+            k_lbl.setStyleSheet("font-size: 12px; color: #6E6E73;")
+            v_lbl = QLabel()
+            v_lbl.setStyleSheet("font-size: 17px; font-weight: 700;")
+            v_lbl.setWordWrap(True)
+            tl.addWidget(k_lbl)
+            tl.addWidget(v_lbl)
+            self._kpi_tiles.append((tile, k_lbl, v_lbl))
+        rep_layout.addLayout(self.grid_layout)
+
+        self.rep_insight_lbl = QLabel()
+        self.rep_insight_lbl.setWordWrap(True)
+        self.rep_insight_lbl.setStyleSheet("font-size: 13px; padding-top: 2px;")
+        rep_layout.addWidget(self.rep_insight_lbl)
+
+        self.rep_weekly_lbl = QLabel()
+        self.rep_weekly_lbl.setWordWrap(True)
+        self.rep_weekly_lbl.setStyleSheet("font-size: 13px; font-weight: 600;")
+        rep_layout.addWidget(self.rep_weekly_lbl)
+
+        root.addWidget(report_card)
         root.addStretch(1)
 
         outer.addWidget(wrap_in_scroll_area(content, self))
         self._cols = 0
-        self._reflow_cards(2)
+        self._reflow_cards(4)
         self.refresh()
 
     def _reflow_cards(self, cols: int) -> None:
@@ -153,12 +173,12 @@ class HomeScreen(QWidget):
         self._cols = cols
         while self.grid_layout.count():
             self.grid_layout.takeAt(0)
-        for idx, (card, _, _, _, _) in enumerate(self._cards):
-            self.grid_layout.addWidget(card, idx // cols, idx % cols)
+        for idx, (tile, _, _) in enumerate(self._kpi_tiles):
+            self.grid_layout.addWidget(tile, idx // cols, idx % cols)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         w = event.size().width()
-        self._reflow_cards(1 if w < 680 else 2)
+        self._reflow_cards(2 if w < 860 else 4)
         self.diag_layout.setDirection(QBoxLayout.TopToBottom if w < 640 else QBoxLayout.LeftToRight)
         super().resizeEvent(event)
 
@@ -178,8 +198,14 @@ class HomeScreen(QWidget):
         stage = self.app_mgr.curriculum.get_stage(stage_no)
         st_title = t(stage.title_i18n)
 
+        prog_map = self.app_mgr.repo.get_stage_progress_map(self.app_mgr.profile_id)
+        total_stages = len(self.app_mgr.curriculum.stages)
+        grad_cnt = sum(1 for st in self.app_mgr.curriculum.stages if prog_map.get(st.stage_no, {}).get("graduated"))
+
         self.stage_title_lbl.setText(f"{t('nav_curriculum')}  —  {st_title}")
-        self.stage_desc_lbl.setText(t(stage.desc_i18n))
+        self.stage_desc_lbl.setText(
+            f"{t(stage.desc_i18n)}   ({t('curr_overall_prog_fmt', done=grad_cnt, total=total_stages, pct=int(round(grad_cnt / max(1, total_stages) * 100)))})"
+        )
         self.btn_continue.setText(f"▶ {t('hero_continue')} ({st_title})")
         self.btn_all_stages.setText(t("hero_view_all_stages"))
 
@@ -198,9 +224,43 @@ class HomeScreen(QWidget):
         self.diag_lbl.setText(t("diag_summary_fmt", weak=weak_str, slow=slow_str, stale=stale_str))
         self.btn_weak_drill.setText(t("btn_weak_drill") if has_weak else t("btn_basic_diag_drill"))
 
-        for _, btn, lbl, title_k, desc_k in self._cards:
-            btn.setText(t(title_k))
-            lbl.setText(t(desc_k))
+        # Populate Dashboard Report Summary
+        summary = self.app_mgr.stats_service.get_dashboard_summary(self.app_mgr.profile_id, period="all")
+        self.rep_hdr_lbl.setText(t("nav_analytics"))
+        self.btn_open_analytics.setText(f"{t('nav_analytics')} →")
+
+        wd = summary.get("weekly_delta", {})
+        hb = summary.get("hand_balance", {})
+        wf = summary.get("weakest_finger")
+        wf_name = t(f"finger_{wf}") if wf else "-"
+        kpi_data = [
+            (t("kd_acc"), f"{summary['avg_accuracy']:.2f}%"),
+            (t("metric_wpm_fmt", val="").replace(": ", "").strip(), f"{summary['avg_wpm']:.1f} WPM · {int(round(summary['avg_cpm']))} CPM"),
+            (t("streak_label", days=summary["streak_days"]), f"{summary['total_minutes']} min ({summary['session_count']})"),
+            (t("an_finger_drill_prefix"), f"{wf_name}  ({hb.get('left_acc', 100.0):.1f}% / {hb.get('right_acc', 100.0):.1f}%)"),
+        ]
+        for (_, kl, vl), (kt, vt) in zip(self._kpi_tiles, kpi_data):
+            kl.setText(kt)
+            vl.setText(vt)
+
+        ed = summary.get("error_diagnosis", {})
+        pairs = ed.get("top_pairs", [])
+        if pairs:
+            pairs_str = ", ".join(f"[{p['expected']}→{p['typed']}] ({p['count']})" for p in pairs[:4])
+            self.rep_insight_lbl.setText(
+                t("an_err_diag_body_fmt", pairs=pairs_str, same=ed.get("same_hand_errors", 0), case=ed.get("case_errors", 0), cross=ed.get("cross_hand_errors", 0))
+            )
+        else:
+            self.rep_insight_lbl.setText(t("an_err_diag_empty"))
+
+        if wd.get("recent_count", 0) > 0 and wd.get("prev_count", 0) > 0:
+            self.rep_weekly_lbl.setText(
+                t("an_weekly_delta_fmt", acc=f"{wd['acc_delta']:+.2f}", wpm=f"{wd['wpm_delta']:+.1f}", r_cnt=wd["recent_count"], p_cnt=wd["prev_count"])
+            )
+        else:
+            self.rep_weekly_lbl.setText(
+                t("an_weekly_recent_only_fmt", r_cnt=wd.get("recent_count", 0), acc=f"{wd.get('recent_acc', 0.0):.2f}", wpm=f"{wd.get('recent_wpm', 0.0):.1f}")
+            )
 
 
 class ProverbsScreen(QWidget):

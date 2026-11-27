@@ -3,9 +3,9 @@
   "nav_home": "Inicio",
   "nav_curriculum": "1. Curso guiado",
   "nav_free": "2. Práctica libre",
-  "nav_games": "3. Juegos de mecanografía",
-  "nav_test": "4. Prueba de velocidad",
-  "nav_analytics": "5. Progreso y dominio",
+  "nav_games": "4. Juegos de mecanografía",
+  "nav_test": "5. Prueba de velocidad",
+  "nav_analytics": "6. Progreso y dominio",
   "nav_wordbook": "Vocabulario y exclusiones",
   "nav_settings": "Ajustes",
   "profile_switch_tooltip": "Haz clic para cambiar o gestionar perfiles locales",
@@ -545,5 +545,5 @@
   "an_finger_title": "Balance de manos y análisis de 8 dedos (Clic para entrenar)",
   "an_hand_bal_fmt": "Mano izq.: {l_acc}% ({l_ms} ms)   |   Mano der.: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Refuerzo de dedo",
-  "nav_proverbs": "Refranes y Citas"
+  "nav_proverbs": "3. Refranes y Citas"
 }

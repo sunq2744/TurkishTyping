@@ -3,9 +3,9 @@
   "nav_home": "Start",
   "nav_curriculum": "1. Begeleide cursus",
   "nav_free": "2. Vrij oefenen",
-  "nav_games": "3. Typespellen",
-  "nav_test": "4. Typetest",
-  "nav_analytics": "5. Voortgang & beheersing",
+  "nav_games": "4. Typespellen",
+  "nav_test": "5. Typetest",
+  "nav_analytics": "6. Voortgang & beheersing",
   "nav_wordbook": "Woordenlijst & uitsluitingen",
   "nav_settings": "Instellingen",
   "profile_switch_tooltip": "Klik om lokale gebruikersprofielen te wisselen of te beheren",
@@ -545,5 +545,5 @@
   "an_finger_title": "Handbalans & 8-vinger foutanalyse (Klik om te trainen)",
   "an_hand_bal_fmt": "Linkerhand: {l_acc}% ({l_ms} ms)   |   Rechterhand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Vingerversterkingsoefening",
-  "nav_proverbs": "Spreekwoorden & Citaten"
+  "nav_proverbs": "3. Spreekwoorden & Citaten"
 }

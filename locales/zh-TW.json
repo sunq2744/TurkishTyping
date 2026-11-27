@@ -3,9 +3,9 @@
   "nav_home": "首頁",
   "nav_curriculum": "1. 循序課程",
   "nav_free": "2. 自由練習",
-  "nav_games": "3. 打字遊戲",
-  "nav_test": "4. 打字檢定",
-  "nav_analytics": "5. 進度與熟練度",
+  "nav_games": "4. 打字遊戲",
+  "nav_test": "5. 打字檢定",
+  "nav_analytics": "6. 進度與熟練度",
   "nav_wordbook": "單字本與排除詞",
   "nav_settings": "設定",
   "profile_switch_tooltip": "點擊以切換或管理本機使用者設定檔",
@@ -545,5 +545,5 @@
   "an_finger_title": "左右手平衡與8指錯誤分析（點擊手指立即強化）",
   "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "單指專項強化訓練",
-  "nav_proverbs": "諺語 · 名言 · 會話"
+  "nav_proverbs": "3. 諺語 · 名言 · 會話"
 }

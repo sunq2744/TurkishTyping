@@ -3,9 +3,9 @@
   "nav_home": "Startseite",
   "nav_curriculum": "1. Geführter Kurs",
   "nav_free": "2. Freies Üben",
-  "nav_games": "3. Tippspiele",
-  "nav_test": "4. Schreibtest",
-  "nav_analytics": "5. Fortschritt & Statistik",
+  "nav_games": "4. Tippspiele",
+  "nav_test": "5. Schreibtest",
+  "nav_analytics": "6. Fortschritt & Statistik",
   "nav_wordbook": "Wörterbuch & Ausschlüsse",
   "nav_settings": "Einstellungen",
   "profile_switch_tooltip": "Klicken, um lokale Benutzerprofile zu wechseln oder zu verwalten",
@@ -545,5 +545,5 @@
   "an_finger_title": "Hand-Balance & 8-Finger-Fehleranalyse (Zum Üben anklicken)",
   "an_hand_bal_fmt": "Linke Hand: {l_acc}% ({l_ms} ms)   |   Rechte Hand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Finger-Stärkungsübung",
-  "nav_proverbs": "Sprichwörter & Zitate"
+  "nav_proverbs": "3. Sprichwörter & Zitate"
 }

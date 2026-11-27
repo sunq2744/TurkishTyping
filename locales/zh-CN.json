@@ -3,9 +3,9 @@
   "nav_home": "主页",
   "nav_curriculum": "1. 循序课程",
   "nav_free": "2. 自由练习",
-  "nav_games": "3. 打字游戏",
-  "nav_test": "4. 打字测试",
-  "nav_analytics": "5. 进度与熟练度",
+  "nav_games": "4. 打字游戏",
+  "nav_test": "5. 打字测试",
+  "nav_analytics": "6. 进度与熟练度",
   "nav_wordbook": "生词本与排除词",
   "nav_settings": "设置",
   "profile_switch_tooltip": "点击切换或管理本地用户档案",
@@ -545,5 +545,5 @@
   "an_finger_title": "左右手平衡与8指错误分析（点击手指立即强化）",
   "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "单指专项强化训练",
-  "nav_proverbs": "谚语 · 名言 · 会话"
+  "nav_proverbs": "3. 谚语 · 名言 · 会话"
 }

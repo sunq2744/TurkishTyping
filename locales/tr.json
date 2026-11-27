@@ -3,9 +3,9 @@
   "nav_home": "Ana Sayfa",
   "nav_curriculum": "1. Aşamalı Kurs",
   "nav_free": "2. Serbest Çalışma",
-  "nav_games": "3. Yazma Oyunları",
-  "nav_test": "4. Hız Testi",
-  "nav_analytics": "5. İlerleme ve Ustalık",
+  "nav_games": "4. Yazma Oyunları",
+  "nav_test": "5. Hız Testi",
+  "nav_analytics": "6. İlerleme ve Ustalık",
   "nav_wordbook": "Kelime Defteri ve Hariçler",
   "nav_settings": "Ayarlar",
   "profile_switch_tooltip": "Yerel kullanıcı profillerini değiştirmek veya yönetmek için tıklayın",
@@ -545,5 +545,5 @@
   "an_finger_title": "El Dengesi ve 8 Parmak Hata Analizi (Çalışmak için parmağa tıklayın)",
   "an_hand_bal_fmt": "Sol El: %{l_acc} ({l_ms} ms)   |   Sağ El: %{r_acc} ({r_ms} ms)",
   "an_finger_drill_prefix": "Parmak Güçlendirme Alıştırması",
-  "nav_proverbs": "Atasözü ve İfadeler"
+  "nav_proverbs": "3. Atasözü ve İfadeler"
 }
