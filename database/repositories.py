@@ -37,6 +37,7 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "graduation_streak": 3,
     "graduation_word_wpm": 20.0,
     "key_sound_theme": "silent",          # 'silent', 'mechanical', 'typewriter', 'electronic' (default off)
+    "sound_muted": False,                 # Global quick-mute toggle synced across sidebar/session/games
     "sfx_correct": True,
     "sfx_error": True,
     "sfx_game": True,
@@ -53,7 +54,7 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "game_show_keyboard": True,           # Default ON per user request
     "game_show_hand": True,               # Default ON per user request
     "skip_profile_selector": False,       # Default False so User Selection Screen shows on launch
-    "drill_char_count": 32,               # Default 32 keystrokes per key-position drill (12..150)
+    "drill_char_count": 60,               # Default 60 keystrokes per key-position drill (30..100, step 10)
     "lesson_word_count": 18,              # Default 18 words per word practice bundle (5..80)
     "manual_space_advance": False,
     "game_resume_countdown": True,

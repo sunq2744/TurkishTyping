@@ -31,6 +31,7 @@ from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.numpad_widget import NumpadWidget
 from ui.widgets.typing_display import TypingDisplayWidget
 from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width
+from ui.widgets.word_carousel_widget import WordCarouselWidget
 
 
 class TypingSessionScreen(QWidget):
@@ -47,6 +48,7 @@ class TypingSessionScreen(QWidget):
     requestBack = Signal()
     requestNextLesson = Signal()
     requestAdvanceStageActivity = Signal(int, str)
+    soundStateChanged = Signal()
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -65,6 +67,9 @@ class TypingSessionScreen(QWidget):
         self._session_recorded: bool = False
         self._waiting_manual_space: bool = False
         self._last_result_payload: Optional[Dict] = None
+        self._consec_case_errors: int = 0
+        self._missed_words: List[str] = []
+        self._use_word_carousel: bool = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 10, 14, 10)
@@ -104,6 +109,15 @@ class TypingSessionScreen(QWidget):
         row1.addWidget(self.lbl_wpm)
         row1.addWidget(self.lbl_err)
         row1.addWidget(self.lbl_time)
+
+        # Always-visible Caps Lock ON warning pill badge
+        self.caps_lock_lbl = QLabel()
+        self.caps_lock_lbl.setVisible(False)
+        self.caps_lock_lbl.setStyleSheet(
+            "background-color: #FF3B30; color: #FFFFFF; font-size: 11px; font-weight: 700; "
+            "padding: 3px 9px; border-radius: 8px;"
+        )
+        row1.addWidget(self.caps_lock_lbl)
 
         row2 = QHBoxLayout()
         row2.setSpacing(8)
@@ -154,6 +168,11 @@ class TypingSessionScreen(QWidget):
             self.blind_combo.addItem("", i)
         self.blind_combo.currentIndexChanged.connect(self._on_blind_changed)
 
+        self.btn_sound_mute = QPushButton()
+        self.btn_sound_mute.setCheckable(True)
+        self.btn_sound_mute.setFocusPolicy(Qt.NoFocus)
+        self.btn_sound_mute.clicked.connect(self._toggle_session_sound)
+
         self.btn_restart = QPushButton()
         self.btn_restart.setFocusPolicy(Qt.NoFocus)
         self.btn_restart.clicked.connect(self.retry_same_lesson)
@@ -167,6 +186,7 @@ class TypingSessionScreen(QWidget):
         row2.addWidget(self.fg_opacity_slider)
         row2.addWidget(self.meaning_wrap)
         row2.addStretch(1)
+        row2.addWidget(self.btn_sound_mute)
         row2.addWidget(self.blind_combo)
         row2.addWidget(self.btn_restart)
         row2.addWidget(self.btn_pause)
@@ -185,12 +205,14 @@ class TypingSessionScreen(QWidget):
         )
         root.addWidget(self.banner_lbl)
 
-        # --- Prompt Stack: [0] Gaze-Fixed Key Drill  |  [1] Multi-Word/Sentence Display ---
+        # --- Prompt Stack: [0] Gaze Key Drill | [1] Multi-Line Sentences/Tests | [2] Gaze-Centered Word Carousel ---
         self.prompt_stack = QStackedWidget(self)
         self.gaze_widget = GazeKeyDrillWidget(self.app_mgr.kb_engine, self.app_mgr.i18n, self)
         self.display_widget = TypingDisplayWidget(self)
+        self.word_carousel = WordCarouselWidget(self)
         self.prompt_stack.addWidget(self.gaze_widget)
         self.prompt_stack.addWidget(self.display_widget)
+        self.prompt_stack.addWidget(self.word_carousel)
 
         self.kb_stack = QStackedWidget(self)
         self.keyboard_widget = KeyboardWidget(self.app_mgr.kb_engine, self)
@@ -244,6 +266,11 @@ class TypingSessionScreen(QWidget):
         word_ctrl_row.addWidget(self.btn_exclude_sel)
 
         action_row = QHBoxLayout()
+        self.btn_review_missed = QPushButton()
+        self.btn_review_missed.setFocusPolicy(Qt.NoFocus)
+        self.btn_review_missed.setVisible(False)
+        self.btn_review_missed.clicked.connect(self._practice_missed_words)
+
         self.btn_retry = QPushButton()
         self.btn_retry.setFocusPolicy(Qt.NoFocus)
         self.btn_retry.clicked.connect(self.retry_same_lesson)
@@ -258,6 +285,7 @@ class TypingSessionScreen(QWidget):
         self.btn_next.clicked.connect(self._start_next_lesson)
 
         action_row.addStretch(1)
+        action_row.addWidget(self.btn_review_missed)
         action_row.addWidget(self.btn_retry)
         action_row.addWidget(self.btn_same_new)
         action_row.addWidget(self.btn_next)
@@ -306,6 +334,9 @@ class TypingSessionScreen(QWidget):
         self.btn_exclude_sel.setText(t("btn_exclude_word"))
         self.btn_fav_sel.setText(t("btn_fav_toggle"))
         self.btn_retry.setText(t("btn_retry"))
+        self.btn_review_missed.setText(t("btn_review_missed_words"))
+        self.caps_lock_lbl.setText(f"⚠ {t('caps_lock_on_badge')}")
+        self.sync_sound_button()
         self.btn_same_new.setText(t("btn_keep_practicing_space"))
         self.btn_next.setText(t("btn_next_step_enter") if self.session_mode == "curriculum" else t("btn_finish_to_menu_enter"))
         self.res_choice_lbl.setText(t("res_ask_continue_or_next") if self.session_mode == "curriculum" else t("res_ask_free_continue"))
@@ -348,6 +379,8 @@ class TypingSessionScreen(QWidget):
         self._session_recorded = False
         self._waiting_manual_space = False
         self._last_result_payload = None
+        self._consec_case_errors = 0
+        self._missed_words = []
 
         eff_typing_mode = typing_mode
         if eff_typing_mode == "auto":
@@ -360,6 +393,14 @@ class TypingSessionScreen(QWidget):
         )
 
         s = self.app_mgr.settings
+        is_multiline_prose = (
+            mode == "test"
+            or bool(lesson.sentence_meanings and any(lesson.sentence_meanings.values()))
+            or sub_mode.startswith(("cert_", "free:sentences_", "free:paragraphs", "free:custom_text", "proverbs:"))
+            or (mode == "curriculum" and (stage_no or 0) in (11, 12, 13))
+        )
+        self._use_word_carousel = (not lesson.is_key_drill) and (not is_multiline_prose)
+
         if lesson.is_key_drill:
             self.prompt_stack.setCurrentWidget(self.gaze_widget)
             self.meaning_wrap.setVisible(False)
@@ -368,6 +409,11 @@ class TypingSessionScreen(QWidget):
                 physical_type=s.get("physical_keyboard", "ansi"),
                 animations=bool(s.get("animations", True)),
             )
+        elif self._use_word_carousel:
+            self.prompt_stack.setCurrentWidget(self.word_carousel)
+            self.meaning_wrap.setVisible(True)
+            meanings_map = self.app_mgr.repo.lookup_word_meanings(self.app_mgr.profile_id, lesson.words)
+            self.word_carousel.bind_engine(self.engine, meanings_map)
         else:
             self.prompt_stack.setCurrentWidget(self.display_widget)
             self.meaning_wrap.setVisible(True)
@@ -375,7 +421,9 @@ class TypingSessionScreen(QWidget):
             self.display_widget.bind_engine(self.engine, meanings_map, lesson.sentence_meanings)
 
         self._sync_visual_preferences(blind_override=blind_level)
+        self._refresh_caps_lock_indicator()
         self.result_card.setVisible(False)
+        self.btn_review_missed.setVisible(False)
         self.banner_lbl.setVisible(False)
         self._update_metrics_bar()
         self._update_keyboard_target()
@@ -435,6 +483,13 @@ class TypingSessionScreen(QWidget):
             font_family=s.get("font_family", "Segoe UI"),
             font_size=int(s.get("font_size", 22)),
         )
+        self.word_carousel.apply_preferences(
+            theme_code=theme_code,
+            meaning_mode=m_mode,
+            font_family=s.get("font_family", "Segoe UI"),
+            font_size=int(s.get("font_size", 22)),
+            animations=bool(s.get("animations", True)),
+        )
         cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
         self.keyboard_widget.set_theme(theme_code)
         m_op = int(s.get("mastery_color_opacity", 100 - m_trans))
@@ -471,6 +526,61 @@ class TypingSessionScreen(QWidget):
         self.kb_stack.setCurrentWidget(self.numpad_widget if is_numpad else self.keyboard_widget)
         if is_numpad or is_special:
             self.meaning_wrap.setVisible(False)
+
+    @staticmethod
+    def _is_caps_lock_on() -> bool:
+        try:
+            import ctypes
+            if hasattr(ctypes, "windll"):
+                return bool(ctypes.windll.user32.GetKeyState(0x14) & 1)
+        except Exception:
+            pass
+        return False
+
+    def _refresh_caps_lock_indicator(self) -> bool:
+        on = self._is_caps_lock_on()
+        self.caps_lock_lbl.setVisible(on)
+        return on
+
+    def sync_sound_button(self) -> None:
+        t = self.app_mgr.i18n.t
+        muted = bool(self.app_mgr.settings.get("sound_muted", False))
+        self.app_mgr.sound.muted = muted
+        self.btn_sound_mute.blockSignals(True)
+        self.btn_sound_mute.setChecked(not muted)
+        self.btn_sound_mute.setText(f"🔇 {t('sound_muted_lbl')}" if muted else f"🔊 {t('sound_on_lbl')}")
+        self.btn_sound_mute.blockSignals(False)
+
+    def _toggle_session_sound(self) -> None:
+        muted = not bool(self.app_mgr.settings.get("sound_muted", False))
+        self.app_mgr.update_settings({"sound_muted": muted})
+        self.sync_sound_button()
+        self.soundStateChanged.emit()
+        self.setFocus()
+
+    def _practice_missed_words(self) -> None:
+        if not self._missed_words or not self.current_lesson:
+            return
+        from core.lesson_generator import GeneratedLesson
+        unique_missed = list(dict.fromkeys(self._missed_words))
+        # Repeat up to at least 6 words if only 1-2 words were missed
+        words_out = list(unique_missed)
+        while len(words_out) < min(8, len(unique_missed) * 3):
+            words_out.extend(unique_missed)
+        lesson = GeneratedLesson(
+            ok=True,
+            target_text=" ".join(words_out),
+            words=words_out,
+            active_chars=set("".join(words_out)),
+            is_key_drill=False,
+        )
+        self.start_session(
+            title=f"{self.app_mgr.i18n.t('btn_review_missed_words')} ({len(unique_missed)})",
+            lesson=lesson,
+            mode="free",
+            sub_mode="missed_words_review",
+            typing_mode="accuracy_first",
+        )
 
     def _toggle_finger_guide(self) -> None:
         on = self.btn_finger_guide.isChecked()
@@ -625,7 +735,10 @@ class TypingSessionScreen(QWidget):
                 ev = self.engine.process_char(mapped_ch)
                 if ev is not None:
                     self.numpad_widget.trigger_feedback(" ", ev.is_correct)
-                    self.display_widget.refresh()
+                    if self._use_word_carousel:
+                        self.word_carousel.refresh()
+                    else:
+                        self.display_widget.refresh()
                     self._update_keyboard_target()
                     self._update_metrics_bar()
                     if self.engine.is_completed:
@@ -649,9 +762,14 @@ class TypingSessionScreen(QWidget):
         if self._waiting_manual_space:
             return
 
+        if event.key() == Qt.Key_CapsLock:
+            self._refresh_caps_lock_indicator()
+            return
+
         if event.key() == Qt.Key_Backspace:
             if self.engine.handle_backspace():
                 self.display_widget.refresh()
+                self.word_carousel.refresh()
                 self.gaze_widget.refresh_labels()
                 self.gaze_widget.canvas.update()
                 self._update_keyboard_target()
@@ -664,13 +782,7 @@ class TypingSessionScreen(QWidget):
             super().keyPressEvent(event)
             return
 
-        caps_on = False
-        try:
-            import ctypes
-            if hasattr(ctypes, "windll"):
-                caps_on = bool(ctypes.windll.user32.GetKeyState(0x14) & 1)
-        except Exception:
-            caps_on = False
+        caps_on = self._refresh_caps_lock_indicator()
 
         s = self.app_mgr.settings
         is_keypad = bool(mods & Qt.KeypadModifier) or self.session_sub_mode.startswith("numpad:")
@@ -709,12 +821,29 @@ class TypingSessionScreen(QWidget):
                 self.app_mgr.sound.play_sfx("error", bool(s.get("sfx_error", True)))
                 if s.get("instant_error_repeat", True):
                     self.app_mgr.recent_error_chars.add(tr_lower(ev.expected_char))
+                # Track consecutive case-only mismatches -> warn user to check Caps Lock after 3 in a row!
+                if (
+                    ev.expected_char.isalpha()
+                    and ev.typed_char.isalpha()
+                    and tr_lower(ev.expected_char) == tr_lower(ev.typed_char)
+                    and ev.expected_char != ev.typed_char
+                ):
+                    self._consec_case_errors += 1
+                    if self._consec_case_errors >= 3:
+                        self.banner_lbl.setText(self.app_mgr.i18n.t("caps_lock_case_warn"))
+                        self.banner_lbl.setVisible(True)
+                else:
+                    self._consec_case_errors = 0
+            else:
+                self._consec_case_errors = 0
 
             if self.current_lesson and self.current_lesson.is_key_drill:
                 self.gaze_widget.on_keystroke_result(ev.is_correct)
                 if ev.is_correct and not self.engine.is_completed and bool(s.get("manual_space_advance", False)):
                     self._waiting_manual_space = True
                     self.gaze_widget.set_waiting_manual_space(True)
+            elif self._use_word_carousel:
+                self.word_carousel.refresh()
             else:
                 self.display_widget.refresh()
 
@@ -808,6 +937,7 @@ class TypingSessionScreen(QWidget):
         is_aux_nonword = self.session_sub_mode.startswith(("numpad:", "special:", "precision:"))
         has_real_words = bool(self.current_lesson and not self.current_lesson.is_key_drill and self.current_lesson.words and not is_aux_nonword)
         self.word_manage_wrap.setVisible(has_real_words)
+        self._missed_words = []
         if has_real_words and self.current_lesson:
             error_indices = {ev.index for ev in metrics.char_events if not ev.is_correct}
             outcomes: List[Tuple[str, bool]] = []
@@ -817,6 +947,8 @@ class TypingSessionScreen(QWidget):
                 w_err = any((pos + i) in error_indices for i in range(len(w)))
                 outcomes.append((w, not w_err))
                 clean_w = w.strip(".,!?;:\"'()[]{}")
+                if clean_w and w_err and len(clean_w) >= 2:
+                    self._missed_words.append(clean_w)
                 if clean_w and clean_w not in seen_ui and len(clean_w) >= 2:
                     item = QListWidgetItem(f"{clean_w}{t('res_word_err_tag') if w_err else ''}")
                     item.setData(Qt.UserRole, clean_w)
@@ -824,6 +956,7 @@ class TypingSessionScreen(QWidget):
                     seen_ui.add(clean_w)
                 pos += len(w) + 1
             self.app_mgr.repo.record_word_practice(self.app_mgr.profile_id, outcomes)
+        self.btn_review_missed.setVisible(len(self._missed_words) > 0)
 
         graduated_stage = False
         passed_attempt = False
@@ -885,7 +1018,8 @@ class TypingSessionScreen(QWidget):
             t("res_summary_fmt", wpm=f"{m.wpm:.1f}", cpm=int(round(m.cpm)), acc1=f"{m.first_accuracy:.2f}", acc2=f"{m.final_accuracy:.2f}", extra=extra)
         )
         self.res_detail_lbl.setText(
-            t("res_detail_fmt", keys=m.total_keystrokes, err=m.error_keystrokes, corr=m.correction_count, sec=f"{m.active_ms / 1000.0:.1f}", ach=ach)
+            f"{t('res_detail_fmt', keys=m.total_keystrokes, err=m.error_keystrokes, corr=m.correction_count, sec=f'{m.active_ms / 1000.0:.1f}', ach=ach)}"
+            f"   |   {t('res_consistency_fmt', val=f'{m.consistency_pct:.1f}')}"
         )
         if self.stage_no is not None:
             self.res_pass_lbl.setVisible(True)

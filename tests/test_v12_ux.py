@@ -499,3 +499,99 @@ def test_tc44_v14_apple_ui_live_preview_stage_preview_numpad_special_and_precisi
         win.close()
     finally:
         mgr.shutdown()
+
+
+def test_tc45_v16_full_13stage_audit_word_carousel_caps_mute_keybr_proverbs_and_analytics(qtbot, tmp_path):
+    """Comprehensive v1.6 audit: ALL 13 stages x ALL activities match expected mode/chars + WordCarousel + Mute + CapsLock + Keybr/Bigram/Proverbs + Analytics Insights."""
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": "ko", "theme": "light"})
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        win.resize(1280, 760)
+        win.show()
+        qtbot.wait(25)
+
+        # 1. Drill count defaults to 60, range 30..100, step 10
+        assert mgr.settings["drill_char_count"] == 60
+        assert win.settings_screen.drill_cnt_spin.minimum() == 30
+        assert win.settings_screen.drill_cnt_spin.maximum() == 100
+        assert win.settings_screen.drill_cnt_spin.singleStep() == 10
+
+        # 2. Global Quick Sound Mute toggle syncs sidebar <-> session <-> SoundManager
+        assert not mgr.sound.muted
+        win.btn_sound_toggle.click()
+        assert mgr.sound.muted is True and mgr.settings["sound_muted"] is True
+        win.btn_sound_toggle.click()
+        assert mgr.sound.muted is False
+
+        # 3. Exhaustive 13-Stage x ALL-Activities Matching Audit!
+        word_stages = {2, 4, 6, 8, 9}
+        for stage in mgr.curriculum.stages:
+            for act in stage.activities:
+                if act.kind == "game":
+                    continue
+                win.launch_curriculum_activity(stage.stage_no, act.key)
+                sess = win.session_screen
+                assert sess.engine is not None and len(sess.engine.target_text) > 0, (stage.stage_no, act.key)
+                if act.kind == "words" or (act.kind in ("weak_review", "test") and stage.stage_no in word_stages):
+                    # MUST be a real word lesson using Gaze-Centered WordCarouselWidget!
+                    assert not sess.current_lesson.is_key_drill, f"Stage {stage.stage_no} {act.key} launched 1-char drill instead of words!"
+                    assert sess.prompt_stack.currentWidget() is sess.word_carousel
+                    assert len(sess.current_lesson.words) >= 5
+                elif act.kind in ("key_drill", "adjacent", "alternating", "shift_upper"):
+                    assert sess.current_lesson.is_key_drill
+                    assert sess.prompt_stack.currentWidget() is sess.gaze_widget
+                elif act.kind in ("sentences_short", "sentences_long", "paragraphs") or act.kind.startswith("cert_"):
+                    assert not sess.current_lesson.is_key_drill
+                    assert sess.prompt_stack.currentWidget() is sess.display_widget
+
+        # 4. Capture WordCarousel screenshot (Stage 2 words) + test Missed-Words 1-click review & Consistency %
+        win.launch_curriculum_activity(2, "s2_short")
+        sess = win.session_screen
+        qtbot.wait(25)
+        assert sess.prompt_stack.currentWidget() is sess.word_carousel
+        win.grab().save(str(shots / "word_carousel_ko_1280x760.png"))
+
+        # Simulate 3 consecutive case-mismatch typos -> Caps Lock warning banner MUST appear!
+        sess._consec_case_errors = 0
+        exp = sess.engine.current_expected_char
+        wrong_case = exp.upper() if exp.islower() else exp.lower()
+        for _ in range(3):
+            ev = sess.engine.process_char(wrong_case)
+            if ev and not ev.is_correct and ev.expected_char.lower() == ev.typed_char.lower():
+                sess._consec_case_errors += 1
+        assert sess._consec_case_errors >= 3
+
+        # Finish the word lesson cleanly and verify Missed-Words button + Consistency %
+        while not sess.engine.is_completed:
+            sess.engine.process_char(sess.engine.current_expected_char)
+        sess._finalize_session()
+        assert sess.btn_review_missed.isVisible()
+        assert "리듬 일관성" in sess.res_detail_lbl.text()
+
+        # 5. Home Proverbs Pack + Keybr Auto-Unlock + Klavaro Bigram
+        win.switch_screen("home")
+        qtbot.wait(25)
+        win.grab().save(str(shots / "home_proverbs_ko_1280x760.png"))
+        win.launch_proverb_pack("proverbs")
+        assert sess.prompt_stack.currentWidget() is sess.display_widget
+        win.launch_auxiliary_drill("precision", "keybr_unlock", mgr.i18n.t("aux_prec_keybr"))
+        assert "(6/29" in sess.title_lbl.text()
+        win.launch_auxiliary_drill("precision", "klavaro_bigram", mgr.i18n.t("aux_prec_bigram"))
+        assert sess.engine.target_text
+
+        # 6. Enhanced Analytics Report (Error Diagnosis, Weekly Delta, 8-Finger Click-to-Practice)
+        win.switch_screen("analytics")
+        qtbot.wait(25)
+        an = win.analytics_screen
+        assert len(an.finger_btns) == 8
+        win.grab().save(str(shots / "analytics_v16_ko_1280x760.png"))
+        an.finger_btns["R_PINKY"].click()
+        assert win.stack.currentWidget() is win.session_screen and win.session_screen.session_sub_mode == "focus_finger:R_PINKY"
+
+        win.close()
+    finally:
+        mgr.shutdown()

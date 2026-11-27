@@ -129,9 +129,9 @@ class FreePracticeScreen(QWidget):
 
         self.lbl_count = QLabel()
         self.drill_count_spin = QSpinBox()
-        self.drill_count_spin.setRange(12, 150)
-        self.drill_count_spin.setSingleStep(4)
-        self.drill_count_spin.setValue(int(self.app_mgr.settings.get("drill_char_count", 32)))
+        self.drill_count_spin.setRange(30, 100)
+        self.drill_count_spin.setSingleStep(10)
+        self.drill_count_spin.setValue(int(self.app_mgr.settings.get("drill_char_count", 60)))
         self.drill_count_spin.valueChanged.connect(lambda v: self.app_mgr.update_settings({"drill_char_count": int(v)}))
 
         self.word_count_spin = QSpinBox()

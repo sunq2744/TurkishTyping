@@ -503,3 +503,114 @@ class LessonGenerator:
             active_chars=set("fjtyghbn"),
             is_key_drill=False,
         )
+
+    # ---------------- v1.6 Benchmarked Modes: Proverbs, Keybr Unlock, Klavaro Bigrams ----------------
+    def generate_proverbs_lesson(self, pack_name: str = "proverbs", count: int = 3) -> GeneratedLesson:
+        """Generate copy-typing lesson from curated Turkish proverbs, quotes, or daily phrases."""
+        from core.proverbs_pack import PROVERBS_PACKS
+        items = PROVERBS_PACKS.get(pack_name) or PROVERBS_PACKS["proverbs"]
+        k = min(max(1, count), len(items))
+        picked = self.rng.sample(items, k=k)
+        full_tr = " ".join(p["tr"] for p in picked)
+        en_joined = "  |  ".join(p["en"] for p in picked)
+        ko_joined = "  |  ".join(p["ko"] for p in picked)
+        return GeneratedLesson(
+            ok=True,
+            target_text=full_tr,
+            words=full_tr.split(),
+            active_chars=set(ALL_TR_Q_LETTERS) | {tr_upper(c) for c in ALL_TR_Q_LETTERS} | set(".,!?;:'\"()- "),
+            available_count=len(items),
+            sentence_meanings={"en": en_joined, "ko": ko_joined},
+            is_key_drill=False,
+        )
+
+    KEYBR_TR_ORDER: Tuple[str, ...] = (
+        "a", "e", "i", "n", "r", "l", "k", "d", "m", "t",
+        "u", "s", "y", "ı", "o", "b", "ü", "ş", "z", "g",
+        "h", "ç", "v", "c", "p", "ö", "ğ", "f", "j",
+    )
+
+    def resolve_keybr_unlock_state(self, char_stats_map: Dict[str, Dict[str, Any]]) -> Tuple[List[str], str]:
+        """Return (unlocked_letters, current_focus_letter) using Keybr-style 1-letter-at-a-time progression."""
+        unlocked: List[str] = list(self.KEYBR_TR_ORDER[:6])
+        focus = unlocked[-1]
+        for idx in range(6, len(self.KEYBR_TR_ORDER)):
+            # Check if all currently unlocked letters meet >= 15 attempts and >= 95% accuracy
+            all_solid = True
+            weakest_ch = unlocked[0]
+            weakest_acc = 101.0
+            for ch in unlocked:
+                st = char_stats_map.get(ch) or {}
+                att = int(st.get("attempts", 0))
+                cor = int(st.get("correct", 0))
+                acc = (cor / att * 100.0) if att > 0 else 0.0
+                if att < 15 or acc < 95.0:
+                    all_solid = False
+                if acc < weakest_acc:
+                    weakest_acc = acc
+                    weakest_ch = ch
+            if all_solid:
+                nxt = self.KEYBR_TR_ORDER[idx]
+                unlocked.append(nxt)
+                focus = nxt
+            else:
+                focus = weakest_ch
+                break
+        return unlocked, focus
+
+    def generate_keybr_unlock_lesson(
+        self,
+        words_pool: Sequence[Dict[str, Any]],
+        char_stats_map: Dict[str, Dict[str, Any]],
+        word_count: int = 16,
+    ) -> Tuple[GeneratedLesson, str, List[str]]:
+        """Generate Keybr-style adaptive words strictly from unlocked letters, emphasizing the focus letter."""
+        unlocked, focus = self.resolve_keybr_unlock_state(char_stats_map)
+        allowed = set(unlocked)
+        cands = [
+            w for w in words_pool
+            if all(c in allowed for c in tr_lower(w["word"])) and focus in tr_lower(w["word"])
+        ]
+        if len(cands) < 4:
+            cands = [w for w in words_pool if all(c in allowed for c in tr_lower(w["word"]))]
+        if len(cands) >= 3:
+            chosen = [self.rng.choice(cands[:400])["word"] for _ in range(word_count)]
+            lesson = GeneratedLesson(
+                ok=True,
+                target_text=" ".join(chosen),
+                words=chosen,
+                active_chars=allowed,
+                available_count=len(cands),
+                is_key_drill=False,
+            )
+            return lesson, focus, unlocked
+        # Fallback to balanced key drill if pool is tiny
+        lesson = self.generate_key_drill(scope="custom", custom_chars=allowed, item_count=max(30, word_count * 3))
+        return lesson, focus, unlocked
+
+    def generate_slow_bigram_drill(
+        self,
+        words_pool: Sequence[Dict[str, Any]],
+        slow_bigrams: Optional[Sequence[str]] = None,
+        word_count: int = 16,
+    ) -> GeneratedLesson:
+        """Klavaro-style fluidity drill targeting the user's slowest/most-error-prone 2-letter transitions."""
+        targets = [bg for bg in (slow_bigrams or []) if len(bg) == 2]
+        if not targets:
+            targets = ["ğe", "şi", "ün", "çi", "öy", "la", "er", "an", "tr", "ği"]
+        matched = [
+            w["word"] for w in words_pool[:6000]
+            if any(bg in tr_lower(w["word"]) for bg in targets[:6])
+        ]
+        if len(matched) >= 6:
+            chosen = [self.rng.choice(matched[:400]) for _ in range(word_count)]
+        else:
+            chosen = [self.rng.choice(targets) + self.rng.choice(targets) for _ in range(word_count)]
+        return GeneratedLesson(
+            ok=True,
+            target_text=" ".join(chosen),
+            words=chosen,
+            active_chars=set("".join(chosen)),
+            available_count=len(matched),
+            is_key_drill=False,
+        )

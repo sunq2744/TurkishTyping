@@ -561,8 +561,8 @@ class SettingsScreen(QWidget):
 
         self.lbl_drill_cnt = QLabel()
         self.drill_cnt_spin = QSpinBox()
-        self.drill_cnt_spin.setRange(12, 150)
-        self.drill_cnt_spin.setSingleStep(4)
+        self.drill_cnt_spin.setRange(30, 100)
+        self.drill_cnt_spin.setSingleStep(10)
         self.drill_cnt_spin.valueChanged.connect(self._apply_changes)
 
         self.lbl_word_cnt = QLabel()

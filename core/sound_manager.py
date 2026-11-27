@@ -23,6 +23,7 @@ class SoundManager:
     def __init__(self, sound_dir: Path) -> None:
         self.sound_dir = sound_dir
         self.sound_dir.mkdir(parents=True, exist_ok=True)
+        self.muted: bool = False
         self._files: Dict[str, Path] = {}
         self._ensure_synthesized_assets()
 
@@ -67,14 +68,14 @@ class SoundManager:
             wf.writeframes(bytes(frames))
 
     def play_key(self, theme: str) -> None:
-        if not theme or theme == "silent":
+        if self.muted or not theme or theme == "silent":
             return
         key = f"key_{theme}"
         if key in self._files:
             self._play_async(self._files[key])
 
     def play_sfx(self, sfx_name: str, enabled: bool = True) -> None:
-        if not enabled:
+        if self.muted or not enabled:
             return
         key = f"sfx_{sfx_name}"
         if key in self._files:

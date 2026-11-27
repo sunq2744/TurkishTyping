@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -34,6 +35,7 @@ class AnalyticsScreen(QWidget):
     """
 
     startKeyFocusPractice = Signal(str)
+    startFingerFocusPractice = Signal(str)
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -169,6 +171,57 @@ class AnalyticsScreen(QWidget):
         self.charts_box.addWidget(self.confusion_chart, 2)
         root.addLayout(self.charts_box, 1)
 
+        # v1.6 Enhanced Analytics: Error Cause Diagnosis + Weekly Delta + 8-Finger Click-to-Practice!
+        self.insights_box = QBoxLayout(QBoxLayout.LeftToRight)
+        self.insights_box.setSpacing(12)
+
+        diag_card = QFrame()
+        diag_card.setObjectName("Card")
+        dl = QVBoxLayout(diag_card)
+        dl.setContentsMargins(14, 12, 14, 12)
+        dl.setSpacing(6)
+        self.err_diag_title = QLabel()
+        self.err_diag_title.setStyleSheet("font-size: 14px; font-weight: bold;")
+        self.err_diag_body = QLabel()
+        self.err_diag_body.setWordWrap(True)
+        self.weekly_delta_lbl = QLabel()
+        self.weekly_delta_lbl.setWordWrap(True)
+        self.weekly_delta_lbl.setStyleSheet("font-weight: 600;")
+        dl.addWidget(self.err_diag_title)
+        dl.addWidget(self.err_diag_body)
+        dl.addWidget(self.weekly_delta_lbl)
+        dl.addStretch(1)
+
+        finger_card = QFrame()
+        finger_card.setObjectName("Card")
+        fl = QVBoxLayout(finger_card)
+        fl.setContentsMargins(14, 12, 14, 12)
+        fl.setSpacing(6)
+        self.finger_title = QLabel()
+        self.finger_title.setStyleSheet("font-size: 14px; font-weight: bold;")
+        self.hand_bal_lbl = QLabel()
+        self.hand_bal_lbl.setWordWrap(True)
+        self.finger_grid = QGridLayout()
+        self.finger_grid.setSpacing(6)
+        self._finger_codes = [
+            "L_PINKY", "L_RING", "L_MIDDLE", "L_INDEX",
+            "R_INDEX", "R_MIDDLE", "R_RING", "R_PINKY",
+        ]
+        self.finger_btns: dict[str, QPushButton] = {}
+        for idx, fcode in enumerate(self._finger_codes):
+            fb = QPushButton()
+            fb.setMinimumHeight(34)
+            fb.clicked.connect(lambda _c=False, fc=fcode: self.startFingerFocusPractice.emit(fc))
+            self.finger_btns[fcode] = fb
+            self.finger_grid.addWidget(fb, idx // 4, idx % 4)
+        fl.addWidget(self.finger_title)
+        fl.addWidget(self.hand_bal_lbl)
+        fl.addLayout(self.finger_grid)
+
+        self.insights_box.addWidget(diag_card, 1)
+        self.insights_box.addWidget(finger_card, 1)
+        root.addLayout(self.insights_box)
+
         outer.addWidget(wrap_in_scroll_area(content, self))
         self._kpi_cols = 0
         self._reflow_kpis(4)
@@ -293,6 +346,66 @@ class AnalyticsScreen(QWidget):
 
         self.growth_chart.set_labels(t("chart_growth_title"), t("chart_growth_empty"), t("kd_acc"))
         self.growth_chart.set_data(summary["wpm_series"], summary["acc_series"], theme_code=theme_code)
+
+        # Populate v1.6 Error Cause Diagnosis, Weekly Delta & 8-Finger Breakdown
+        self.err_diag_title.setText(t("an_err_diag_title"))
+        ed = summary.get("error_diagnosis", {})
+        pairs = ed.get("top_pairs", [])
+        if pairs:
+            pairs_str = ",  ".join(f"[{p['expected']}→{p['typed']}] ({p['count']})" for p in pairs[:5])
+            self.err_diag_body.setText(
+                t(
+                    "an_err_diag_body_fmt",
+                    pairs=pairs_str,
+                    same=ed.get("same_hand_errors", 0),
+                    case=ed.get("case_errors", 0),
+                    cross=ed.get("cross_hand_errors", 0),
+                )
+            )
+        else:
+            self.err_diag_body.setText(t("an_err_diag_empty"))
+
+        wd = summary.get("weekly_delta", {})
+        if wd.get("recent_count", 0) > 0 and wd.get("prev_count", 0) > 0:
+            self.weekly_delta_lbl.setText(
+                t(
+                    "an_weekly_delta_fmt",
+                    acc=f"{wd['acc_delta']:+.2f}",
+                    wpm=f"{wd['wpm_delta']:+.1f}",
+                    r_cnt=wd["recent_count"],
+                    p_cnt=wd["prev_count"],
+                )
+            )
+        else:
+            self.weekly_delta_lbl.setText(
+                t("an_weekly_recent_only_fmt", r_cnt=wd.get("recent_count", 0), acc=f"{wd.get('recent_acc', 0.0):.2f}", wpm=f"{wd.get('recent_wpm', 0.0):.1f}")
+            )
+
+        self.finger_title.setText(t("an_finger_title"))
+        hb = summary.get("hand_balance", {})
+        self.hand_bal_lbl.setText(
+            t(
+                "an_hand_bal_fmt",
+                l_acc=f"{hb.get('left_acc', 100.0):.2f}",
+                l_ms=int(hb.get("left_ms", 0)),
+                r_acc=f"{hb.get('right_acc', 100.0):.2f}",
+                r_ms=int(hb.get("right_ms", 0)),
+            )
+        )
+        weak_f = summary.get("weakest_finger")
+        for fst in summary.get("finger_stats", []):
+            fc = fst["finger"]
+            fb = self.finger_btns.get(fc)
+            if not fb:
+                continue
+            fname = t(f"finger_{fc}")
+            if fst["attempts"] > 0:
+                fb.setText(f"{fname}\n{fst['accuracy']:.2f}% ({fst['errors']})")
+            else:
+                fb.setText(f"{fname}\n-")
+            fb.setObjectName("PrimaryBtn" if (weak_f and fc == weak_f and fst["errors"] > 0) else "")
+            fb.style().unpolish(fb)
+            fb.style().polish(fb)
 
         self.confusion_chart.set_labels(t("chart_conf_title"), t("chart_conf_empty"), t("count_unit"))
         conf_pairs = self.app_mgr.repo.get_confusion_pairs(self.app_mgr.profile_id, limit=6)

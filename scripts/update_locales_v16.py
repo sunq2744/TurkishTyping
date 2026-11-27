@@ -1,0 +1,383 @@
+"""Applies v1.6 native 14-language translations (sound mute, Caps Lock alert, Word Carousel, Proverbs, Keybr/Klavaro, Analytics insights)."""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+from pathlib import Path
+from typing import Dict, Set
+
+ROOT = Path(__file__).resolve().parent.parent
+LOCALES_DIR = ROOT / "locales"
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+V16_PACKS: Dict[str, Dict[str, str]] = {
+    "en": {
+        "sound_on_lbl": "Sound ON",
+        "sound_muted_lbl": "Sound Muted",
+        "caps_lock_on_badge": "CAPS LOCK ON",
+        "caps_lock_case_warn": "3 consecutive uppercase/lowercase mismatches — please check if your Caps Lock key is ON!",
+        "btn_review_missed_words": "Practice Missed Words Only",
+        "res_consistency_fmt": "Rhythm Consistency: {val}%",
+        "home_proverbs_title": "Turkish Proverbs, Quotes & Daily Phrases",
+        "home_proverbs_desc": "Build fluency while reading meaningful Turkish proverbs (Atasözleri), quotes, and everyday expressions.",
+        "prov_pack_proverbs": "Turkish Proverbs (Atasözleri)",
+        "prov_pack_quotes": "Inspiring Quotes",
+        "prov_pack_daily": "Daily Conversation",
+        "aux_prec_keybr": "Keybr-Style 1-Letter Auto-Unlock Adaptive Drill",
+        "aux_prec_bigram": "Klavaro-Style Slow 2-Letter Bigram Fluidity Drill",
+        "an_err_diag_title": "Error Cause Diagnosis (What Wrong Key Was Pressed?)",
+        "an_err_diag_body_fmt": "Top Mistyped Pairs: {pairs}\nSame-Hand Slips: {same}  |  Case/Shift: {case}  |  Cross-Hand: {cross}",
+        "an_err_diag_empty": "No repeated mistyped key pairs recorded yet.",
+        "an_weekly_delta_fmt": "7-Day Growth (Last 7d [{r_cnt}] vs Prior 7d [{p_cnt}]): Accuracy {acc}%p  |  Speed {wpm} WPM",
+        "an_weekly_recent_only_fmt": "Last 7 Days ({r_cnt} sessions): Avg Accuracy {acc}%  |  Avg Speed {wpm} WPM",
+        "an_finger_title": "Hand Balance & 8-Finger Error Analysis (Click a finger to drill!)",
+        "an_hand_bal_fmt": "Left Hand: {l_acc}% ({l_ms} ms)   |   Right Hand: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "Finger Strengthening Drill",
+    },
+    "ko": {
+        "sound_on_lbl": "소리 켜짐",
+        "sound_muted_lbl": "음소거",
+        "caps_lock_on_badge": "CAPS LOCK 켜짐",
+        "caps_lock_case_warn": "대소문자 오타가 연속 3회 발생했습니다. Caps Lock 키가 켜져 있는지 확인하세요!",
+        "btn_review_missed_words": "방금 오타 낸 단어만 바로 복습",
+        "res_consistency_fmt": "리듬 일관성: {val}%",
+        "home_proverbs_title": "터키어 속담 · 명언 · 일상 회화 필사",
+        "home_proverbs_desc": "터키어 속담(Atasözleri), 명언, 일상 회화를 뜻과 함께 필사하며 자연스럽게 타자 실력을 기릅니다.",
+        "prov_pack_proverbs": "터키어 속담 (Atasözleri)",
+        "prov_pack_quotes": "명언 · 격언",
+        "prov_pack_daily": "일상 회화",
+        "aux_prec_keybr": "Keybr 스타일 1글자씩 자동 해금 적응형 훈련",
+        "aux_prec_bigram": "Klavaro 스타일 느린 2글자 연결(Bigram) 교정",
+        "an_err_diag_title": "오타 원인 진단 (무엇을 잘못 눌렀는가?)",
+        "an_err_diag_body_fmt": "주요 오타 쌍 (기대→실제): {pairs}\n같은 손 빗나감: {same}회  |  대소문자·Shift: {case}회  |  좌우 손 혼동: {cross}회",
+        "an_err_diag_empty": "아직 누적된 오타 쌍 기록이 없습니다.",
+        "an_weekly_delta_fmt": "주간 성장 비교 (최근 7일 {r_cnt}회 vs 이전 7일 {p_cnt}회): 정확도 {acc}%p  |  속도 {wpm} WPM",
+        "an_weekly_recent_only_fmt": "최근 7일 기록 ({r_cnt}회): 평균 정확도 {acc}%  |  평균 속도 {wpm} WPM",
+        "an_finger_title": "좌우 손 밸런스 & 손가락별 오타 분석 (클릭 시 강화 훈련)",
+        "an_hand_bal_fmt": "왼손: {l_acc}% ({l_ms} ms)   |   오른손: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "손가락 집중 강화 훈련",
+    },
+    "tr": {
+        "sound_on_lbl": "Ses Açık",
+        "sound_muted_lbl": "Sessiz",
+        "caps_lock_on_badge": "CAPS LOCK AÇIK",
+        "caps_lock_case_warn": "Üst üste 3 büyük/küçük harf hatası — lütfen Caps Lock tuşunu kontrol edin!",
+        "btn_review_missed_words": "Sadece Hatalı Kelimeleri Tekrarla",
+        "res_consistency_fmt": "Ritim Tutarlılığı: %{val}",
+        "home_proverbs_title": "Türk Atasözleri, Özlü Sözler ve Günlük İfadeler",
+        "home_proverbs_desc": "Anlamlı atasözleri, özlü sözler ve günlük konuşma cümleleriyle akıcılığınızı geliştirin.",
+        "prov_pack_proverbs": "Atasözleri",
+        "prov_pack_quotes": "Özlü Sözler",
+        "prov_pack_daily": "Günlük Konuşma",
+        "aux_prec_keybr": "Keybr Tarzı Tek Harf Otomatik Açma Eğitimi",
+        "aux_prec_bigram": "Klavaro Tarzı Yavaş İkili Harf (Bigram) Akıcılığı",
+        "an_err_diag_title": "Hata Nedeni Teşhisi (Yanlış Basılan Tuşlar)",
+        "an_err_diag_body_fmt": "En Sık Hatalı Çiftler: {pairs}\nAynı El Kayması: {same}  |  Büyük/Küçük: {case}  |  El Karışması: {cross}",
+        "an_err_diag_empty": "Henüz tekrarlanan hatalı tuş çifti kaydedilmedi.",
+        "an_weekly_delta_fmt": "Haftalık Gelişim (Son 7g [{r_cnt}] vs Önceki 7g [{p_cnt}]): Doğruluk {acc}%p  |  Hız {wpm} WPM",
+        "an_weekly_recent_only_fmt": "Son 7 Gün ({r_cnt} oturum): Ort. Doğruluk %{acc}  |  Ort. Hız {wpm} WPM",
+        "an_finger_title": "El Dengesi ve 8 Parmak Hata Analizi (Çalışmak için parmağa tıklayın)",
+        "an_hand_bal_fmt": "Sol El: %{l_acc} ({l_ms} ms)   |   Sağ El: %{r_acc} ({r_ms} ms)",
+        "an_finger_drill_prefix": "Parmak Güçlendirme Alıştırması",
+    },
+    "de": {
+        "sound_on_lbl": "Ton AN",
+        "sound_muted_lbl": "Stumm",
+        "caps_lock_on_badge": "CAPS LOCK AN",
+        "caps_lock_case_warn": "3 Groß-/Kleinschreibfehler in Folge — bitte prüfen Sie die Feststelltaste (Caps Lock)!",
+        "btn_review_missed_words": "Nur vertippte Wörter üben",
+        "res_consistency_fmt": "Rhythmus-Konstanz: {val}%",
+        "home_proverbs_title": "Türkische Sprichwörter, Zitate & Alltagssätze",
+        "home_proverbs_desc": "Trainieren Sie flüssiges Tippen mit türkischen Sprichwörtern, Zitaten und Alltagsdialogen.",
+        "prov_pack_proverbs": "Türkische Sprichwörter",
+        "prov_pack_quotes": "Inspirierende Zitate",
+        "prov_pack_daily": "Alltagsgespräche",
+        "aux_prec_keybr": "Keybr-Stil: 1-Buchstaben-Auto-Freischaltung",
+        "aux_prec_bigram": "Klavaro-Stil: Langsame 2-Buchstaben-Übergänge",
+        "an_err_diag_title": "Fehlerursachen-Diagnose (Welche Taste wurde falsch gedrückt?)",
+        "an_err_diag_body_fmt": "Häufigste Fehlerpaare: {pairs}\nGleiche Hand: {same}  |  Groß/Klein: {case}  |  Handwechsel: {cross}",
+        "an_err_diag_empty": "Noch keine wiederholten Tippfehlerpaare erfasst.",
+        "an_weekly_delta_fmt": "7-Tage-Trend (Letzte 7T [{r_cnt}] vs Vorwoche [{p_cnt}]): Genauigkeit {acc}%p  |  Tempo {wpm} WPM",
+        "an_weekly_recent_only_fmt": "Letzte 7 Tage ({r_cnt} Sitzungen): Genauigkeit {acc}%  |  Tempo {wpm} WPM",
+        "an_finger_title": "Hand-Balance & 8-Finger-Fehleranalyse (Zum Üben anklicken)",
+        "an_hand_bal_fmt": "Linke Hand: {l_acc}% ({l_ms} ms)   |   Rechte Hand: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "Finger-Stärkungsübung",
+    },
+    "fr": {
+        "sound_on_lbl": "Son ACTIVÉ",
+        "sound_muted_lbl": "Muet",
+        "caps_lock_on_badge": "VERR. MAJ ACTIVÉ",
+        "caps_lock_case_warn": "3 erreurs majuscule/minuscule de suite — vérifiez la touche Verr. Maj (Caps Lock) !",
+        "btn_review_missed_words": "Réviser uniquement les mots ratés",
+        "res_consistency_fmt": "Régularité du rythme : {val}%",
+        "home_proverbs_title": "Proverbes turcs, citations & phrases du quotidien",
+        "home_proverbs_desc": "Gagnez en fluidité en recopiant des proverbes turcs, citations et dialogues courants.",
+        "prov_pack_proverbs": "Proverbes turcs",
+        "prov_pack_quotes": "Citations inspirantes",
+        "prov_pack_daily": "Conversation quotidienne",
+        "aux_prec_keybr": "Mode adaptatif style Keybr (déblocage 1 lettre)",
+        "aux_prec_bigram": "Mode fluidité bigrammes lents (style Klavaro)",
+        "an_err_diag_title": "Diagnostic des erreurs (Quelle mauvaise touche ?)",
+        "an_err_diag_body_fmt": "Paires fréquentes : {pairs}\nMême main : {same}  |  Casse/Maj : {case}  |  Main opposée : {cross}",
+        "an_err_diag_empty": "Aucune paire d'erreur répétée enregistrée.",
+        "an_weekly_delta_fmt": "Évolution 7 jours (7j [{r_cnt}] vs préc. [{p_cnt}]) : Précision {acc}%p  |  Vitesse {wpm} WPM",
+        "an_weekly_recent_only_fmt": "7 derniers jours ({r_cnt} sessions) : Précision {acc}%  |  Vitesse {wpm} WPM",
+        "an_finger_title": "Équilibre des mains & analyse des 8 doigts (Cliquer pour entraîner)",
+        "an_hand_bal_fmt": "Main gauche : {l_acc}% ({l_ms} ms)   |   Main droite : {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "Renforcement du doigt",
+    },
+    "es": {
+        "sound_on_lbl": "Sonido SÍ",
+        "sound_muted_lbl": "Silencio",
+        "caps_lock_on_badge": "BLOQ MAYÚS ACTIVO",
+        "caps_lock_case_warn": "3 errores seguidos de mayúsculas/minúsculas — ¡comprueba si Bloq Mayús está activo!",
+        "btn_review_missed_words": "Repasar solo palabras falladas",
+        "res_consistency_fmt": "Consistencia rítmica: {val}%",
+        "home_proverbs_title": "Refranes turcos, citas y frases cotidianas",
+        "home_proverbs_desc": "Mejora tu fluidez escribiendo refranes turcos, citas célebres y diálogos diarios.",
+        "prov_pack_proverbs": "Refranes turcos",
+        "prov_pack_quotes": "Citas inspiradoras",
+        "prov_pack_daily": "Conversación diaria",
+        "aux_prec_keybr": "Modo adaptativo estilo Keybr (desbloqueo 1 letra)",
+        "aux_prec_bigram": "Fluidez de bigramas lentos (estilo Klavaro)",
+        "an_err_diag_title": "Diagnóstico de errores (¿Qué tecla pulsaste mal?)",
+        "an_err_diag_body_fmt": "Pares frecuentes: {pairs}\nMisma mano: {same}  |  Mayús/Minús: {case}  |  Otra mano: {cross}",
+        "an_err_diag_empty": "Aún no hay pares de errores repetidos.",
+        "an_weekly_delta_fmt": "Progreso 7 días (Últ. 7d [{r_cnt}] vs Ant. [{p_cnt}]): Precisión {acc}%p  |  Vel. {wpm} WPM",
+        "an_weekly_recent_only_fmt": "Últimos 7 días ({r_cnt} sesiones): Precisión {acc}%  |  Vel. {wpm} WPM",
+        "an_finger_title": "Balance de manos y análisis de 8 dedos (Clic para entrenar)",
+        "an_hand_bal_fmt": "Mano izq.: {l_acc}% ({l_ms} ms)   |   Mano der.: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "Refuerzo de dedo",
+    },
+    "it": {
+        "sound_on_lbl": "Audio ON",
+        "sound_muted_lbl": "Muto",
+        "caps_lock_on_badge": "BLOC MAIUSC ATTIVO",
+        "caps_lock_case_warn": "3 errori consecutivi maiuscole/minuscole — controlla il tasto Bloc Maiusc!",
+        "btn_review_missed_words": "Ripassa solo le parole sbagliate",
+        "res_consistency_fmt": "Coerenza del ritmo: {val}%",
+        "home_proverbs_title": "Proverbi turchi, citazioni e frasi quotidiane",
+        "home_proverbs_desc": "Migliora la fluidità copiando proverbi turchi, citazioni e frasi di ogni giorno.",
+        "prov_pack_proverbs": "Proverbi turchi",
+        "prov_pack_quotes": "Citazioni ispiratrici",
+        "prov_pack_daily": "Conversazione quotidiana",
+        "aux_prec_keybr": "Modalità adattiva stile Keybr (sblocco 1 lettera)",
+        "aux_prec_bigram": "Fluidità bigrammi lenti (stile Klavaro)",
+        "an_err_diag_title": "Diagnosi errori (Quale tasto errato hai premuto?)",
+        "an_err_diag_body_fmt": "Coppie frequenti: {pairs}\nStessa mano: {same}  |  Maiusc/Minusc: {case}  |  Altra mano: {cross}",
+        "an_err_diag_empty": "Nessuna coppia di errori ripetuti registrata.",
+        "an_weekly_delta_fmt": "Crescita 7 giorni (Ultimi 7g [{r_cnt}] vs Prec. [{p_cnt}]): Prec. {acc}%p  |  Vel. {wpm} WPM",
+        "an_weekly_recent_only_fmt": "Ultimi 7 giorni ({r_cnt} sessioni): Precisione {acc}%  |  Vel. {wpm} WPM",
+        "an_finger_title": "Bilanciamento mani e analisi 8 dita (Clicca per allenare)",
+        "an_hand_bal_fmt": "Mano sin.: {l_acc}% ({l_ms} ms)   |   Mano des.: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "Potenziamento dito",
+    },
+    "pt": {
+        "sound_on_lbl": "Som LIGADO",
+        "sound_muted_lbl": "Mudo",
+        "caps_lock_on_badge": "CAPS LOCK ATIVO",
+        "caps_lock_case_warn": "3 erros seguidos de maiúsculas/minúsculas — verifique se o Caps Lock está ativado!",
+        "btn_review_missed_words": "Treinar apenas palavras erradas",
+        "res_consistency_fmt": "Consistência rítmica: {val}%",
+        "home_proverbs_title": "Provérbios turcos, citações e frases diárias",
+        "home_proverbs_desc": "Ganhe fluência digitando provérbios turcos, citações inspiradoras e diálogos reais.",
+        "prov_pack_proverbs": "Provérbios turcos",
+        "prov_pack_quotes": "Citações inspiradoras",
+        "prov_pack_daily": "Conversação diária",
+        "aux_prec_keybr": "Modo adaptativo estilo Keybr (desbloqueio 1 letra)",
+        "aux_prec_bigram": "Fluidez de bigramas lentos (estilo Klavaro)",
+        "an_err_diag_title": "Diagnóstico de erros (Qual tecla errada foi pressionada?)",
+        "an_err_diag_body_fmt": "Pares frequentes: {pairs}\nMesma mão: {same}  |  Maiúsc/Minúsc: {case}  |  Outra mão: {cross}",
+        "an_err_diag_empty": "Nenhum par de erro repetido registrado ainda.",
+        "an_weekly_delta_fmt": "Evolução 7 dias (Últ. 7d [{r_cnt}] vs Ant. [{p_cnt}]): Precisão {acc}%p  |  Vel. {wpm} WPM",
+        "an_weekly_recent_only_fmt": "Últimos 7 dias ({r_cnt} sessões): Precisão {acc}%  |  Vel. {wpm} WPM",
+        "an_finger_title": "Equilíbrio das mãos e análise de 8 dedos (Clique para treinar)",
+        "an_hand_bal_fmt": "Mão esq.: {l_acc}% ({l_ms} ms)   |   Mão dir.: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "Fortalecimento do dedo",
+    },
+    "ru": {
+        "sound_on_lbl": "Звук ВКЛ",
+        "sound_muted_lbl": "Без звука",
+        "caps_lock_on_badge": "CAPS LOCK ВКЛ",
+        "caps_lock_case_warn": "3 ошибки регистра подряд — проверьте, не включён ли Caps Lock!",
+        "btn_review_missed_words": "Повторить только слова с ошибками",
+        "res_consistency_fmt": "Ровность ритма: {val}%",
+        "home_proverbs_title": "Турецкие пословицы, цитаты и живые фразы",
+        "home_proverbs_desc": "Развивайте беглость, набирая турецкие пословицы, цитаты и повседневные диалоги.",
+        "prov_pack_proverbs": "Турецкие пословицы",
+        "prov_pack_quotes": "Вдохновляющие цитаты",
+        "prov_pack_daily": "Повседневная речь",
+        "aux_prec_keybr": "Адаптивный режим Keybr (открытие по 1 букве)",
+        "aux_prec_bigram": "Плавность медленных биграмм (стиль Klavaro)",
+        "an_err_diag_title": "Диагностика ошибок (Какая клавиша нажата вместо нужной?)",
+        "an_err_diag_body_fmt": "Частые пары: {pairs}\nТа же рука: {same}  |  Регистр/Shift: {case}  |  Другая рука: {cross}",
+        "an_err_diag_empty": "Повторяющихся ошибочных пар пока нет.",
+        "an_weekly_delta_fmt": "Рост за 7 дней (Посл. 7д [{r_cnt}] vs Пред. [{p_cnt}]): Точность {acc}%p  |  Скорость {wpm} WPM",
+        "an_weekly_recent_only_fmt": "Последние 7 дней ({r_cnt} сессий): Точность {acc}%  |  Скорость {wpm} WPM",
+        "an_finger_title": "Баланс рук и анализ 8 пальцев (Нажмите для тренировки)",
+        "an_hand_bal_fmt": "Левая рука: {l_acc}% ({l_ms} ms)   |   Правая рука: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "Тренировка пальца",
+    },
+    "ar": {
+        "sound_on_lbl": "الصوت مفعل",
+        "sound_muted_lbl": "صامت",
+        "caps_lock_on_badge": "CAPS LOCK مفعل",
+        "caps_lock_case_warn": "3 أخطاء متتالية في حالة الأحرف — يرجى التحقق من مفتاح Caps Lock!",
+        "btn_review_missed_words": "مراجعة الكلمات الخاطئة فقط",
+        "res_consistency_fmt": "انتظام الإيقاع: {val}%",
+        "home_proverbs_title": "أمثال تركية واقتباسات وعبارات يومية",
+        "home_proverbs_desc": "طوّر طلاقتك أثناء نسخ الأمثال التركية والاقتباسات والمحادثات اليومية مع ترجمتها.",
+        "prov_pack_proverbs": "أمثال تركية",
+        "prov_pack_quotes": "اقتباسات ملهمة",
+        "prov_pack_daily": "محادثة يومية",
+        "aux_prec_keybr": "تدريب تكيفي بأسلوب Keybr (فتح حرف واحد تدريجياً)",
+        "aux_prec_bigram": "تدريب سلاسة الأزواج البطيئة (بأسلوب Klavaro)",
+        "an_err_diag_title": "تشخيص أسباب الأخطاء (ما المفتاح الخطأ الذي ضغطت عليه؟)",
+        "an_err_diag_body_fmt": "أبرز الأزواج الخاطئة: {pairs}\nنفس اليد: {same}  |  حالة الأحرف: {case}  |  اليد الأخرى: {cross}",
+        "an_err_diag_empty": "لم تُسجَّل أزواج أخطاء متكررة بعد.",
+        "an_weekly_delta_fmt": "التطور الأسبوعي (آخر 7 أيام [{r_cnt}] مقابل السابقة [{p_cnt}]): الدقة {acc}%p  |  السرعة {wpm} WPM",
+        "an_weekly_recent_only_fmt": "آخر 7 أيام ({r_cnt} جلسات): الدقة {acc}%  |  السرعة {wpm} WPM",
+        "an_finger_title": "توازن اليدين وتحليل الأصابع الثمانية (انقر للتدريب)",
+        "an_hand_bal_fmt": "اليد اليسرى: {l_acc}% ({l_ms} ms)   |   اليد اليمنى: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "تقوية الإصبع",
+    },
+    "zh-CN": {
+        "sound_on_lbl": "声音开启",
+        "sound_muted_lbl": "已静音",
+        "caps_lock_on_badge": "CAPS LOCK 已开启",
+        "caps_lock_case_warn": "连续出现3次大小写错误 — 请检查 Caps Lock 键是否已开启！",
+        "btn_review_missed_words": "仅复习刚才出错的单词",
+        "res_consistency_fmt": "节奏一致性: {val}%",
+        "home_proverbs_title": "土耳其谚语 · 名言 · 日常会话抄写",
+        "home_proverbs_desc": "通过抄写地道土耳其谚语、名言和日常对话，在理解释义的同时提升盲打流畅度。",
+        "prov_pack_proverbs": "土耳其谚语",
+        "prov_pack_quotes": "名言警句",
+        "prov_pack_daily": "日常会话",
+        "aux_prec_keybr": "Keybr 风格逐字自动解锁自适应训练",
+        "aux_prec_bigram": "Klavaro 风格慢速双字母连击 (Bigram) 纠错",
+        "an_err_diag_title": "错误原因诊断（实际按错了哪个键？）",
+        "an_err_diag_body_fmt": "高频误按对: {pairs}\n同手偏移: {same}次  |  大小写/Shift: {case}次  |  左右手混淆: {cross}次",
+        "an_err_diag_empty": "暂无重复误按按键对记录。",
+        "an_weekly_delta_fmt": "周成长对比（近7天 {r_cnt}次 vs 前7天 {p_cnt}次）: 准确率 {acc}%p  |  速度 {wpm} WPM",
+        "an_weekly_recent_only_fmt": "近7天记录（{r_cnt}次）: 平均准确率 {acc}%  |  平均速度 {wpm} WPM",
+        "an_finger_title": "左右手平衡与8指错误分析（点击手指立即强化）",
+        "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "单指专项强化训练",
+    },
+    "zh-TW": {
+        "sound_on_lbl": "聲音開啟",
+        "sound_muted_lbl": "已靜音",
+        "caps_lock_on_badge": "CAPS LOCK 已開啟",
+        "caps_lock_case_warn": "連續出現3次大小寫錯誤 — 請檢查 Caps Lock 鍵是否已開啟！",
+        "btn_review_missed_words": "僅複習剛才出錯的單字",
+        "res_consistency_fmt": "節奏一致性: {val}%",
+        "home_proverbs_title": "土耳其諺語 · 名言 · 日常會話抄寫",
+        "home_proverbs_desc": "透過抄寫道地土耳其諺語、名言與日常會話，在理解釋義的同時提升盲打流暢度。",
+        "prov_pack_proverbs": "土耳其諺語",
+        "prov_pack_quotes": "名言警句",
+        "prov_pack_daily": "日常會話",
+        "aux_prec_keybr": "Keybr 風格逐字自動解鎖自適應訓練",
+        "aux_prec_bigram": "Klavaro 風格慢速雙字母連擊 (Bigram) 糾錯",
+        "an_err_diag_title": "錯誤原因診斷（實際按錯了哪個鍵？）",
+        "an_err_diag_body_fmt": "高頻誤按對: {pairs}\n同手偏移: {same}次  |  大小寫/Shift: {case}次  |  左右手混淆: {cross}次",
+        "an_err_diag_empty": "尚無重複誤按按鍵對紀錄。",
+        "an_weekly_delta_fmt": "週成長對比（近7天 {r_cnt}次 vs 前7天 {p_cnt}次）: 準確率 {acc}%p  |  速度 {wpm} WPM",
+        "an_weekly_recent_only_fmt": "近7天紀錄（{r_cnt}次）: 平均準確率 {acc}%  |  平均速度 {wpm} WPM",
+        "an_finger_title": "左右手平衡與8指錯誤分析（點擊手指立即強化）",
+        "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "單指專項強化訓練",
+    },
+    "ja": {
+        "sound_on_lbl": "音声 ON",
+        "sound_muted_lbl": "ミュート",
+        "caps_lock_on_badge": "CAPS LOCK ON",
+        "caps_lock_case_warn": "大文字・小文字の誤打が3回連続しました。Caps Lockキーを確認してください！",
+        "btn_review_missed_words": "間違えた単語だけ復習",
+        "res_consistency_fmt": "リズム一貫性: {val}%",
+        "home_proverbs_title": "トルコ語のことわざ・名言・日常会話",
+        "home_proverbs_desc": "意味を読みながらトルコ語のことわざ・名言・日常会話を楽しく入力練習できます。",
+        "prov_pack_proverbs": "トルコ語のことわざ",
+        "prov_pack_quotes": "名言・格言",
+        "prov_pack_daily": "日常会話",
+        "aux_prec_keybr": "Keybr式 1文字ずつ自動解放ドリル",
+        "aux_prec_bigram": "Klavaro式 苦手な2文字連結(Bigram)矯正",
+        "an_err_diag_title": "誤打原因の診断（どのキーを押し間違えたか）",
+        "an_err_diag_body_fmt": "頻出の誤打ペア: {pairs}\n同じ手のズレ: {same}回  |  大文字/Shift: {case}回  |  左右混同: {cross}回",
+        "an_err_diag_empty": "まだ繰り返しの誤打ペアは記録されていません。",
+        "an_weekly_delta_fmt": "週間成長比較（直近7日 {r_cnt}回 vs 前7日 {p_cnt}回）: 正確率 {acc}%p  |  速度 {wpm} WPM",
+        "an_weekly_recent_only_fmt": "直近7日間の記録（{r_cnt}回）: 平均正確率 {acc}%  |  平均速度 {wpm} WPM",
+        "an_finger_title": "左右バランス＆8本指エラー分析（指をクリックで強化）",
+        "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "指別集中強化ドリル",
+    },
+    "nl": {
+        "sound_on_lbl": "Geluid AAN",
+        "sound_muted_lbl": "Gedempt",
+        "caps_lock_on_badge": "CAPS LOCK AAN",
+        "caps_lock_case_warn": "3 hoofd-/kleine-letterfouten op rij — controleer of Caps Lock aan staat!",
+        "btn_review_missed_words": "Alleen foute woorden herhalen",
+        "res_consistency_fmt": "Ritme-consistentie: {val}%",
+        "home_proverbs_title": "Turkse spreekwoorden, citaten & dagelijkse zinnen",
+        "home_proverbs_desc": "Bouw vloeiendheid op met Turkse spreekwoorden, citaten en alledaagse gesprekken.",
+        "prov_pack_proverbs": "Turkse spreekwoorden",
+        "prov_pack_quotes": "Inspirerende citaten",
+        "prov_pack_daily": "Dagelijkse gesprekken",
+        "aux_prec_keybr": "Keybr-stijl: 1 letter automatisch ontgrendelen",
+        "aux_prec_bigram": "Klavaro-stijl: trage 2-lettercombinaties (Bigram)",
+        "an_err_diag_title": "Foutdiagnose (Welke verkeerde toets werd ingedrukt?)",
+        "an_err_diag_body_fmt": "Meeste foutparen: {pairs}\nZelfde hand: {same}  |  Hoofd/klein: {case}  |  Andere hand: {cross}",
+        "an_err_diag_empty": "Nog geen herhaalde foutparen geregistreerd.",
+        "an_weekly_delta_fmt": "7-daagse groei (Laatste 7d [{r_cnt}] vs Vorige [{p_cnt}]): Nauwk. {acc}%p  |  Snelh. {wpm} WPM",
+        "an_weekly_recent_only_fmt": "Laatste 7 dagen ({r_cnt} sessies): Nauwk. {acc}%  |  Snelh. {wpm} WPM",
+        "an_finger_title": "Handbalans & 8-vinger foutanalyse (Klik om te trainen)",
+        "an_hand_bal_fmt": "Linkerhand: {l_acc}% ({l_ms} ms)   |   Rechterhand: {r_acc}% ({r_ms} ms)",
+        "an_finger_drill_prefix": "Vingerversterkingsoefening",
+    },
+}
+
+
+def collect_static_i18n_keys() -> Set[str]:
+    used: Set[str] = set()
+    for sub in ("ui", "core", "games"):
+        for py in (ROOT / sub).rglob("*.py"):
+            tree = ast.parse(py.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    fn = node.func
+                    is_t = (isinstance(fn, ast.Name) and fn.id == "t") or (
+                        isinstance(fn, ast.Attribute) and fn.attr == "t"
+                    )
+                    if is_t and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                        used.add(node.args[0].value)
+    return used
+
+
+def main() -> None:
+    en_keys = set(V16_PACKS["en"].keys())
+    for lang, pack in V16_PACKS.items():
+        assert set(pack.keys()) == en_keys, f"Key mismatch in V16_PACKS[{lang}]"
+        fp = LOCALES_DIR / f"{lang}.json"
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        data.update(pack)
+        fp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    en_full = json.loads((LOCALES_DIR / "en.json").read_text(encoding="utf-8"))
+    for fp in sorted(LOCALES_DIR.glob("*.json")):
+        loc = json.loads(fp.read_text(encoding="utf-8"))
+        missing = set(en_full.keys()) - set(loc.keys())
+        assert not missing, f"{fp.name} missing keys: {missing}"
+        for k, en_v in en_full.items():
+            assert set(PLACEHOLDER.findall(en_v)) == set(PLACEHOLDER.findall(loc[k])), (
+                f"Placeholder mismatch in {fp.name}[{k}]"
+            )
+
+    used = collect_static_i18n_keys()
+    missing_used = sorted(k for k in used if k not in en_full and not k.startswith("finger_"))
+    assert not missing_used, f"Static t(...) keys missing from en.json: {missing_used}"
+    print(f"Updated all {len(V16_PACKS)} locales cleanly ({len(en_full)} keys each, 0 missing static keys).")
+
+
+if __name__ == "__main__":
+    main()

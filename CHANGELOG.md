@@ -1,5 +1,25 @@
 # CHANGELOG.md — 변경 이력
 
+## [1.6.0] - 2026-11-27
+
+### Added
+- **시선 고정형 1단어 캐러셀 & Smooth Caret (`ui/widgets/word_carousel_widget.py`)**: 단어 연습 모드에서 현재 입력할 단어를 화면 중앙 대형 카드에 고정하고, 글자 간 부드럽게 미끄러지는 Smooth Caret과 우측 다음 단어(2~3개) 미리보기 슬라이드 모션을 적용.
+- **전역 소리 켜기/끄기(음소거) 퀵 토글 (`core/sound_manager.py`, `ui/main_window.py`, `ui/screens/typing_session_screen.py`)**: 사이드바 하단과 연습 상단 툴바에 실시간 동기화되는 `🔊 소리 켜짐 / 🔇 음소거` 버튼을 상시 배치.
+- **Caps Lock 상시 표시 배지 & 연속 3회 대소문자 오타 경고 (`ui/screens/typing_session_screen.py`)**: Caps Lock이 켜져 있으면 상단에 `⚠ CAPS LOCK 켜짐` 빨간 배지를 즉시 표시하고, 대소문자 불일치 오타가 연속 3회 발생하면 확인 경고 배너를 자동 표시.
+- **벤치마킹 기능 통합 (`core/proverbs_pack.py`, `core/lesson_generator.py`, `core/typing_engine.py`)**:
+  - **메인 홈 신설**: 한국어·영어 뜻 해설이 포함된 **터키어 속담(`Atasözleri`)·명언·일상 회화 필사** 카드 추가.
+  - **Keybr 스타일 1글자씩 자동 해금 적응형 훈련** 및 **Klavaro 스타일 느린 2글자 연결(Bigram) 교정** 추가.
+  - 세션 결과 화면에 **`방금 오타 낸 단어만 바로 복습`** 원클릭 버튼과 **리듬 일관성(`Consistency %`)** 지표 추가.
+- **분석 리포트 대폭 강화 (`core/statistics.py`, `ui/screens/analytics_screen.py`)**:
+  - **오타 원인 진단 카드**(`기대 키 → 잘못 누른 키` 쌍 및 같은 손 빗나감/대소문자/좌우 손 혼동 분류)
+  - **주간 성장 비교 리포트**(`최근 7일 vs 이전 7일` 정확도·속도 변화량)
+  - **좌우 손 밸런스 & 8손가락별 오타 분석 + 클릭 시 해당 손가락 집중 강화 훈련** 직행 기능 추가.
+
+### Fixed & Changed
+- **13단계 커리큘럼 전수 매칭 수정 (`ui/main_window.py`)**: 단어 연습 단계(2·4·6·8·9단계)의 취약 보강 및 단계 점검이 1글자 자리 연습이 아닌 실제 단어 연습으로 정상 매칭되도록 수정하고, `TC-45`에서 13단계 × 전체 세부 활동을 전수 자동 검증.
+- **자리 연습 1회 분량 개편 (`database/repositories.py`, `ui/screens/free_and_test_screen.py`, `ui/screens/wordbook_and_settings.py`)**: 기본값을 **`60타`**로 변경하고 **`30~100타`, `10타` 단위**로 조절하도록 통일.
+- **14개 전 언어 원어민 번역 완비 (`scripts/update_locales_v16.py`)**: 총 546개 키 100% 번역·플레이스홀더 일치 검증 완료.
+
 ## [1.4.0] - 2026-11-27
 
 ### Added

@@ -85,6 +85,14 @@ class MainWindow(QMainWindow):
 
         sb_layout.addStretch(1)
 
+        # Prominent Quick Sound Mute / Unmute Toggle Button (always visible in sidebar!)
+        self.btn_sound_toggle = QPushButton()
+        self.btn_sound_toggle.setObjectName("NavBtn")
+        self.btn_sound_toggle.setCheckable(True)
+        self.btn_sound_toggle.setMinimumHeight(34)
+        self.btn_sound_toggle.clicked.connect(self._toggle_global_sound)
+        sb_layout.addWidget(self.btn_sound_toggle)
+
         # Clickable Local User Profile Switcher Button
         self.btn_profile_switch = QPushButton()
         self.btn_profile_switch.setObjectName("ProfileBtn")
@@ -191,6 +199,7 @@ class MainWindow(QMainWindow):
         self.home_screen.navigateTo.connect(self.switch_screen)
         self.home_screen.continueLastLesson.connect(self._resume_last_curriculum_lesson)
         self.home_screen.startWeakDiagnosisDrill.connect(self._launch_weak_diagnosis_drill)
+        self.home_screen.startProverbPack.connect(self.launch_proverb_pack)
 
         self.curriculum_screen.launchStageActivity.connect(self.launch_curriculum_activity)
         self.curriculum_screen.launchRecommendedGame.connect(self._launch_recommended_game)
@@ -200,6 +209,7 @@ class MainWindow(QMainWindow):
         self.test_screen.startCertification.connect(self._launch_cert_session)
 
         self.analytics_screen.startKeyFocusPractice.connect(self.launch_focused_key_practice)
+        self.analytics_screen.startFingerFocusPractice.connect(self.launch_finger_focus_practice)
         self.wordbook_screen.startWordSetPractice.connect(self._launch_wordbook_set)
 
         self.settings_screen.settingsUpdated.connect(self.apply_theme_and_locale)
@@ -208,6 +218,7 @@ class MainWindow(QMainWindow):
         self.session_screen.requestBack.connect(lambda: self.switch_screen(self._return_screen_key))
         self.session_screen.requestNextLesson.connect(lambda: self.switch_screen(self._return_screen_key))
         self.session_screen.requestAdvanceStageActivity.connect(self.launch_curriculum_activity)
+        self.session_screen.soundStateChanged.connect(self._sync_sound_button)
 
     def _run_onboarding(self) -> None:
         self.switch_screen("profile_gate")
@@ -224,6 +235,7 @@ class MainWindow(QMainWindow):
         is_rtl = self.app_mgr.i18n.is_rtl()
         self.setLayoutDirection(Qt.RightToLeft if is_rtl else Qt.LeftToRight)
         self.session_screen.display_widget.setLayoutDirection(Qt.LeftToRight)
+        self.session_screen.word_carousel.setLayoutDirection(Qt.LeftToRight)
         self.session_screen.gaze_widget.canvas.setLayoutDirection(Qt.LeftToRight)
         self.session_screen.keyboard_widget.setLayoutDirection(Qt.LeftToRight)
         self.session_screen.numpad_widget.setLayoutDirection(Qt.LeftToRight)
@@ -239,6 +251,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(t("app_title"))
         for btn in self.nav_buttons.values():
             btn.setText(t(getattr(btn, "_i18n_key", "")))
+        self._sync_sound_button()
         self.btn_profile_switch.setText(f"👤 {self.app_mgr.active_profile['name']}")
         self.btn_profile_switch.setToolTip(t("profile_switch_tooltip"))
 
@@ -255,6 +268,24 @@ class MainWindow(QMainWindow):
         fm = QFontMetrics(bold)
         max_lbl_px = max((fm.horizontalAdvance(b.text()) for b in self.nav_buttons.values()), default=150)
         self.sidebar.setFixedWidth(max(170, min(320, max_lbl_px + 66)))
+
+    def _sync_sound_button(self) -> None:
+        t = self.app_mgr.i18n.t
+        muted = bool(self.app_mgr.settings.get("sound_muted", False))
+        self.app_mgr.sound.muted = muted
+        self.btn_sound_toggle.blockSignals(True)
+        self.btn_sound_toggle.setChecked(not muted)
+        self.btn_sound_toggle.setText(f"🔇 {t('sound_muted_lbl')}" if muted else f"🔊 {t('sound_on_lbl')}")
+        self.btn_sound_toggle.blockSignals(False)
+
+    def _toggle_global_sound(self) -> None:
+        muted = not bool(self.app_mgr.settings.get("sound_muted", False))
+        self.app_mgr.update_settings({"sound_muted": muted})
+        self._sync_sound_button()
+        if hasattr(self.session_screen, "sync_sound_button"):
+            self.session_screen.sync_sound_button()
+        if hasattr(self.games_screen, "sync_sound_button"):
+            self.games_screen.sync_sound_button()
 
     def _on_language_changed(self, _lang: str) -> None:
         self.apply_theme_and_locale()
@@ -296,9 +327,10 @@ class MainWindow(QMainWindow):
         def make_lesson() -> GeneratedLesson:
             cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
             weights = self.app_mgr.settings.get("adaptive_weights")
-            drill_cnt = int(self.app_mgr.settings.get("drill_char_count", 32))
+            drill_cnt = int(self.app_mgr.settings.get("drill_char_count", 60))
             word_cnt = int(self.app_mgr.settings.get("lesson_word_count", 18))
             pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
+            is_word_stage = stage.stage_no in (2, 4, 6, 8, 9)
 
             if act.kind == "center_triplets":
                 return self.app_mgr.lesson_gen.generate_center_reach_triplets(item_count=drill_cnt)
@@ -312,6 +344,19 @@ class MainWindow(QMainWindow):
                     item_count=drill_cnt,
                 )
             if act.kind == "weak_review":
+                if is_word_stage:
+                    # Inside Word Stages (2, 4, 6), weak_review MUST generate real Turkish words prioritizing weak chars!
+                    w_scope = "home_bottom" if (stage.stage_no == 6 and act.scope == "bottom") else act.scope
+                    return self.app_mgr.lesson_gen.generate_word_lesson(
+                        words_pool=pool,
+                        scope=w_scope,
+                        length_filter="mixed",
+                        bottom_min_ratio=float(self.app_mgr.settings.get("bottom_row_min_ratio", 0.50)),
+                        char_stats_map=cmap,
+                        adaptive_weights={"weak": 85, "normal": 10, "strong": 5},
+                        recent_error_chars=self.app_mgr.recent_error_chars,
+                        word_count=word_cnt,
+                    )
                 return self.app_mgr.lesson_gen.generate_key_drill(
                     scope=act.scope,
                     drill_style="key_drill",
@@ -320,7 +365,7 @@ class MainWindow(QMainWindow):
                     recent_error_chars=self.app_mgr.recent_error_chars,
                     item_count=drill_cnt,
                 )
-            if act.kind == "words" or (act.kind == "test" and stage.stage_no in (2, 4, 6, 8, 9)):
+            if act.kind == "words" or (act.kind == "test" and is_word_stage):
                 return self.app_mgr.lesson_gen.generate_word_lesson(
                     words_pool=pool,
                     scope=act.scope,
@@ -370,23 +415,67 @@ class MainWindow(QMainWindow):
         self.switch_screen("games")
         self.games_screen.preset_and_start(game_type, scope, length_filter)
 
-    def launch_auxiliary_drill(self, category: str, sub_kind: str, title: str) -> None:
-        """Launch standalone Numpad, Special Characters, or Accuracy-First Precision drills."""
+    def launch_proverb_pack(self, pack_name: str) -> None:
+        """Launch curated Turkish Proverbs, Quotes, or Daily Conversation copy-typing from Home."""
+        t = self.app_mgr.i18n.t
+        title_key = {"proverbs": "prov_pack_proverbs", "quotes": "prov_pack_quotes", "daily": "prov_pack_daily"}.get(
+            pack_name, "prov_pack_proverbs"
+        )
+        # Ensure sentence translation is visible if currently off so learner enjoys Turkish meanings!
+        if self.app_mgr.settings.get("sentence_translation", "off") == "off":
+            default_tr = "ko" if self.app_mgr.i18n.current_lang == "ko" else "en"
+            self.app_mgr.update_settings({"sentence_translation": default_tr})
+
         def make_lesson() -> GeneratedLesson:
-            cnt = int(self.app_mgr.settings.get("drill_char_count", 32))
+            return self.app_mgr.lesson_gen.generate_proverbs_lesson(pack_name=pack_name, count=3)
+
+        lesson = make_lesson()
+        self._return_screen_key = "home"
+        self.stack.setCurrentWidget(self.session_screen)
+        self.session_screen.start_session(
+            title=f"{t('home_proverbs_title')} — {t(title_key)}",
+            lesson=lesson,
+            mode="free",
+            sub_mode=f"proverbs:{pack_name}",
+            typing_mode="accuracy_first",
+            next_generator_cb=make_lesson,
+        )
+
+    def launch_auxiliary_drill(self, category: str, sub_kind: str, title: str) -> None:
+        """Launch standalone Numpad, Special Characters, Keybr Unlock, Klavaro Bigram, or Precision drills."""
+        def make_lesson() -> GeneratedLesson:
+            cnt = int(self.app_mgr.settings.get("drill_char_count", 60))
+            word_cnt = int(self.app_mgr.settings.get("lesson_word_count", 18))
             if category == "numpad":
                 return self.app_mgr.lesson_gen.generate_numpad_drill(sub_kind=sub_kind, item_count=cnt)
             if category == "special":
                 return self.app_mgr.lesson_gen.generate_special_chars_drill(sub_kind=sub_kind, item_count=cnt)
+            if sub_kind == "keybr_unlock":
+                pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
+                cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
+                lesson_k, _focus, _unlocked = self.app_mgr.lesson_gen.generate_keybr_unlock_lesson(
+                    pool, cmap, word_count=word_cnt
+                )
+                return lesson_k
+            if sub_kind == "klavaro_bigram":
+                pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
+                confs = self.app_mgr.repo.get_confusion_pairs(self.app_mgr.profile_id, limit=8)
+                bigrams = [f"{c['expected_char']}{c['typed_char']}" for c in confs if len(c["expected_char"]) == 1 and len(c["typed_char"]) == 1]
+                return self.app_mgr.lesson_gen.generate_slow_bigram_drill(pool, slow_bigrams=bigrams, word_count=word_cnt)
             return self.app_mgr.lesson_gen.generate_precision_drill(sub_kind=sub_kind, item_count=cnt)
 
         lesson = make_lesson()
         if not lesson.ok:
             return
+        eff_title = title
+        if sub_kind == "keybr_unlock":
+            cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
+            unlocked, focus = self.app_mgr.lesson_gen.resolve_keybr_unlock_state(cmap)
+            eff_title = f"{title} ({len(unlocked)}/29 · [{focus.upper()}])"
         self._return_screen_key = "curriculum"
         self.stack.setCurrentWidget(self.session_screen)
         self.session_screen.start_session(
-            title=title,
+            title=eff_title,
             lesson=lesson,
             mode="curriculum_aux",
             sub_mode=f"{category}:{sub_kind}",
@@ -439,6 +528,33 @@ class MainWindow(QMainWindow):
             mode="free",
             sub_mode=f"focus_key:{target_char}",
             typing_mode="accuracy_first",
+        )
+
+    def launch_finger_focus_practice(self, finger_code: str) -> None:
+        """Launch targeted key-position strengthening drill for a specific finger from Analytics."""
+        t = self.app_mgr.i18n.t
+        cnt = int(self.app_mgr.settings.get("drill_char_count", 60))
+        cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
+        scope = f"finger:{finger_code}"
+
+        def make_lesson() -> GeneratedLesson:
+            return self.app_mgr.lesson_gen.generate_key_drill(
+                scope=scope,
+                drill_style="key_drill",
+                char_stats_map=cmap,
+                item_count=cnt,
+            )
+
+        lesson = make_lesson()
+        self._return_screen_key = "analytics"
+        self.stack.setCurrentWidget(self.session_screen)
+        self.session_screen.start_session(
+            title=f"{t('an_finger_drill_prefix')} — {t(f'finger_{finger_code}')}",
+            lesson=lesson,
+            mode="free",
+            sub_mode=f"focus_finger:{finger_code}",
+            typing_mode="accuracy_first",
+            next_generator_cb=make_lesson,
         )
 
     def _launch_weak_diagnosis_drill(self) -> None:

@@ -42,6 +42,7 @@ class SessionMetrics:
     char_events: List[KeystrokeEvent] = field(default_factory=list)
     keystroke_accuracy: float = 100.0
     error_rate: float = 0.0
+    consistency_pct: float = 100.0
 
 
 class TypingEngine:
@@ -279,6 +280,19 @@ class TypingEngine:
         else:
             final_acc = 100.0
 
+        # Compute Rhythm Consistency % from inter-keystroke intervals (IKI CV)
+        ikis = [ev.reaction_ms for ev in self.events if ev.is_correct and ev.reaction_ms is not None and 25.0 <= ev.reaction_ms <= 2500.0]
+        if len(ikis) >= 3:
+            mean_iki = sum(ikis) / len(ikis)
+            if mean_iki > 0:
+                var = sum((x - mean_iki) ** 2 for x in ikis) / len(ikis)
+                cv = (var ** 0.5) / mean_iki
+                consistency_pct = max(0.0, min(100.0, (1.0 - min(1.0, cv)) * 100.0))
+            else:
+                consistency_pct = 100.0
+        else:
+            consistency_pct = 100.0
+
         return SessionMetrics(
             wpm=round(wpm, 2),
             cpm=round(cpm, 2),
@@ -295,4 +309,5 @@ class TypingEngine:
             char_events=list(self.events),
             keystroke_accuracy=round(keystroke_acc, 2),
             error_rate=round(err_rate, 2),
+            consistency_pct=round(consistency_pct, 2),
         )

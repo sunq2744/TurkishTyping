@@ -41,6 +41,7 @@ class HomeScreen(QWidget):
     navigateTo = Signal(str)
     continueLastLesson = Signal()
     startWeakDiagnosisDrill = Signal()
+    startProverbPack = Signal(str)  # 'proverbs', 'quotes', 'daily'
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -113,6 +114,32 @@ class HomeScreen(QWidget):
         self.diag_layout.addWidget(self.diag_lbl, 1)
         self.diag_layout.addWidget(self.btn_weak_drill)
         root.addWidget(diag_card)
+
+        # Turkish Proverbs, Quotes & Daily Conversation Copy-Typing Card (New on Home!)
+        prov_card = QFrame()
+        prov_card.setObjectName("Card")
+        pl = QVBoxLayout(prov_card)
+        pl.setContentsMargins(16, 12, 16, 12)
+        pl.setSpacing(8)
+        self.prov_title_lbl = QLabel()
+        self.prov_title_lbl.setStyleSheet("font-size: 15px; font-weight: bold;")
+        self.prov_desc_lbl = QLabel()
+        self.prov_desc_lbl.setWordWrap(True)
+        prov_btn_row = QHBoxLayout()
+        prov_btn_row.setSpacing(8)
+        self.btn_prov_atasozu = QPushButton()
+        self.btn_prov_atasozu.clicked.connect(lambda: self.startProverbPack.emit("proverbs"))
+        self.btn_prov_quotes = QPushButton()
+        self.btn_prov_quotes.clicked.connect(lambda: self.startProverbPack.emit("quotes"))
+        self.btn_prov_daily = QPushButton()
+        self.btn_prov_daily.clicked.connect(lambda: self.startProverbPack.emit("daily"))
+        for b in (self.btn_prov_atasozu, self.btn_prov_quotes, self.btn_prov_daily):
+            b.setMinimumHeight(34)
+            prov_btn_row.addWidget(b, 1)
+        pl.addWidget(self.prov_title_lbl)
+        pl.addWidget(self.prov_desc_lbl)
+        pl.addLayout(prov_btn_row)
+        root.addWidget(prov_card)
 
         # Responsive Menu Cards Grid
         self.grid_layout = QGridLayout()
@@ -197,6 +224,11 @@ class HomeScreen(QWidget):
         stale_str = t("diag_stale_part", keys=", ".join(diag["stale_keys"][:4])) if diag["stale_keys"] else ""
         self.diag_lbl.setText(t("diag_summary_fmt", weak=weak_str, slow=slow_str, stale=stale_str))
         self.btn_weak_drill.setText(t("btn_weak_drill") if has_weak else t("btn_basic_diag_drill"))
+        self.prov_title_lbl.setText(t("home_proverbs_title"))
+        self.prov_desc_lbl.setText(t("home_proverbs_desc"))
+        self.btn_prov_atasozu.setText(f"📜 {t('prov_pack_proverbs')}")
+        self.btn_prov_quotes.setText(f"✨ {t('prov_pack_quotes')}")
+        self.btn_prov_daily.setText(f"💬 {t('prov_pack_daily')}")
 
         for _, btn, lbl, title_k, desc_k in self._cards:
             btn.setText(t(title_k))
@@ -322,6 +354,8 @@ class CurriculumScreen(QWidget):
         pcl.addWidget(self.lbl_prec_desc)
         self._prec_btns: list[tuple[QPushButton, str, str]] = []
         for sub_k, i18n_k in [
+            ("keybr_unlock", "aux_prec_keybr"),
+            ("klavaro_bigram", "aux_prec_bigram"),
             ("prec_confusions", "aux_prec_conf"),
             ("prec_suffixes", "aux_prec_suffix"),
             ("prec_reach_return", "aux_prec_reach"),
@@ -329,7 +363,7 @@ class CurriculumScreen(QWidget):
         ]:
             b = QPushButton()
             b.setMinimumHeight(40)
-            if sub_k == "prec_confusions":
+            if sub_k == "keybr_unlock":
                 b.setObjectName("PrimaryBtn")
             b.clicked.connect(lambda _c=False, sk=sub_k, ik=i18n_k: self.launchAuxiliaryDrill.emit("precision", sk, self.app_mgr.i18n.t(ik)))
             pcl.addWidget(b)
