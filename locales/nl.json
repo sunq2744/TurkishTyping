@@ -545,5 +545,6 @@
   "an_finger_title": "Handbalans & 8-vinger foutanalyse (Klik om te trainen)",
   "an_hand_bal_fmt": "Linkerhand: {l_acc}% ({l_ms} ms)   |   Rechterhand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Vingerversterkingsoefening",
-  "nav_proverbs": "3. Spreekwoorden & Citaten"
+  "nav_proverbs": "3. Spreekwoorden & Citaten",
+  "diff_expert": "Expert"
 }

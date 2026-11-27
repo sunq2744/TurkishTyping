@@ -545,5 +545,6 @@
   "an_finger_title": "左右手平衡与8指错误分析（点击手指立即强化）",
   "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "单指专项强化训练",
-  "nav_proverbs": "3. 谚语 · 名言 · 会话"
+  "nav_proverbs": "3. 谚语 · 名言 · 会话",
+  "diff_expert": "专家"
 }

@@ -14,6 +14,31 @@ from core.typing_engine import KeystrokeEvent, SessionMetrics
 
 
 @dataclass
+class Particle:
+    """Lightweight 2D arcade particle (normalized 0..1 coordinates)."""
+    x: float
+    y: float
+    vx: float
+    vy: float
+    color: str
+    size: float
+    life: float
+    max_life: float
+
+
+@dataclass
+class FloatingText:
+    """Floating score / combo / power-up callout."""
+    x: float
+    y: float
+    text: str
+    color: str
+    life: float
+    max_life: float
+    scale: float = 1.0
+
+
+@dataclass
 class GameTarget:
     """Active word/char entity on the 2D canvas."""
     target_id: int
@@ -28,6 +53,9 @@ class GameTarget:
     scale: float = 1.0      # used gently by Balloon Pop on error (bounded <= 1.48)
     lane: int = 0
     mistakes_on_word: int = 0
+    powerup: str = ""       # '', 'heal', 'slow', 'bomb', 'shield', 'fever'
+    is_boss: bool = False
+    shake_timer: float = 0.0
 
     @property
     def completed_part(self) -> str:
@@ -99,8 +127,25 @@ class BaseGameController:
         self.words_cleared: int = 0
         self.combo: int = 0
         self.max_combo: int = 0
-        self.lives: int = 5
-        self.max_lives: int = 5
+        hp_by_diff = {"easy": 7, "normal": 5, "auto": 5, "hard": 4, "expert": 3}
+        self.max_lives: int = hp_by_diff.get(self.difficulty, 5)
+        self.lives: int = self.max_lives
+        self.shield_charges: int = 0
+
+        # Arcade Wave, Power-Up & Visual Juice State
+        self.wave: int = 1
+        self.wave_banner_timer: float = 1.6
+        self._boss_spawned_for_wave: int = 1
+        self.slow_time_remaining: float = 0.0
+        self.fever_time_remaining: float = 0.0
+        self.damage_flash_timer: float = 0.0
+        self.heal_flash_timer: float = 0.0
+        self.shield_flash_timer: float = 0.0
+        self.screen_shake_timer: float = 0.0
+        self.shockwave_timer: float = 0.0
+        self.shockwave_origin: Tuple[float, float] = (0.5, 0.5)
+        self.particles: List[Particle] = []
+        self.floating_texts: List[FloatingText] = []
 
         self.total_keystrokes: int = 0
         self.correct_keystrokes: int = 0
@@ -159,15 +204,75 @@ class BaseGameController:
         return ""
 
     def base_speed_factor(self) -> float:
+        """Gentler, fair starting speeds per difficulty tier that ramp up smoothly with Wave progression."""
+        wave_mul = min(1.50, 1.0 + (self.wave - 1) * 0.07)
         if self.difficulty == "easy":
-            return 0.72
+            return 0.56 * wave_mul
         if self.difficulty == "hard":
-            return 1.35
+            return 1.02 * wave_mul
+        if self.difficulty == "expert":
+            return 1.26 * wave_mul
         if self.difficulty == "auto":
-            # Gently adapt speed upward with combo and user accuracy
-            acc = (self.correct_keystrokes / max(1, self.total_keystrokes))
-            return max(0.68, min(1.45, 0.80 + (self.combo * 0.012) + (acc - 0.90)))
-        return 1.0
+            acc = self.correct_keystrokes / max(1, self.total_keystrokes)
+            dyn = max(0.56, min(1.22, 0.66 + (self.combo * 0.009) + (acc - 0.90) * 0.6))
+            return dyn * wave_mul
+        return 0.76 * wave_mul  # 'normal' — fairer starting pace!
+
+    def effective_dt(self, dt_sec: float) -> float:
+        """Slow-Time power-up slows all enemy/target motion by 52% cleanly."""
+        return dt_sec * (0.48 if self.slow_time_remaining > 0.0 else 1.0)
+
+    def spawn_particles(self, x: float, y: float, color: str, count: int = 12) -> None:
+        for _ in range(count):
+            ang = self.rng.uniform(0.0, 6.28318)
+            spd = self.rng.uniform(0.08, 0.32)
+            import math
+            self.particles.append(
+                Particle(
+                    x=x, y=y,
+                    vx=math.cos(ang) * spd, vy=math.sin(ang) * spd - 0.05,
+                    color=color, size=self.rng.uniform(3.0, 6.5),
+                    life=self.rng.uniform(0.32, 0.62), max_life=0.62,
+                )
+            )
+        if len(self.particles) > 140:
+            self.particles = self.particles[-140:]
+
+    def add_floating_text(self, x: float, y: float, text: str, color: str, scale: float = 1.0) -> None:
+        self.floating_texts.append(FloatingText(x=x, y=y, text=text, color=color, life=0.95, max_life=0.95, scale=scale))
+        if len(self.floating_texts) > 24:
+            self.floating_texts = self.floating_texts[-24:]
+
+    def take_damage(self, amount: int = 1, x: float = 0.5, y: float = 0.85) -> bool:
+        """Apply damage with Shield absorption, screen shake, red vignette & heart-shatter particles."""
+        if self.shield_charges > 0:
+            self.shield_charges -= 1
+            self.shield_flash_timer = 0.42
+            self.spawn_particles(x, y, "#60A5FA", count=14)
+            self.add_floating_text(x, max(0.18, y - 0.06), "🛡 SHIELD!", "#3B82F6", scale=1.15)
+            return False
+        self.lives = max(0, self.lives - amount)
+        self.combo = 0
+        self.damage_flash_timer = 0.40
+        self.screen_shake_timer = 0.28
+        self.spawn_particles(x, y, "#FF3B30", count=16)
+        self.spawn_particles(0.10, 0.07, "#FF3B30", count=10)
+        self.add_floating_text(x, max(0.18, y - 0.06), "💔 -1 HP", "#FF3B30", scale=1.18)
+        return True
+
+    def _roll_powerup(self) -> str:
+        if self.GAME_TYPE == "typing_race":
+            return ""
+        if self.rng.random() > 0.17:
+            return ""
+        bag: List[str] = ["slow", "fever"]
+        if self.lives < self.max_lives:
+            bag.extend(["heal", "heal"])
+        if len(self.targets) >= 2:
+            bag.append("bomb")
+        if self.shield_charges == 0:
+            bag.append("shield")
+        return self.rng.choice(bag)
 
     @staticmethod
     def length_fairness_factor(word: str) -> float:
@@ -175,24 +280,47 @@ class BaseGameController:
         n = max(1, len(word))
         if n <= 4:
             return 1.0
-        return max(0.45, 4.5 / (n + 0.8))
+        return max(0.42, 4.5 / (n + 0.8))
 
-    def pick_next_word(self) -> str:
+    def pick_next_word(self, prefer_long: bool = False) -> str:
         if not self._candidate_words:
             return ""
-        # Prefer words whose first char isn't already crowded on screen when possible
         active_initials = {t.word[0] for t in self.targets if t.word}
         non_colliding = [w for w in self._candidate_words if w and w[0] not in active_initials]
         pool = non_colliding if non_colliding else self._candidate_words
+        if prefer_long:
+            long_ones = [w for w in pool if len(w) >= 6]
+            if long_ones:
+                return self.rng.choice(long_ones)
         return self.rng.choice(pool)
 
-    def spawn_target(self, x: float = 0.5, y: float = 0.05, speed: float = 0.12, ttl_sec: float = 8.0, lane: int = 0) -> Optional[GameTarget]:
-        w = self.pick_next_word()
+    def spawn_target(
+        self,
+        x: float = 0.5,
+        y: float = 0.05,
+        speed: float = 0.12,
+        ttl_sec: float = 8.0,
+        lane: int = 0,
+        force_powerup: Optional[str] = None,
+        force_boss: bool = False,
+    ) -> Optional[GameTarget]:
+        want_boss = force_boss or (
+            self.GAME_TYPE != "typing_race"
+            and self.length_mode != "single_char"
+            and self.wave >= 2
+            and self._boss_spawned_for_wave < self.wave
+            and not any(t.is_boss for t in self.targets)
+        )
+        w = self.pick_next_word(prefer_long=want_boss)
         if not w:
             return None
+        powerup = force_powerup if force_powerup is not None else ("" if want_boss else self._roll_powerup())
+        if want_boss:
+            self._boss_spawned_for_wave = self.wave
         fair = self.length_fairness_factor(w)
-        adj_speed = speed * self.base_speed_factor() * fair
-        adj_ttl = ttl_sec / (self.base_speed_factor() * fair)
+        boss_slow = 0.62 if want_boss else 1.0
+        adj_speed = speed * self.base_speed_factor() * fair * boss_slow
+        adj_ttl = (ttl_sec * (1.45 if want_boss else 1.0)) / max(0.35, self.base_speed_factor() * fair)
         t = GameTarget(
             target_id=self._next_id,
             word=w,
@@ -203,6 +331,8 @@ class BaseGameController:
             spawned_ts=self.elapsed_sec,
             ttl_sec=adj_ttl,
             lane=lane,
+            powerup=powerup,
+            is_boss=want_boss,
         )
         self._next_id += 1
         self.targets.append(t)
@@ -304,25 +434,77 @@ class BaseGameController:
             if locked.is_done:
                 self.words_cleared += 1
                 self.word_outcomes.append((locked.word, locked.mistakes_on_word == 0))
-                self._score_completed_target(locked)
+                pts = self._score_completed_target(locked)
                 self.targets = [t for t in self.targets if t.target_id != locked.target_id]
                 self.locked_target_id = None
+                self._trigger_target_rewards(locked, pts)
                 self.on_word_completed(locked)
-                return {"hit": True, "completed": True, "word": locked.word}
+                return {"hit": True, "completed": True, "word": locked.word, "powerup": locked.powerup, "is_boss": locked.is_boss}
             return {"hit": True, "completed": False}
         else:
             self.error_keystrokes += 1
             locked.mistakes_on_word += 1
+            locked.shake_timer = 0.24
             self.combo = 0
             self.events.append(KeystrokeEvent(locked.typed_len, expected, typed_char, False, iki_ms, prev_ch))
             self.on_typo(locked)
             return {"hit": False, "completed": False}
 
-    def _score_completed_target(self, target: GameTarget) -> None:
+    def _score_completed_target(self, target: GameTarget) -> int:
         base = len(target.word) * 15
-        combo_bonus = min(100, self.combo * 3)
+        if target.is_boss:
+            base += 200
+        combo_bonus = min(120, self.combo * 3)
         clean_bonus = 20 if target.mistakes_on_word == 0 else 0
-        self.score += base + combo_bonus + clean_bonus
+        mult = 2.0 if (self.fever_time_remaining > 0.0 or self.combo >= 20) else (1.5 if self.combo >= 10 else 1.0)
+        pts = int(round((base + combo_bonus + clean_bonus) * mult))
+        self.score += pts
+        return pts
+
+    def _trigger_target_rewards(self, target: GameTarget, pts: int) -> None:
+        pu_colors = {
+            "heal": "#EC4899",
+            "slow": "#38BDF8",
+            "bomb": "#F97316",
+            "shield": "#8B5CF6",
+            "fever": "#EAB308",
+        }
+        pcol = "#F59E0B" if target.is_boss else pu_colors.get(target.powerup, "#34C759")
+        self.spawn_particles(target.x, target.y, pcol, count=22 if (target.is_boss or target.powerup) else 12)
+        self.add_floating_text(target.x, max(0.14, target.y - 0.03), f"+{pts}", pcol, scale=1.25 if target.is_boss else 1.0)
+
+        if target.is_boss:
+            if self.lives < self.max_lives:
+                self.lives += 1
+                self.heal_flash_timer = 0.45
+            self.add_floating_text(target.x, max(0.10, target.y - 0.09), "👑 BOSS CLEAR! +1 HP", "#F59E0B", scale=1.25)
+        elif target.powerup == "heal":
+            if self.lives < self.max_lives:
+                self.lives += 1
+            self.heal_flash_timer = 0.45
+            self.add_floating_text(target.x, max(0.10, target.y - 0.09), "💖 +1 HP", "#EC4899", scale=1.2)
+        elif target.powerup == "slow":
+            self.slow_time_remaining = 5.5
+            self.add_floating_text(target.x, max(0.10, target.y - 0.09), "❄️ SLOW TIME!", "#0EA5E9", scale=1.2)
+        elif target.powerup == "bomb":
+            cleared_n = len(self.targets)
+            for other in self.targets:
+                self.spawn_particles(other.x, other.y, "#F97316", count=10)
+            self.targets.clear()
+            self.locked_target_id = None
+            self.shockwave_timer = 0.48
+            self.shockwave_origin = (target.x, target.y)
+            if cleared_n > 0:
+                self.score += cleared_n * 45
+                self.words_cleared += cleared_n
+            self.add_floating_text(target.x, max(0.10, target.y - 0.09), f"💣 ALL CLEAR! (+{cleared_n})", "#F97316", scale=1.28)
+        elif target.powerup == "shield":
+            self.shield_charges = min(2, self.shield_charges + 1)
+            self.shield_flash_timer = 0.35
+            self.add_floating_text(target.x, max(0.10, target.y - 0.09), "🛡️ SHIELD +1", "#8B5CF6", scale=1.2)
+        elif target.powerup == "fever":
+            self.fever_time_remaining = 6.5
+            self.add_floating_text(target.x, max(0.10, target.y - 0.09), "⭐ 2× FEVER!", "#EAB308", scale=1.25)
 
     def tick(self, dt_sec: float) -> None:
         if self.paused or self.is_over or not self.has_valid_supply:
@@ -334,6 +516,45 @@ class BaseGameController:
         if self._timeline_accum >= 1.0:
             self._timeline_accum -= 1.0
             self.progress_timeline.append(round(float(self.correct_keystrokes), 1))
+
+        # Advance Wave every 25s or 10 cleared words for smooth arcade ramp-up
+        new_wave = 1 + max(int(self.elapsed_sec // 25.0), self.words_cleared // 10)
+        if new_wave > self.wave:
+            self.wave = new_wave
+            self.wave_banner_timer = 1.8
+
+        # Decay visual & power-up timers
+        self.wave_banner_timer = max(0.0, self.wave_banner_timer - dt_sec)
+        self.slow_time_remaining = max(0.0, self.slow_time_remaining - dt_sec)
+        self.fever_time_remaining = max(0.0, self.fever_time_remaining - dt_sec)
+        self.damage_flash_timer = max(0.0, self.damage_flash_timer - dt_sec)
+        self.heal_flash_timer = max(0.0, self.heal_flash_timer - dt_sec)
+        self.shield_flash_timer = max(0.0, self.shield_flash_timer - dt_sec)
+        self.screen_shake_timer = max(0.0, self.screen_shake_timer - dt_sec)
+        self.shockwave_timer = max(0.0, self.shockwave_timer - dt_sec)
+
+        for t in self.targets:
+            if t.shake_timer > 0.0:
+                t.shake_timer = max(0.0, t.shake_timer - dt_sec)
+
+        # Update particles & floating texts
+        alive_p = []
+        for p in self.particles:
+            p.life -= dt_sec
+            if p.life > 0:
+                p.x += p.vx * dt_sec
+                p.y += p.vy * dt_sec
+                p.vy += 0.35 * dt_sec
+                alive_p.append(p)
+        self.particles = alive_p
+
+        alive_ft = []
+        for ft in self.floating_texts:
+            ft.life -= dt_sec
+            if ft.life > 0:
+                ft.y -= 0.11 * dt_sec
+                alive_ft.append(ft)
+        self.floating_texts = alive_ft
 
         if self.duration_sec > 0 and self.elapsed_sec >= self.duration_sec:
             self.is_over = True

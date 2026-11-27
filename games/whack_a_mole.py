@@ -25,23 +25,23 @@ class WhackAMoleGame(BaseGameController):
         return (-rem, -target.target_id)
 
     def update_world(self, dt_sec: float) -> None:
-        self._spawn_cooldown -= dt_sec
-        max_active = 3 if self.difficulty != "hard" else 4
+        eff_dt = self.effective_dt(dt_sec)
+        self._spawn_cooldown -= eff_dt
+        max_active = 3 if self.difficulty in ("easy", "normal") else 4
         if self._spawn_cooldown <= 0.0 and len(self.targets) < max_active:
             used_lanes = {t.lane for t in self.targets}
             free_lanes = [i for i in range(9) if i not in used_lanes]
             if free_lanes:
                 slot = self.rng.choice(free_lanes)
                 gx, gy = self.GRID_COORDS[slot]
-                base_ttl = 4.2 if self.length_mode == "single_char" else 6.0
+                base_ttl = 4.8 if self.length_mode == "single_char" else 6.8
                 self.spawn_target(x=gx, y=gy, speed=0.0, ttl_sec=base_ttl, lane=slot)
-                self._spawn_cooldown = max(0.55, 1.35 / self.base_speed_factor())
+                self._spawn_cooldown = max(0.65, 1.55 / self.base_speed_factor())
 
         survivors = []
         for t in self.targets:
             if (self.elapsed_sec - t.spawned_ts) >= t.ttl_sec:
-                self.lives -= 1
-                self.combo = 0
+                self.take_damage(1, t.x, t.y)
                 if self.locked_target_id == t.target_id:
                     self.locked_target_id = None
             else:

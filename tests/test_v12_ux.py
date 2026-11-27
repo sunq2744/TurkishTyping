@@ -596,3 +596,119 @@ def test_tc45_v16_full_13stage_audit_word_carousel_caps_mute_keybr_proverbs_and_
         win.close()
     finally:
         mgr.shutdown()
+
+
+def test_tc46_v17_arcade_hp_powerups_boss_waves_and_fx(qtbot, tmp_path):
+    """v1.7 Arcade Game Upgrade: Ruby HP hearts, 5 difficulty tiers, 5 power-ups, wave bosses, damage shake & VFX."""
+    from games.falling_letters import FallingWordsGame
+    from games.game_engine import FloatingText, GameTarget, Particle
+
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": "ko", "theme": "light"})
+        pool = mgr.repo.query_words_pool(mgr.profile_id)
+        meanings = {w["word"]: {"en": w.get("meaning_en", ""), "ko": w.get("meaning_ko", "")} for w in pool}
+
+        # 1. Verify difficulty HP tiers & gentler progressive starting speeds
+        speeds = {}
+        expected_hp = {"easy": 7, "normal": 5, "auto": 5, "hard": 4, "expert": 3}
+        for diff, hp in expected_hp.items():
+            g = FallingWordsGame(mgr.lesson_gen, pool, meanings, difficulty=diff)
+            assert g.max_lives == hp and g.lives == hp
+            speeds[diff] = g.base_speed_factor()
+        assert speeds["easy"] < speeds["normal"] < speeds["hard"] < speeds["expert"]
+
+        # 2. Verify take_damage VFX + Shield absorption + Heal + Slow + Fever + Bomb + Wave Boss
+        g = FallingWordsGame(mgr.lesson_gen, pool, meanings, difficulty="normal")
+        assert g.lives == 5
+        g.take_damage(1, x=0.5, y=0.88)
+        assert g.lives == 4
+        assert g.damage_flash_timer > 0.0 and g.screen_shake_timer > 0.0
+        assert len(g.particles) > 0 and len(g.floating_texts) > 0
+
+        # Shield power-up absorbs damage without losing HP
+        t_shield = GameTarget(target_id=901, word="kalkan", x=0.3, y=0.4, powerup="shield")
+        g.targets = [t_shield]
+        for ch in "kalkan":
+            g.handle_char(ch)
+        assert g.shield_charges == 1
+        g.take_damage(1, x=0.5, y=0.88)
+        assert g.lives == 4 and g.shield_charges == 0 and g.shield_flash_timer > 0.0
+
+        # Heal power-up restores +1 HP
+        t_heal = GameTarget(target_id=902, word="kalp", x=0.4, y=0.4, powerup="heal")
+        g.targets = [t_heal]
+        for ch in "kalp":
+            g.handle_char(ch)
+        assert g.lives == 5 and g.heal_flash_timer > 0.0
+
+        # Slow power-up slows effective_dt
+        t_slow = GameTarget(target_id=903, word="buz", x=0.5, y=0.4, powerup="slow")
+        g.targets = [t_slow]
+        for ch in "buz":
+            g.handle_char(ch)
+        assert g.slow_time_remaining > 0.0 and g.effective_dt(1.0) < 0.6
+
+        # Fever power-up enables 2x score window
+        t_fever = GameTarget(target_id=904, word="yıldız", x=0.5, y=0.4, powerup="fever")
+        g.targets = [t_fever]
+        for ch in "yıldız":
+            g.handle_char(ch)
+        assert g.fever_time_remaining > 0.0
+
+        # Bomb power-up clears all other active targets + triggers shockwave
+        t_bomb = GameTarget(target_id=905, word="bomba", x=0.5, y=0.5, powerup="bomb")
+        t_extra1 = GameTarget(target_id=906, word="elma", x=0.2, y=0.3)
+        t_extra2 = GameTarget(target_id=907, word="armut", x=0.8, y=0.3)
+        g.targets = [t_bomb, t_extra1, t_extra2]
+        for ch in "bomba":
+            g.handle_char(ch)
+        assert len(g.targets) == 0 and g.shockwave_timer > 0.0
+
+        # Wave 2 Boss target restores +1 HP on defeat
+        g.lives = 3
+        t_boss = GameTarget(target_id=908, word="arkadaş", x=0.5, y=0.4, is_boss=True)
+        g.targets = [t_boss]
+        for ch in "arkadaş":
+            g.handle_char(ch)
+        assert g.lives == 4
+
+        # 3. Visual Arcade Screenshot at 1280x760 with Ruby Hearts, Shields, Power-ups, Boss & VFX
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        win.resize(1280, 760)
+        win.show()
+        win.switch_screen("games")
+        gs = win.games_screen
+        assert gs.diff_combo.count() == 5  # auto, easy, normal, hard, expert
+        gs.diff_combo.setCurrentIndex(2)   # normal (5 HP)
+        gs.start_game()
+        c = gs.controller
+        c.wave = 2
+        c.wave_banner_timer = 0.0
+        c.lives = 4
+        c.shield_charges = 1
+        c.slow_time_remaining = 4.2
+        c.combo = 12
+        c.score = 1480
+        c.targets = [
+            GameTarget(target_id=1, word="merhaba", meaning="hello · 안녕하세요", typed_len=3, x=0.28, y=0.34, powerup="heal"),
+            GameTarget(target_id=2, word="arkadaşlık", meaning="friendship · 우정", typed_len=4, x=0.55, y=0.52, is_boss=True),
+            GameTarget(target_id=3, word="yıldız", meaning="star · 별", typed_len=0, x=0.78, y=0.36, powerup="bomb"),
+            GameTarget(target_id=4, word="deniz", meaning="sea · 바다", typed_len=0, x=0.22, y=0.68, powerup="slow"),
+        ]
+        c.locked_target_id = 2
+        c.floating_texts = [FloatingText(x=0.55, y=0.34, text="💖 +1 HP · +180", color="#FF2D55", life=0.9, max_life=1.1, scale=1.15)]
+        c.particles = [
+            Particle(x=0.52 + i * 0.015, y=0.45 - (i % 3) * 0.02, vx=0.0, vy=0.0, color="#F59E0B", size=4.5, life=0.5, max_life=0.6)
+            for i in range(6)
+        ]
+        gs._update_hud_labels()
+        gs.canvas.update()
+        qtbot.wait(30)
+        win.grab().save(str(shots / "arcade_game_v17_ko_1280x760.png"))
+        win.close()
+    finally:
+        mgr.shutdown()

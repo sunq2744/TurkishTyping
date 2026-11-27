@@ -545,5 +545,6 @@
   "an_finger_title": "Hand-Balance & 8-Finger-Fehleranalyse (Zum Üben anklicken)",
   "an_hand_bal_fmt": "Linke Hand: {l_acc}% ({l_ms} ms)   |   Rechte Hand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Finger-Stärkungsübung",
-  "nav_proverbs": "3. Sprichwörter & Zitate"
+  "nav_proverbs": "3. Sprichwörter & Zitate",
+  "diff_expert": "Experte"
 }

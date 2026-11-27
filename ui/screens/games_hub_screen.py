@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from typing import Dict, Optional, Type
 
-from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPen, QResizeEvent
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QKeyEvent, QPainter, QPainterPath, QPen, QResizeEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -43,7 +44,16 @@ GAME_CLASSES: Dict[str, Type[BaseGameController]] = {
 
 
 class _GameCanvas(QWidget):
-    """Minimal 2D QPainter game arena supporting Light & Dark themes and full i18n strings."""
+    """Arcade 2D QPainter game arena with Ruby-Red HP hearts, Power-Ups, Bosses, Particles & VFX."""
+
+    POWERUP_STYLE = {
+        # powerup_id: (icon, border_hex, light_bg_hex, dark_bg_hex)
+        "heal": ("💖", "#FF2D55", "#FFE5EC", "#4A1826"),
+        "slow": ("❄️", "#0EA5E9", "#E0F2FE", "#103247"),
+        "bomb": ("💣", "#F97316", "#FFEDD5", "#4A2611"),
+        "shield": ("🛡️", "#6366F1", "#E0E7FF", "#1E214F"),
+        "fever": ("⭐", "#EAB308", "#FEF9C3", "#453710"),
+    }
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -54,15 +64,19 @@ class _GameCanvas(QWidget):
         self.controller: Optional[BaseGameController] = None
         self.countdown_text: str = ""
 
+    def _is_dark(self) -> bool:
+        return QColor(self.tokens.bg_surface).lightness() < 128
+
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         w, h = float(self.width()), float(self.height())
         t = self.app_mgr.i18n.t
 
+        bg_rect = QRectF(1, 1, w - 2, h - 2)
         p.setPen(QPen(QColor(self.tokens.border), 1.2))
         p.setBrush(QColor(self.tokens.bg_surface))
-        p.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), self.tokens.radius_px, self.tokens.radius_px)
+        p.drawRoundedRect(bg_rect, self.tokens.radius_px, self.tokens.radius_px)
 
         ctrl = self.controller
         if not ctrl:
@@ -70,6 +84,18 @@ class _GameCanvas(QWidget):
             p.setFont(QFont("Segoe UI", 12))
             p.drawText(QRectF(16, 16, w - 32, h - 32), Qt.AlignCenter | Qt.TextWordWrap, t("game_idle_hint"))
             return
+
+        clip_path = QPainterPath()
+        clip_path.addRoundedRect(QRectF(2, 2, w - 4, h - 4), self.tokens.radius_px, self.tokens.radius_px)
+        p.setClipPath(clip_path)
+
+        # --- Screen Shake Transform (on HP damage) ---
+        p.save()
+        if ctrl.screen_shake_timer > 0.0:
+            mag = 7.0 * min(1.0, ctrl.screen_shake_timer / 0.28)
+            dx = math.sin(ctrl.elapsed_sec * 62.0) * mag
+            dy = math.cos(ctrl.elapsed_sec * 51.0) * mag * 0.75
+            p.translate(dx, dy)
 
         gtype = ctrl.GAME_TYPE
         if gtype == "typing_race" and isinstance(ctrl, TypingRaceGame):
@@ -84,7 +110,9 @@ class _GameCanvas(QWidget):
                     p.drawRoundedRect(QRectF(gx * w - slot_w / 2, gy * h - slot_h / 2, slot_w, slot_h), 12, 12)
             elif gtype in ("falling_letters", "space_shooter"):
                 line_y = h * (0.92 if gtype == "falling_letters" else 0.88)
-                p.setPen(QPen(QColor(self.tokens.accent), 1.5, Qt.DotLine))
+                danger_col = QColor("#FF3B30")
+                danger_col.setAlphaF(0.45)
+                p.setPen(QPen(danger_col, 1.8, Qt.DashLine))
                 p.drawLine(20, int(line_y), int(w - 20), int(line_y))
 
             if gtype == "space_shooter" and isinstance(ctrl, SpaceShooterGame):
@@ -96,8 +124,75 @@ class _GameCanvas(QWidget):
                     p.setPen(QPen(QColor(self.tokens.correct_fg), 2.5))
                     p.drawLine(int(tx), int(ty - 10), int(lx * w), int(ly * h))
 
-            for target in ctrl.targets:
+            # Draw normal targets first, then boss/locked targets on top for clear readability
+            ordered_targets = sorted(
+                ctrl.targets,
+                key=lambda tg: (1 if tg.is_boss else 0) + (2 if tg.target_id == ctrl.locked_target_id else 0),
+            )
+            for target in ordered_targets:
                 self._draw_target_pill(p, ctrl, target, w, h)
+
+        # --- Bomb Shockwave Ring ---
+        if ctrl.shockwave_timer > 0.0:
+            prog = 1.0 - min(1.0, ctrl.shockwave_timer / 0.55)
+            ox, oy = ctrl.shockwave_origin[0] * w, ctrl.shockwave_origin[1] * h
+            rad = 18.0 + prog * max(w, h) * 0.65
+            ring_col = QColor("#FF9500")
+            ring_col.setAlphaF(max(0.0, (1.0 - prog) * 0.85))
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(ring_col, max(2.0, 7.0 * (1.0 - prog))))
+            p.drawEllipse(QPointF(ox, oy), rad, rad)
+
+        # --- Arcade Particles ---
+        p.setPen(Qt.NoPen)
+        for pt in ctrl.particles:
+            ratio = max(0.0, min(1.0, pt.life / max(0.01, pt.max_life)))
+            col = QColor(pt.color)
+            col.setAlphaF(ratio * 0.92)
+            p.setBrush(col)
+            r = max(1.5, pt.size * (0.45 + 0.55 * ratio))
+            p.drawEllipse(QPointF(pt.x * w, pt.y * h), r, r)
+
+        # --- Floating Callout Texts (+score, 💖 +1 HP, ❄️ SLOW, 💣 ALL CLEAR) ---
+        for ft in ctrl.floating_texts:
+            alpha = min(1.0, ft.life / max(0.01, ft.max_life * 0.45))
+            font_sz = max(10, int(12 * ft.scale))
+            p.setFont(QFont("Segoe UI", font_sz, QFont.Bold))
+            fx, fy = ft.x * w, ft.y * h
+            box = QRectF(fx - 130, fy - 16, 260, 32)
+            # Subtle shadow for legibility on both light & dark themes
+            sh = QColor("#000000" if self._is_dark() else "#FFFFFF")
+            sh.setAlphaF(alpha * 0.55)
+            p.setPen(sh)
+            p.drawText(box.translated(1.0, 1.0), Qt.AlignCenter, ft.text)
+            col = QColor(ft.color)
+            col.setAlphaF(alpha)
+            p.setPen(col)
+            p.drawText(box, Qt.AlignCenter, ft.text)
+
+        p.restore()
+
+        # --- Environmental Border & Vignette FX ---
+        self._draw_env_fx(p, ctrl, w, h)
+
+        # --- Prominent In-Canvas Arcade HUD (Ruby Hearts + Shields + Wave + Timers) ---
+        self._draw_arcade_hud(p, ctrl, w, h)
+
+        # --- Centered Wave Banner ---
+        if ctrl.wave_banner_timer > 0.0:
+            alpha = min(1.0, ctrl.wave_banner_timer / 0.45)
+            bw, bh = 164.0, 38.0
+            bx, by = (w - bw) / 2.0, h * 0.24
+            bg = QColor("#1C1C1E" if not self._is_dark() else "#F2F2F7")
+            bg.setAlphaF(0.78 * alpha)
+            fg = QColor("#FFFFFF" if not self._is_dark() else "#1C1C1E")
+            fg.setAlphaF(alpha)
+            p.setPen(Qt.NoPen)
+            p.setBrush(bg)
+            p.drawRoundedRect(QRectF(bx, by, bw, bh), 19, 19)
+            p.setPen(fg)
+            p.setFont(QFont("Segoe UI", 13, QFont.Bold))
+            p.drawText(QRectF(bx, by, bw, bh), Qt.AlignCenter, f"WAVE {ctrl.wave}")
 
         if self.countdown_text:
             overlay_col = QColor(self.tokens.bg_main)
@@ -107,6 +202,132 @@ class _GameCanvas(QWidget):
             p.setFont(QFont("Segoe UI", 22, QFont.Bold))
             p.drawText(QRectF(0, 0, w, h), Qt.AlignCenter, self.countdown_text)
 
+    def _draw_env_fx(self, p: QPainter, ctrl: BaseGameController, w: float, h: float) -> None:
+        inset = QRectF(3.5, 3.5, w - 7.0, h - 7.0)
+        rad = max(4.0, self.tokens.radius_px - 2.0)
+        if ctrl.slow_time_remaining > 0.0:
+            ice = QColor("#38BDF8")
+            ice.setAlphaF(0.55)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(ice, 4.5))
+            p.drawRoundedRect(inset, rad, rad)
+        if ctrl.fever_time_remaining > 0.0 or ctrl.combo >= 10:
+            gold = QColor("#F59E0B")
+            gold.setAlphaF(0.50 if ctrl.fever_time_remaining > 0.0 else 0.30)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(gold, 3.5))
+            p.drawRoundedRect(inset.adjusted(2, 2, -2, -2), rad, rad)
+        if ctrl.heal_flash_timer > 0.0:
+            a = min(1.0, ctrl.heal_flash_timer / 0.45)
+            heal_col = QColor("#34C759")
+            heal_col.setAlphaF(0.16 * a)
+            p.setPen(Qt.NoPen)
+            p.setBrush(heal_col)
+            p.drawRect(QRectF(0, 0, w, h))
+        if ctrl.shield_flash_timer > 0.0:
+            a = min(1.0, ctrl.shield_flash_timer / 0.40)
+            sh_col = QColor("#0A84FF")
+            sh_col.setAlphaF(0.18 * a)
+            p.setPen(Qt.NoPen)
+            p.setBrush(sh_col)
+            p.drawRect(QRectF(0, 0, w, h))
+        if ctrl.damage_flash_timer > 0.0:
+            a = min(1.0, ctrl.damage_flash_timer / 0.45)
+            dmg_fill = QColor("#FF3B30")
+            dmg_fill.setAlphaF(0.22 * a)
+            p.setPen(Qt.NoPen)
+            p.setBrush(dmg_fill)
+            p.drawRect(QRectF(0, 0, w, h))
+            dmg_border = QColor("#FF3B30")
+            dmg_border.setAlphaF(0.85 * a)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(dmg_border, 6.0))
+            p.drawRoundedRect(inset, rad, rad)
+
+    def _draw_heart(self, p: QPainter, cx: float, cy: float, size: float, filled: bool) -> None:
+        path = QPainterPath()
+        s = size * 0.5
+        path.moveTo(cx, cy + s * 0.85)
+        path.cubicTo(cx - s * 1.25, cy + s * 0.15, cx - s * 1.15, cy - s * 0.88, cx, cy - s * 0.25)
+        path.cubicTo(cx + s * 1.15, cy - s * 0.88, cx + s * 1.25, cy + s * 0.15, cx, cy + s * 0.85)
+        if filled:
+            p.setPen(QPen(QColor("#C81E1E"), 1.3))
+            p.setBrush(QColor("#FF3B30"))
+            p.drawPath(path)
+            # Glossy highlight dot
+            p.setPen(Qt.NoPen)
+            hi = QColor("#FFFFFF")
+            hi.setAlphaF(0.55)
+            p.setBrush(hi)
+            p.drawEllipse(QPointF(cx - s * 0.34, cy - s * 0.24), s * 0.20, s * 0.15)
+        else:
+            empty_pen = QColor("#8E8E93")
+            empty_pen.setAlphaF(0.45)
+            empty_fill = QColor("#8E8E93")
+            empty_fill.setAlphaF(0.10)
+            p.setPen(QPen(empty_pen, 1.2))
+            p.setBrush(empty_fill)
+            p.drawPath(path)
+
+    def _draw_arcade_hud(self, p: QPainter, ctrl: BaseGameController, w: float, _h: float) -> None:
+        dark = self._is_dark()
+        pill_bg = QColor("#1C1C1E" if dark else "#FFFFFF")
+        pill_bg.setAlphaF(0.84)
+        pill_border = QColor(self.tokens.border)
+
+        # --- Top-Left: Ruby-Red Vector Hearts + Shields ---
+        if ctrl.GAME_TYPE != "typing_race":
+            max_hp = max(1, ctrl.max_lives)
+            heart_step = 20.0
+            hp_w = 18.0 + max_hp * heart_step + (ctrl.shield_charges * 22.0)
+            hp_rect = QRectF(12.0, 10.0, hp_w, 30.0)
+            p.setPen(QPen(pill_border, 1.0))
+            p.setBrush(pill_bg)
+            p.drawRoundedRect(hp_rect, 15.0, 15.0)
+
+            pulse = 1.0
+            if ctrl.lives == 1 and not ctrl.is_over:
+                pulse = 1.0 + 0.16 * abs(math.sin(ctrl.elapsed_sec * 8.0))
+
+            hx = hp_rect.left() + 19.0
+            hy = hp_rect.center().y()
+            for i in range(max_hp):
+                is_filled = i < ctrl.lives
+                sz = 15.0 * (pulse if (is_filled and ctrl.lives == 1) else 1.0)
+                self._draw_heart(p, hx + i * heart_step, hy, sz, is_filled)
+
+            if ctrl.shield_charges > 0:
+                sx = hx + max_hp * heart_step + 4.0
+                p.setFont(QFont("Segoe UI", 11, QFont.Bold))
+                p.setPen(QColor("#0A84FF"))
+                for s_idx in range(ctrl.shield_charges):
+                    p.drawText(QRectF(sx + s_idx * 20.0 - 8, hy - 10, 20, 20), Qt.AlignCenter, "🛡")
+
+        # --- Top-Right: Wave + Active Power-Up Timer Pills ---
+        badges = [(f"WAVE {ctrl.wave}", "#007AFF" if not dark else "#0A84FF", "#FFFFFF")]
+        if ctrl.slow_time_remaining > 0.0:
+            badges.append((f"❄ {ctrl.slow_time_remaining:.1f}s", "#0EA5E9", "#FFFFFF"))
+        if ctrl.fever_time_remaining > 0.0:
+            badges.append((f"★ 2× {ctrl.fever_time_remaining:.1f}s", "#D97706", "#FFFFFF"))
+        elif ctrl.combo >= 10:
+            mult = "2×" if ctrl.combo >= 20 else "1.5×"
+            badges.append((f"🔥 {mult}", "#F59E0B", "#FFFFFF"))
+
+        p.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        fm = p.fontMetrics()
+        rx = w - 12.0
+        for text, bg_hex, fg_hex in badges:
+            bw = float(fm.horizontalAdvance(text)) + 18.0
+            rect = QRectF(rx - bw, 11.0, bw, 26.0)
+            bcol = QColor(bg_hex)
+            bcol.setAlphaF(0.90)
+            p.setPen(Qt.NoPen)
+            p.setBrush(bcol)
+            p.drawRoundedRect(rect, 13.0, 13.0)
+            p.setPen(QColor(fg_hex))
+            p.drawText(rect, Qt.AlignCenter, text)
+            rx -= bw + 6.0
+
     def _draw_race(self, p: QPainter, ctrl: TypingRaceGame, w: float, h: float) -> None:
         t = self.app_mgr.i18n.t
         track_left, track_w = 40.0, max(120.0, w - 80.0)
@@ -114,7 +335,7 @@ class _GameCanvas(QWidget):
             (t("game_race_player", kph=int(ctrl.current_speed_kph)), ctrl.player_progress, QColor(self.tokens.accent)),
             (t("game_race_ghost"), ctrl.ghost_progress, QColor(self.tokens.text_muted)),
         ]):
-            ly = 56.0 + idx * 68.0
+            ly = 62.0 + idx * 68.0
             p.setPen(QColor(self.tokens.text_secondary))
             p.setFont(QFont("Segoe UI", 10, QFont.DemiBold))
             p.drawText(QRectF(track_left, ly - 24, track_w, 20), Qt.AlignLeft, label)
@@ -136,39 +357,63 @@ class _GameCanvas(QWidget):
 
     def _draw_target_pill(self, p: QPainter, ctrl: BaseGameController, t: GameTarget, w: float, h: float) -> None:
         cx, cy = t.x * w, t.y * h
+        if t.shake_timer > 0.0:
+            cx += math.sin(t.shake_timer * 75.0) * 5.0
         is_locked = (ctrl.locked_target_id == t.target_id)
-        scale = t.scale if ctrl.GAME_TYPE == "balloon_pop" else 1.0
+        scale = t.scale if ctrl.GAME_TYPE == "balloon_pop" else (1.08 if t.is_boss else 1.0)
+        dark = self._is_dark()
 
         font_word = QFont("Segoe UI", int(13 * scale), QFont.Bold)
         font_gloss = QFont("Segoe UI", 9)
         p.setFont(font_word)
         fm = p.fontMetrics()
 
+        pu_meta = self.POWERUP_STYLE.get(t.powerup)
+        prefix_str = f"{pu_meta[0]} " if pu_meta else ("👑 " if t.is_boss else "")
+        prefix_w = fm.horizontalAdvance(prefix_str) if prefix_str else 0
+
         done_w = fm.horizontalAdvance(t.completed_part)
         cur_w = fm.horizontalAdvance(t.current_char)
         rem_w = fm.horizontalAdvance(t.remaining_part)
-        total_txt_w = done_w + cur_w + rem_w
+        total_txt_w = prefix_w + done_w + cur_w + rem_w
 
         p.setFont(font_gloss)
         gfm = p.fontMetrics()
         gloss_w = gfm.horizontalAdvance(t.meaning) if t.meaning else 0
 
-        box_w = max(82.0 * scale, float(max(total_txt_w, gloss_w)) + 26.0)
-        box_h = (52.0 if t.meaning else 38.0) * scale
+        box_w = max(86.0 * scale, float(max(total_txt_w, gloss_w)) + 28.0)
+        box_h = (54.0 if t.meaning else 40.0) * scale + (6.0 if t.is_boss else 0.0)
         # Clamp inside canvas horizontally so long words/translations NEVER clip at screen edges!
         cx = max(box_w / 2.0 + 8.0, min(w - box_w / 2.0 - 8.0, cx))
         rect = QRectF(cx - box_w / 2.0, cy - box_h / 2.0, box_w, box_h)
 
-        border_col = QColor(self.tokens.accent if is_locked else self.tokens.border)
-        p.setPen(QPen(border_col, 2.6 if is_locked else 1.2))
-        p.setBrush(QColor(self.tokens.accent_soft if is_locked else self.tokens.bg_elevated))
-        radius = (box_h / 2.0) if ctrl.GAME_TYPE == "balloon_pop" else 10.0
+        if t.is_boss:
+            border_col = QColor("#F59E0B" if not is_locked else "#D97706")
+            fill_col = QColor("#422006" if dark else "#FEF3C7")
+            pen_w = 3.0 if is_locked else 2.2
+        elif pu_meta:
+            border_col = QColor(pu_meta[1])
+            fill_col = QColor(pu_meta[3] if dark else pu_meta[2])
+            pen_w = 2.8 if is_locked else 2.0
+        else:
+            border_col = QColor(self.tokens.accent if is_locked else self.tokens.border)
+            fill_col = QColor(self.tokens.accent_soft if is_locked else self.tokens.bg_elevated)
+            pen_w = 2.6 if is_locked else 1.2
+
+        p.setPen(QPen(border_col, pen_w))
+        p.setBrush(fill_col)
+        radius = (box_h / 2.0) if ctrl.GAME_TYPE == "balloon_pop" else 11.0
         p.drawRoundedRect(rect, radius, radius)
 
         tx = cx - total_txt_w / 2.0
-        ty = cy + (fm.ascent() / 2.0) - (6.0 if t.meaning else 2.0)
+        ty = cy + (fm.ascent() / 2.0) - (7.0 if t.meaning else 3.0)
 
         p.setFont(font_word)
+        if prefix_str:
+            p.setPen(border_col)
+            p.drawText(int(tx), int(ty), prefix_str)
+            tx += prefix_w
+
         if t.completed_part:
             p.setPen(QColor(self.tokens.correct_fg))
             p.drawText(int(tx), int(ty), t.completed_part)
@@ -188,6 +433,19 @@ class _GameCanvas(QWidget):
             p.setFont(font_gloss)
             p.setPen(QColor(self.tokens.text_muted))
             p.drawText(QRectF(rect.left() + 4, ty + 3, rect.width() - 8, 16), Qt.AlignCenter, t.meaning)
+
+        # Boss mini progress bar along bottom edge
+        if t.is_boss and len(t.word) > 0:
+            prog = t.typed_len / float(len(t.word))
+            bar_w = rect.width() - 18.0
+            bar_x = rect.left() + 9.0
+            bar_y = rect.bottom() - 6.0
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#00000033" if not dark else "#FFFFFF33"))
+            p.drawRoundedRect(QRectF(bar_x, bar_y, bar_w, 3.5), 1.7, 1.7)
+            if prog > 0.0:
+                p.setBrush(QColor("#F59E0B"))
+                p.drawRoundedRect(QRectF(bar_x, bar_y, bar_w * prog, 3.5), 1.7, 1.7)
 
 
 class GamesHubScreen(QWidget):
@@ -260,8 +518,14 @@ class GamesHubScreen(QWidget):
         self.scope_combo.currentIndexChanged.connect(self._update_best_score_label)
 
         self.lbl_diff = QLabel()
-        self.diff_combo = make_adaptive_combo(self, 8)
-        self._diff_items = [("diff_auto", "auto"), ("diff_easy", "easy"), ("diff_normal", "normal"), ("diff_hard", "hard")]
+        self.diff_combo = make_adaptive_combo(self, 10)
+        self._diff_items = [
+            ("diff_auto", "auto"),
+            ("diff_easy", "easy"),
+            ("diff_normal", "normal"),
+            ("diff_hard", "hard"),
+            ("diff_expert", "expert"),
+        ]
         for _, code in self._diff_items:
             self.diff_combo.addItem("", code)
         self.diff_combo.currentIndexChanged.connect(self._update_best_score_label)
@@ -302,6 +566,7 @@ class GamesHubScreen(QWidget):
         for l in (self.hud_score, self.hud_combo, self.hud_acc, self.hud_speed, self.hud_lives, self.hud_time, self.hud_best):
             l.setStyleSheet("font-weight: 600;")
             h_row1.addWidget(l)
+        self.hud_lives.setStyleSheet("font-weight: 700; color: #FF3B30;")
         h_row1.addStretch(1)
 
         h_row2 = QHBoxLayout()
@@ -637,7 +902,7 @@ class GamesHubScreen(QWidget):
                 if hide_below
                 else f"{t('metric_cpm_fmt', val=0)} · {t('metric_wpm_fmt', val='0.0')}"
             )
-            self.hud_lives.setText(t("game_hud_lives", val="♥♥♥♥♥"))
+            self.hud_lives.setText(t("game_hud_lives", val="♥" * 5))
             self.hud_time.setText(t("game_hud_time", mm="00", ss="00"))
             return
         c = self.controller
@@ -650,7 +915,10 @@ class GamesHubScreen(QWidget):
             self.hud_speed.setText(f"{t('metric_cpm_fmt', val=int(round(live['cpm'])))} · {t('metric_wpm_fmt', val=f'{live['wpm']:.1f}')}")
         else:
             self.hud_speed.setText(t("speed_locked_95_msg"))
-        self.hud_lives.setText(t("game_hud_lives", val="♥" * max(0, c.lives)))
+        hearts_str = ("♥" * max(0, c.lives)) + ("♡" * max(0, c.max_lives - c.lives))
+        if c.shield_charges > 0:
+            hearts_str += " " + ("🛡" * c.shield_charges)
+        self.hud_lives.setText(f"{t('game_hud_lives', val=hearts_str)} · W{c.wave}")
         self.hud_time.setText(t("game_hud_time", mm=f"{sec // 60:02d}", ss=f"{sec % 60:02d}"))
 
     def _flush_partial_game_if_needed(self) -> None:

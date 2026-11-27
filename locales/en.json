@@ -545,5 +545,6 @@
   "an_finger_title": "Hand Balance & 8-Finger Error Analysis (Click a finger to drill!)",
   "an_hand_bal_fmt": "Left Hand: {l_acc}% ({l_ms} ms)   |   Right Hand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Finger Strengthening Drill",
-  "nav_proverbs": "3. Proverbs & Quotes"
+  "nav_proverbs": "3. Proverbs & Quotes",
+  "diff_expert": "Expert"
 }

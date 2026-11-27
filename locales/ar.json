@@ -545,5 +545,6 @@
   "an_finger_title": "توازن اليدين وتحليل الأصابع الثمانية (انقر للتدريب)",
   "an_hand_bal_fmt": "اليد اليسرى: {l_acc}% ({l_ms} ms)   |   اليد اليمنى: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "تقوية الإصبع",
-  "nav_proverbs": "3. أمثال واقتباسات"
+  "nav_proverbs": "3. أمثال واقتباسات",
+  "diff_expert": "خبير"
 }

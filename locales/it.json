@@ -545,5 +545,6 @@
   "an_finger_title": "Bilanciamento mani e analisi 8 dita (Clicca per allenare)",
   "an_hand_bal_fmt": "Mano sin.: {l_acc}% ({l_ms} ms)   |   Mano des.: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Potenziamento dito",
-  "nav_proverbs": "3. Proverbi e Citazioni"
+  "nav_proverbs": "3. Proverbi e Citazioni",
+  "diff_expert": "Esperto"
 }

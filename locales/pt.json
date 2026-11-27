@@ -545,5 +545,6 @@
   "an_finger_title": "Equilíbrio das mãos e análise de 8 dedos (Clique para treinar)",
   "an_hand_bal_fmt": "Mão esq.: {l_acc}% ({l_ms} ms)   |   Mão dir.: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Fortalecimento do dedo",
-  "nav_proverbs": "3. Provérbios e Citações"
+  "nav_proverbs": "3. Provérbios e Citações",
+  "diff_expert": "Especialista"
 }

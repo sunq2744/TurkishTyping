@@ -545,5 +545,6 @@
   "an_finger_title": "Équilibre des mains & analyse des 8 doigts (Cliquer pour entraîner)",
   "an_hand_bal_fmt": "Main gauche : {l_acc}% ({l_ms} ms)   |   Main droite : {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Renforcement du doigt",
-  "nav_proverbs": "3. Proverbes & Citations"
+  "nav_proverbs": "3. Proverbes & Citations",
+  "diff_expert": "Expert"
 }

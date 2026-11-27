@@ -20,19 +20,19 @@ class SpaceShooterGame(BaseGameController):
 
     def update_world(self, dt_sec: float) -> None:
         self.laser_beams = [(lx, ly, ttl - dt_sec) for lx, ly, ttl in self.laser_beams if ttl - dt_sec > 0]
-        self._spawn_cooldown -= dt_sec
+        eff_dt = self.effective_dt(dt_sec)
+        self._spawn_cooldown -= eff_dt
         if self._spawn_cooldown <= 0.0 and len(self.targets) < 5:
             lane = self.rng.randint(0, 4)
             x_pos = 0.15 + lane * 0.175
-            self.spawn_target(x=x_pos, y=0.06, speed=0.095, lane=lane)
-            self._spawn_cooldown = max(0.85, 1.9 / self.base_speed_factor())
+            self.spawn_target(x=x_pos, y=0.10, speed=0.088, lane=lane)
+            self._spawn_cooldown = max(0.95, 2.1 / self.base_speed_factor())
 
         survivors = []
         for t in self.targets:
-            t.y += t.speed * dt_sec
+            t.y += t.speed * eff_dt
             if t.y >= 0.88:
-                self.lives -= 1
-                self.combo = 0
+                self.take_damage(1, t.x, 0.86)
                 if self.locked_target_id == t.target_id:
                     self.locked_target_id = None
             else:

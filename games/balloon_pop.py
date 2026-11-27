@@ -21,18 +21,18 @@ class BalloonPopGame(BaseGameController):
         return (-target.y, -target.target_id)
 
     def update_world(self, dt_sec: float) -> None:
-        self._spawn_cooldown -= dt_sec
+        eff_dt = self.effective_dt(dt_sec)
+        self._spawn_cooldown -= eff_dt
         if self._spawn_cooldown <= 0.0 and len(self.targets) < 5:
             x_pos = self.rng.uniform(0.16, 0.84)
-            self.spawn_target(x=x_pos, y=0.90, speed=0.095)
-            self._spawn_cooldown = max(0.9, 2.0 / self.base_speed_factor())
+            self.spawn_target(x=x_pos, y=0.90, speed=0.086)
+            self._spawn_cooldown = max(1.0, 2.2 / self.base_speed_factor())
 
         survivors = []
         for t in self.targets:
-            t.y -= t.speed * dt_sec
-            if t.y <= 0.08:
-                self.lives -= 1
-                self.combo = 0
+            t.y -= t.speed * eff_dt
+            if t.y <= 0.12:
+                self.take_damage(1, t.x, 0.14)
                 if self.locked_target_id == t.target_id:
                     self.locked_target_id = None
             else:
