@@ -10,15 +10,16 @@ from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from core.turkish_text import tr_lower
 from core.typing_engine import TypingEngine
-from ui.themes.theme_manager import ThemeManager, ThemeTokens
+from ui.themes.theme_manager import ANIM_CARET_MS, ANIM_WORD_SLIDE_MS, ThemeManager, ThemeTokens, resolve_mono_font_family
 
 
 class _WordCarouselCanvas(QWidget):
     """
-    Renders the active Turkish word centered in a focal Apple squircle card with:
-    - Smooth animated caret pill (`110ms OutCubic`) gliding across characters
-    - Upcoming 2-3 word preview cards sliding in smoothly (`190ms OutExpo`)
-    - Previous completed word softly fading on the left
+    Linear-grade centered one-word carousel:
+    - Strictly centered focal word in crisp monospace font
+    - Smooth animated caret pill (`100ms OutCubic`, non-queuing) gliding across characters
+    - Upcoming 2-3 word previews sliding smoothly from right (`185ms OutCubic`)
+    - Previous completed word smoothly sliding left and fading out
     """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
@@ -29,26 +30,26 @@ class _WordCarouselCanvas(QWidget):
 
         self.tokens: ThemeTokens = ThemeManager.get_tokens("light")
         self.engine: Optional[TypingEngine] = None
-        self.font_family: str = "Segoe UI"
-        self.font_size: int = 26
+        self.font_family: str = resolve_mono_font_family()
+        self.font_size: int = 24
         self.animations_enabled: bool = True
 
         self._word_spans: List[Tuple[int, int, str]] = []
         self._last_word_idx: int = 0
         self._word_slide: float = 0.0
         self._word_anim = QVariantAnimation(self)
-        self._word_anim.setDuration(190)
+        self._word_anim.setDuration(ANIM_WORD_SLIDE_MS)
         self._word_anim.setStartValue(1.0)
         self._word_anim.setEndValue(0.0)
-        self._word_anim.setEasingCurve(QEasingCurve.OutExpo)
+        self._word_anim.setEasingCurve(QEasingCurve.OutCubic)
         self._word_anim.valueChanged.connect(self._on_word_slide)
 
-        # Smooth Caret horizontal interpolation (Monkeytype-inspired fluid glide)
+        # Smooth Caret horizontal interpolation (non-queuing fluid glide)
         self._caret_x: float = -1.0
         self._caret_w: float = 20.0
         self._caret_target_x: float = -1.0
         self._caret_anim = QVariantAnimation(self)
-        self._caret_anim.setDuration(95)
+        self._caret_anim.setDuration(ANIM_CARET_MS)
         self._caret_anim.setEasingCurve(QEasingCurve.OutCubic)
         self._caret_anim.valueChanged.connect(self._on_caret_step)
 
@@ -107,7 +108,7 @@ class _WordCarouselCanvas(QWidget):
 
         w = float(self.width())
         h = float(self.height())
-        cx = w * 0.40  # Slightly left-of-center so 2-3 upcoming words fit comfortably on the right!
+        cx = w * 0.50  # Strictly centered active word (Linear minimal focus)
         cy = h * 0.50
 
         w_idx = self.current_word_index()
@@ -116,39 +117,40 @@ class _WordCarouselCanvas(QWidget):
         typed_buf = self.engine.typed_buffer
         blocked_err = self.engine.blocked_on_error
 
-        focal_font = QFont(self.font_family, max(22, min(34, self.font_size + 4)), QFont.DemiBold)
-        side_font = QFont(self.font_family, max(14, min(20, self.font_size - 4)), QFont.Medium)
+        focal_font = QFont(self.font_family, max(20, min(32, self.font_size + 2)), QFont.DemiBold)
+        side_font = QFont(self.font_family, max(13, min(18, self.font_size - 5)), QFont.Medium)
         p.setFont(focal_font)
         fm = p.fontMetrics()
 
         tok_w = float(fm.horizontalAdvance(cur_tok))
-        card_w = max(140.0, tok_w + 52.0)
+        card_w = max(144.0, tok_w + 56.0)
         card_h = max(72.0, float(fm.height()) + 30.0)
-        slide_px = self._word_slide * 56.0
+        slide_px = self._word_slide * 64.0
         focal_rect = QRectF(cx - card_w / 2.0 + slide_px, cy - card_h / 2.0, card_w, card_h)
 
-        # Previous completed word on the left
+        # Previous completed word sliding left and fading out smoothly
         if w_idx > 0:
             prev_s, prev_e, prev_tok = self._word_spans[w_idx - 1]
             p.setFont(side_font)
             sfm = p.fontMetrics()
             pw = max(72.0, float(sfm.horizontalAdvance(prev_tok)) + 28.0)
-            ph = card_h * 0.72
+            ph = card_h * 0.70
             pr = QRectF(focal_rect.left() - 18.0 - pw, cy - ph / 2.0, pw, ph)
             if pr.right() > 10:
+                prev_alpha = max(0.25, 0.55 - (1.0 - self._word_slide) * 0.12)
                 bg = QColor(self.tokens.bg_elevated)
-                bg.setAlphaF(0.65)
+                bg.setAlphaF(prev_alpha)
                 bd = QColor(self.tokens.border)
-                bd.setAlphaF(0.65)
-                p.setPen(QPen(bd, 1.1))
+                bd.setAlphaF(prev_alpha)
+                p.setPen(QPen(bd, 1.0))
                 p.setBrush(bg)
-                p.drawRoundedRect(pr, 12, 12)
-                fg = QColor("#1D9A4B" if self.tokens.name == "light" else "#34C759")
-                fg.setAlphaF(0.65)
+                p.drawRoundedRect(pr, 8, 8)
+                fg = QColor(self.tokens.correct_fg)
+                fg.setAlphaF(prev_alpha + 0.15)
                 p.setPen(fg)
                 p.drawText(pr, Qt.AlignCenter, prev_tok)
 
-        # Upcoming 3 preview words on the right
+        # Upcoming 3 preview words sliding smoothly from the right
         right_cursor = focal_rect.right() + 18.0
         for step in (1, 2, 3):
             ni = w_idx + step
@@ -158,34 +160,29 @@ class _WordCarouselCanvas(QWidget):
             p.setFont(side_font)
             sfm = p.fontMetrics()
             nw = max(76.0, float(sfm.horizontalAdvance(ntok)) + 30.0)
-            nh = card_h * (0.76 if step == 1 else 0.68)
+            nh = card_h * (0.74 if step == 1 else 0.66)
             nr = QRectF(right_cursor, cy - nh / 2.0, nw, nh)
             if nr.left() > w - 12:
                 break
-            alpha = max(0.24, 0.84 - (step - 1) * 0.26)
+            alpha = max(0.22, 0.80 - (step - 1) * 0.26)
             bg = QColor(self.tokens.bg_elevated)
             bg.setAlphaF(alpha)
             bd = QColor(self.tokens.border)
             bd.setAlphaF(alpha)
-            p.setPen(QPen(bd, 1.1))
+            p.setPen(QPen(bd, 1.0))
             p.setBrush(bg)
-            p.drawRoundedRect(nr, 12, 12)
+            p.drawRoundedRect(nr, 8, 8)
             fg = QColor(self.tokens.text_secondary)
             fg.setAlphaF(alpha)
             p.setPen(fg)
             p.drawText(nr, Qt.AlignCenter, ntok)
             right_cursor = nr.right() + 14.0
 
-        # Ambient shadow + Focal Card
-        sh = QColor(0, 0, 0, 18 if self.tokens.name == "light" else 52)
-        p.setPen(Qt.NoPen)
-        p.setBrush(sh)
-        p.drawRoundedRect(focal_rect.adjusted(0, 4, 0, 4), 18, 18)
-
+        # Crisp Linear Focal Card (no heavy drop shadow, clean 1.6px border)
         b_col = QColor(self.tokens.error_fg if blocked_err else self.tokens.accent)
-        p.setPen(QPen(b_col, 2.4))
+        p.setPen(QPen(b_col, 1.8))
         p.setBrush(QColor(self.tokens.bg_surface))
-        p.drawRoundedRect(focal_rect, 16, 16)
+        p.drawRoundedRect(focal_rect, 10, 10)
 
         # Measure each char in focal word & compute Smooth Caret position
         p.setFont(focal_font)
@@ -206,10 +203,13 @@ class _WordCarouselCanvas(QWidget):
                 target_caret_w = cw
             run_x += cw
         if at_space:
-            target_caret_x = run_x + 4.0
+            target_caret_x = run_x + 6.0
             target_caret_w = 18.0
-
-        if self._caret_x < 0.0 or not self.animations_enabled:
+            # Place space pill cleanly to the right of the completed word without overlapping the last letter
+            self._caret_anim.stop()
+            self._caret_x = target_caret_x
+            self._caret_target_x = target_caret_x
+        elif self._caret_x < 0.0 or not self.animations_enabled:
             self._caret_x = target_caret_x
             self._caret_target_x = target_caret_x
         elif abs(target_caret_x - self._caret_target_x) > 0.5:
@@ -280,12 +280,13 @@ class WordCarouselWidget(QFrame):
         self,
         theme_code: str,
         meaning_mode: str = "en",
-        font_family: str = "Segoe UI",
+        font_family: str = "",
         font_size: int = 24,
         animations: bool = True,
     ) -> None:
         self.canvas.tokens = ThemeManager.get_tokens(theme_code)
-        self.canvas.font_family = font_family
+        # Always prefer crisp monospace typography in typing practice area
+        self.canvas.font_family = resolve_mono_font_family() if (not font_family or font_family == "Segoe UI") else font_family
         self.canvas.font_size = font_size
         self.canvas.animations_enabled = animations
         self.meaning_mode = meaning_mode

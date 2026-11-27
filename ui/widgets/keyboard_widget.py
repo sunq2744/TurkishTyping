@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 from core.keyboard_engine import KeyboardEngine, KeyRequirement
 from core.mastery_engine import MASTERY_BADGES, evaluate_accuracy_color_level
 from core.turkish_text import tr_lower
-from ui.themes.theme_manager import FINGER_PALETTE, ThemeManager, ThemeTokens
+from ui.themes.theme_manager import ANIM_KEY_FEEDBACK_MS, FINGER_PALETTE, ThemeManager, ThemeTokens
 
 
 class KeyboardWidget(QWidget):
@@ -56,11 +56,16 @@ class KeyboardWidget(QWidget):
         self._flash_key_id: Optional[str] = None
         self._flash_is_correct: bool = True
         self._wrong_key_id: Optional[str] = None    # Actually pressed wrong key flashes red!
+        self._pressed_key_id: Optional[str] = None  # Crisp 50ms physical keycap depression
         self._flash_timer = QTimer(self)
         self._flash_timer.setSingleShot(True)
         self._flash_timer.timeout.connect(self._clear_flash)
+        self._press_timer = QTimer(self)
+        self._press_timer.setSingleShot(True)
+        self._press_timer.timeout.connect(self._clear_press)
 
-        # Always-ON smooth rainbow border animation timer (runs while visible with an active target key)
+        # Smooth rainbow border animation timer (automatically paused in lightweight/off animation mode)
+        self.animations_enabled: bool = True
         self._rainbow_phase: float = 0.0
         self._rainbow_timer = QTimer(self)
         self._rainbow_timer.setInterval(35)
@@ -71,7 +76,8 @@ class KeyboardWidget(QWidget):
 
     def _sync_rainbow_timer(self) -> None:
         want = (
-            self.isVisible()
+            self.animations_enabled
+            and self.isVisible()
             and bool(self.next_target_char)
             and not self.dashboard_full_active
             and self.blind_level in (1, 2, 3)
@@ -117,6 +123,7 @@ class KeyboardWidget(QWidget):
         mastery_color_transparency: Optional[int] = None,
         mastery_color_opacity: Optional[int] = None,
         mastery_color_saturation: Optional[int] = None,
+        animations_enabled: Optional[bool] = None,
     ) -> None:
         if physical_type is not None:
             self.physical_type = physical_type
@@ -144,6 +151,8 @@ class KeyboardWidget(QWidget):
         if show_finger_guide is not None:
             self.show_finger_guide = bool(show_finger_guide)
             self.finger_guide_style = "classic" if self.show_finger_guide else "off"
+        if animations_enabled is not None:
+            self.animations_enabled = bool(animations_enabled)
         self.setVisible(self.color_mode != "hidden" and self.blind_level != 4)
         self._sync_rainbow_timer()
         self.update()
@@ -183,9 +192,18 @@ class KeyboardWidget(QWidget):
             w_req = self.kb.resolve_target_char(typed_char, self.physical_type)
             if w_req and w_req.key_id != self._flash_key_id:
                 self._wrong_key_id = w_req.key_id
+        # Crisp 50ms physical keycap depression on whichever key was actually pressed
+        pressed_id = self._wrong_key_id or self._flash_key_id
+        if pressed_id:
+            self._pressed_key_id = pressed_id
+            self._press_timer.start(ANIM_KEY_FEEDBACK_MS)
         if self._flash_key_id or self._wrong_key_id:
-            self._flash_timer.start(170 if is_correct else 260)
+            self._flash_timer.start(140 if is_correct else 220)
             self.update()
+
+    def _clear_press(self) -> None:
+        self._pressed_key_id = None
+        self.update()
 
     def _clear_flash(self) -> None:
         self._flash_key_id = None
@@ -371,8 +389,9 @@ class KeyboardWidget(QWidget):
 
         painter.setPen(QPen(border_color, border_w))
         painter.setBrush(bg_color)
-        radius = max(5.0, min(9.0, row_h * 0.20))
-        painter.drawRoundedRect(rect, radius, radius)
+        radius = max(4.5, min(7.5, row_h * 0.16))
+        draw_rect = rect.translated(0.0, 1.5) if self._pressed_key_id == kid else rect
+        painter.drawRoundedRect(draw_rect, radius, radius)
 
         if k.get("home_bump"):
             bump_pen = QPen(QColor(self.tokens.text_primary if is_in_scope else self.tokens.text_muted), 1.8)

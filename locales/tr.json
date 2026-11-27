@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Sol El: %{l_acc} ({l_ms} ms)   |   Sağ El: %{r_acc} ({r_ms} ms)",
   "an_finger_drill_prefix": "Parmak Güçlendirme Alıştırması",
   "nav_proverbs": "3. Atasözü ve İfadeler",
-  "diff_expert": "Uzman"
+  "diff_expert": "Uzman",
+  "nav_collapse_tip": "Kenar Çubuğunu Daralt / Genişlet",
+  "btn_focus_mode": "Odak Modu",
+  "lbl_anim_mode": "Animasyon Modu",
+  "anim_full": "Tam (Akıcı 60FPS)",
+  "anim_lightweight": "Hafif (Düşük Sistem)",
+  "anim_off": "Kapalı (Anında)",
+  "theme_toggle_tip": "Açık / Koyu Tema Değiştir"
 }

@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Linkerhand: {l_acc}% ({l_ms} ms)   |   Rechterhand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Vingerversterkingsoefening",
   "nav_proverbs": "3. Spreekwoorden & Citaten",
-  "diff_expert": "Expert"
+  "diff_expert": "Expert",
+  "nav_collapse_tip": "Zijbalk inklappen / uitklappen",
+  "btn_focus_mode": "Focusmodus",
+  "lbl_anim_mode": "Animatiemodus",
+  "anim_full": "Volledig (Vloeiend 60FPS)",
+  "anim_lightweight": "Lichtgewicht (Lichte pc)",
+  "anim_off": "Uit (Direct)",
+  "theme_toggle_tip": "Licht / donker thema wisselen"
 }

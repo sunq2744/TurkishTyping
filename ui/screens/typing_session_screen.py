@@ -5,16 +5,18 @@ from __future__ import annotations
 import time
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QSlider,
     QStackedWidget,
@@ -26,6 +28,7 @@ from core.lesson_generator import GeneratedLesson
 from core.session_manager import AppSessionManager
 from core.turkish_text import tr_lower
 from core.typing_engine import SessionMetrics, TypingEngine
+from ui.themes.theme_manager import ANIM_RESULT_MS
 from ui.widgets.gaze_drill_widget import GazeKeyDrillWidget
 from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.numpad_widget import NumpadWidget
@@ -49,6 +52,7 @@ class TypingSessionScreen(QWidget):
     requestNextLesson = Signal()
     requestAdvanceStageActivity = Signal(int, str)
     soundStateChanged = Signal()
+    focusModeChanged = Signal(bool)
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -140,14 +144,14 @@ class TypingSessionScreen(QWidget):
 
         self.fg_opacity_slider = QSlider(Qt.Horizontal)
         self.fg_opacity_slider.setRange(0, 90)
-        self.fg_opacity_slider.setFixedWidth(78)
+        self.fg_opacity_slider.setFixedWidth(58)
         self.fg_opacity_slider.setFocusPolicy(Qt.NoFocus)
         self.fg_opacity_slider.valueChanged.connect(self._on_fg_transparency_changed)
 
         self.meaning_wrap = QWidget()
         mw_row = QHBoxLayout(self.meaning_wrap)
         mw_row.setContentsMargins(0, 0, 0, 0)
-        mw_row.setSpacing(4)
+        mw_row.setSpacing(3)
         self.meaning_lbl = QLabel()
         self.meaning_group = QButtonGroup(self)
         self.meaning_group.setExclusive(True)
@@ -157,6 +161,7 @@ class TypingSessionScreen(QWidget):
             b = QPushButton()
             b.setCheckable(True)
             b.setFocusPolicy(Qt.NoFocus)
+            b.setStyleSheet("padding: 4px 7px; font-size: 12px;")
             b.clicked.connect(lambda _checked=False, c=code: self._set_meaning_mode(c))
             self.meaning_btns[code] = b
             self.meaning_group.addButton(b)
@@ -173,6 +178,11 @@ class TypingSessionScreen(QWidget):
         self.btn_sound_mute.setFocusPolicy(Qt.NoFocus)
         self.btn_sound_mute.clicked.connect(self._toggle_session_sound)
 
+        self.btn_focus_mode = QPushButton()
+        self.btn_focus_mode.setCheckable(True)
+        self.btn_focus_mode.setFocusPolicy(Qt.NoFocus)
+        self.btn_focus_mode.clicked.connect(self._toggle_focus_mode)
+
         self.btn_restart = QPushButton()
         self.btn_restart.setFocusPolicy(Qt.NoFocus)
         self.btn_restart.clicked.connect(self.retry_same_lesson)
@@ -186,6 +196,7 @@ class TypingSessionScreen(QWidget):
         row2.addWidget(self.fg_opacity_slider)
         row2.addWidget(self.meaning_wrap)
         row2.addStretch(1)
+        row2.addWidget(self.btn_focus_mode)
         row2.addWidget(self.btn_sound_mute)
         row2.addWidget(self.blind_combo)
         row2.addWidget(self.btn_restart)
@@ -194,6 +205,14 @@ class TypingSessionScreen(QWidget):
         tb_col.addLayout(row1)
         tb_col.addLayout(row2)
         root.addWidget(top_bar)
+
+        # Hairline Linear live progress bar
+        self.session_progress_bar = QProgressBar()
+        self.session_progress_bar.setObjectName("SessionHairlineProgress")
+        self.session_progress_bar.setRange(0, 1000)
+        self.session_progress_bar.setValue(0)
+        self.session_progress_bar.setTextVisible(False)
+        root.addWidget(self.session_progress_bar)
 
         # --- Pause / Warning Banner ---
         self.banner_lbl = QLabel("")
@@ -308,6 +327,7 @@ class TypingSessionScreen(QWidget):
         t = self.app_mgr.i18n.t
         self.btn_back.setText(f"← {t('btn_back')}")
         self.btn_finger_guide.setText(t("finger_guide_btn"))
+        self.btn_focus_mode.setText(t("btn_focus_mode"))
         self.fg_style_combo.blockSignals(True)
         for idx, (k, _) in enumerate(self._fg_style_items):
             self.fg_style_combo.setItemText(idx, t(k))
@@ -468,9 +488,12 @@ class TypingSessionScreen(QWidget):
         self.blind_combo.blockSignals(False)
 
         theme_code = s.get("theme", "light")
+        anim_mode = str(s.get("animation_mode", "full"))
+        anim_on = bool(s.get("animations", True)) and anim_mode != "off"
+        anim_full = anim_on and anim_mode == "full"
         self.gaze_widget.apply_theme(
             theme_code=theme_code,
-            animations=bool(s.get("animations", True)),
+            animations=anim_on,
             physical_type=s.get("physical_keyboard", "ansi"),
         )
         self.display_widget.apply_preferences(
@@ -488,7 +511,7 @@ class TypingSessionScreen(QWidget):
             meaning_mode=m_mode,
             font_family=s.get("font_family", "Segoe UI"),
             font_size=int(s.get("font_size", 22)),
-            animations=bool(s.get("animations", True)),
+            animations=anim_on,
         )
         cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
         self.keyboard_widget.set_theme(theme_code)
@@ -504,6 +527,7 @@ class TypingSessionScreen(QWidget):
             finger_guide_transparency=fg_trans,
             mastery_color_opacity=m_op,
             mastery_color_saturation=m_sat,
+            animations_enabled=anim_full,
         )
         self.keyboard_widget.set_state(
             char_stats_map=cmap,
@@ -550,6 +574,10 @@ class TypingSessionScreen(QWidget):
         self.btn_sound_mute.setChecked(not muted)
         self.btn_sound_mute.setText(f"🔇 {t('sound_muted_lbl')}" if muted else f"🔊 {t('sound_on_lbl')}")
         self.btn_sound_mute.blockSignals(False)
+
+    def _toggle_focus_mode(self) -> None:
+        self.focusModeChanged.emit(self.btn_focus_mode.isChecked())
+        self.setFocus()
 
     def _toggle_session_sound(self) -> None:
         muted = not bool(self.app_mgr.settings.get("sound_muted", False))
@@ -875,6 +903,7 @@ class TypingSessionScreen(QWidget):
         unlock_acc = float(s.get("speed_unlock_accuracy", 95.0))
 
         if not self.engine:
+            self.session_progress_bar.setValue(0)
             self.lbl_prog.setText(t("metric_progress_fmt", pct="0.00"))
             self.lbl_acc.setText(t("metric_acc_fmt", val="100.00"))
             if hide_below:
@@ -891,6 +920,7 @@ class TypingSessionScreen(QWidget):
         m = self.engine.get_metrics()
         tot_len = max(1, len(self.engine.target_text))
         pct = (self.engine.cursor / tot_len) * 100.0
+        self.session_progress_bar.setValue(int(round(pct * 10.0)))
         self.lbl_prog.setText(f"{t('metric_progress_fmt', pct=f'{pct:.2f}')} ({self.engine.cursor}/{tot_len})")
         self.lbl_acc.setText(t("metric_acc_fmt", val=f"{m.keystroke_accuracy:.2f}"))
 
@@ -1006,6 +1036,18 @@ class TypingSessionScreen(QWidget):
         }
         self._render_result_labels(self._last_result_payload)
         self.result_card.setVisible(True)
+        anim_mode = str(self.app_mgr.settings.get("animation_mode", "full"))
+        if bool(self.app_mgr.settings.get("animations", True)) and anim_mode == "full":
+            eff = QGraphicsOpacityEffect(self.result_card)
+            self.result_card.setGraphicsEffect(eff)
+            anim = QPropertyAnimation(eff, b"opacity", self.result_card)
+            anim.setDuration(ANIM_RESULT_MS)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.setEasingCurve(QEasingCurve.OutCubic)
+            anim.finished.connect(lambda: self.result_card.setGraphicsEffect(None))
+            self._result_fade_anim = anim
+            anim.start()
         self.setFocus()
 
     def _render_result_labels(self, payload: Dict) -> None:

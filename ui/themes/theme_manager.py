@@ -1,9 +1,25 @@
-"""Apple macOS-inspired Light & Dark themes with refined surfaces, borderless sidebar, hairline dividers, and silky controls."""
+"""Linear-inspired Premium Design System: Centralized Dark & Light Tokens, Typography, Motion & QSS."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Dict
+
+
+# Centralized Motion Timings (ms) — fast, restrained, Linear-grade easing
+ANIM_KEY_FEEDBACK_MS = 50
+ANIM_BUTTON_MS = 90
+ANIM_HOVER_MS = 120
+ANIM_CARET_MS = 100
+ANIM_WORD_SLIDE_MS = 185
+ANIM_SIDEBAR_MS = 200
+ANIM_PAGE_MS = 220
+ANIM_POPUP_MS = 175
+ANIM_RESULT_MS = 360
+
+UI_FONT_STACK = "'Inter', 'Pretendard', 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'Malgun Gothic', sans-serif"
+MONO_FONT_FAMILY = "JetBrains Mono"
+MONO_FONT_FALLBACKS = ("JetBrains Mono", "Cascadia Code", "Consolas", "D2Coding", "Courier New")
 
 
 @dataclass(frozen=True)
@@ -33,88 +49,88 @@ class ThemeTokens:
 
 
 LIGHT_MASTERY = {
-    "unlearned": "#EBEBF0",    # Soft Cool Gray (Never practiced)
-    "very_weak": "#F7A8A8",    # Pastel Rose (< 75%)
-    "weak": "#F9C69F",         # Pastel Peach (75% .. 84.99%)
-    "improving": "#D6C2F7",    # Pastel Lavender (85% .. 89.99%)
-    "normal": "#A5DFF8",       # Pastel Sky (90% .. 94.99%)
-    "proficient": "#9BC8FF",   # Pastel Periwinkle (95% .. 97.99%)
-    "mastered": "#7EB6FF",     # Pastel Azure (98% .. 100%)
+    "unlearned": "#ECEDF2",    # Neutral Slate Gray (Never practiced)
+    "very_weak": "#F5A3A3",    # Muted Rose (< 75%)
+    "weak": "#F6C296",         # Muted Amber (75% .. 84.99%)
+    "improving": "#CFC3F8",    # Muted Indigo-Lavender (85% .. 89.99%)
+    "normal": "#A8D5FA",       # Muted Sky (90% .. 94.99%)
+    "proficient": "#96BCFA",   # Muted Periwinkle (95% .. 97.99%)
+    "mastered": "#86DFAD",     # Muted Emerald (98% .. 100%)
 }
 
 DARK_MASTERY = {
-    "unlearned": "#2C2C2E",    # Apple Dark Gray 5 (Never practiced)
-    "very_weak": "#B85D60",    # Muted Pastel Rose (< 75%)
-    "weak": "#BA7E52",         # Muted Pastel Peach (75% .. 84.99%)
-    "improving": "#876EB8",    # Muted Pastel Lavender (85% .. 89.99%)
-    "normal": "#4C8FB3",       # Muted Pastel Sky (90% .. 94.99%)
-    "proficient": "#4A7FC4",   # Muted Pastel Periwinkle (95% .. 97.99%)
-    "mastered": "#3C7AE0",     # Muted Pastel Azure (98% .. 100%)
+    "unlearned": "#1D1F25",    # Linear Surface Gray (Never practiced)
+    "very_weak": "#8F4046",    # Restrained Crimson (< 75%)
+    "weak": "#92623D",         # Restrained Amber (75% .. 84.99%)
+    "improving": "#5E5499",    # Restrained Indigo (85% .. 89.99%)
+    "normal": "#3B6B8C",       # Restrained Slate-Blue (90% .. 94.99%)
+    "proficient": "#485E9E",   # Restrained Periwinkle (95% .. 97.99%)
+    "mastered": "#2D7A56",     # Restrained Emerald (98% .. 100%)
 }
 
 THEMES: Dict[str, ThemeTokens] = {
     "light": ThemeTokens(
         name="light",
-        bg_main="#F5F5F7",
-        bg_sidebar="#EFEFF4",
+        bg_main="#F7F8FA",
+        bg_sidebar="#F1F2F6",
         bg_surface="#FFFFFF",
-        bg_elevated="#F2F2F7",
-        text_primary="#1D1D1F",
-        text_secondary="#515154",
-        text_muted="#86868B",
-        accent="#007AFF",
-        accent_hover="#0066D6",
-        accent_soft="#DCEBFF",
-        border="#E5E5EA",
-        radius_px=16,
-        btn_radius_px=10,
-        btn_padding="7px 14px",
+        bg_elevated="#EBEDF2",
+        text_primary="#14151A",
+        text_secondary="#5B6070",
+        text_muted="#8A8F9E",
+        accent="#5E6AD2",
+        accent_hover="#4E5AC2",
+        accent_soft="#ECEEFE",
+        border="#E2E4EB",
+        radius_px=10,
+        btn_radius_px=7,
+        btn_padding="6px 12px",
         border_width_px=1,
-        correct_fg="#28CD41",
-        error_fg="#FF3B30",
-        error_bg="#FFEBEA",
-        key_inactive_bg="#F2F2F7",
-        key_inactive_fg="#AEAEB2",
+        correct_fg="#16A34A",
+        error_fg="#DC2626",
+        error_bg="#FEF2F2",
+        key_inactive_bg="#F1F2F6",
+        key_inactive_fg="#9CA1B0",
         mastery_colors=LIGHT_MASTERY,
     ),
     "dark": ThemeTokens(
         name="dark",
-        bg_main="#141416",
-        bg_sidebar="#19191B",
-        bg_surface="#1F1F22",
-        bg_elevated="#2C2C2E",
-        text_primary="#F5F5F7",
-        text_secondary="#AEAEB2",
-        text_muted="#8E8E93",
-        accent="#0A84FF",
-        accent_hover="#409CFF",
-        accent_soft="#173252",
-        border="#303034",
-        radius_px=16,
-        btn_radius_px=10,
-        btn_padding="7px 14px",
+        bg_main="#101114",
+        bg_sidebar="#121317",
+        bg_surface="#17181C",
+        bg_elevated="#23252C",
+        text_primary="#F2F3F5",
+        text_secondary="#9498A5",
+        text_muted="#6B7080",
+        accent="#818CF8",
+        accent_hover="#6366F1",
+        accent_soft="#22253E",
+        border="#2A2C34",
+        radius_px=10,
+        btn_radius_px=7,
+        btn_padding="6px 12px",
         border_width_px=1,
-        correct_fg="#30D158",
-        error_fg="#FF453A",
-        error_bg="#3A1D1D",
-        key_inactive_bg="#1A1A1D",
-        key_inactive_fg="#58585E",
+        correct_fg="#4ADE80",
+        error_fg="#F87171",
+        error_bg="#2E1A1D",
+        key_inactive_bg="#141519",
+        key_inactive_fg="#535766",
         mastery_colors=DARK_MASTERY,
     ),
 }
 
 FINGER_PALETTE: Dict[str, str] = {
-    "L_PINKY": "#FFE4B5",
-    "L_RING": "#FFD1A9",
-    "L_MIDDLE": "#C7F0DB",
-    "L_INDEX": "#CBE8FF",
-    "L_THUMB": "#E5E5EA",
-    "THUMB": "#E5E5EA",
-    "R_THUMB": "#E5E5EA",
-    "R_INDEX": "#D6DBFF",
-    "R_MIDDLE": "#C7F0DB",
-    "R_RING": "#FFD1A9",
-    "R_PINKY": "#FFE4B5",
+    "L_PINKY": "#FDE6C4",
+    "L_RING": "#FBD6B6",
+    "L_MIDDLE": "#C6F0DA",
+    "L_INDEX": "#C9E4FD",
+    "L_THUMB": "#E2E4EB",
+    "THUMB": "#E2E4EB",
+    "R_THUMB": "#E2E4EB",
+    "R_INDEX": "#D6DAFE",
+    "R_MIDDLE": "#C6F0DA",
+    "R_RING": "#FBD6B6",
+    "R_PINKY": "#FDE6C4",
 }
 
 
@@ -125,8 +141,22 @@ def normalize_theme_code(code: str) -> str:
     return "light"
 
 
+def resolve_mono_font_family() -> str:
+    """Pick the best available crisp monospace font on the user's OS (zero network)."""
+    try:
+        from PySide6.QtGui import QFontDatabase
+
+        avail = set(QFontDatabase.families())
+        for fam in MONO_FONT_FALLBACKS:
+            if fam in avail:
+                return fam
+    except Exception:
+        pass
+    return "Consolas"
+
+
 class ThemeManager:
-    """Builds clean Apple macOS-inspired QSS for Light and Dark themes."""
+    """Builds restrained, high-craft Linear-inspired QSS for Dark and Light themes."""
 
     @staticmethod
     def get_tokens(theme_code: str) -> ThemeTokens:
@@ -137,9 +167,9 @@ class ThemeManager:
         r = tokens.radius_px
         br = tokens.btn_radius_px
         is_dark = tokens.name == "dark"
-        hover_tint = "rgba(255, 255, 255, 0.06)" if is_dark else "rgba(0, 0, 0, 0.045)"
-        scroll_thumb = "rgba(255, 255, 255, 0.22)" if is_dark else "rgba(0, 0, 0, 0.18)"
-        scroll_hover = "rgba(255, 255, 255, 0.36)" if is_dark else "rgba(0, 0, 0, 0.32)"
+        hover_tint = "rgba(255, 255, 255, 0.05)" if is_dark else "rgba(20, 21, 26, 0.045)"
+        scroll_thumb = "rgba(255, 255, 255, 0.16)" if is_dark else "rgba(20, 21, 26, 0.16)"
+        scroll_hover = "rgba(255, 255, 255, 0.28)" if is_dark else "rgba(20, 21, 26, 0.28)"
         return f"""
         QMainWindow, QDialog {{
             background-color: {tokens.bg_main};
@@ -154,13 +184,18 @@ class ThemeManager:
         }}
         QWidget {{
             color: {tokens.text_primary};
-            font-family: 'SF Pro Display', 'Apple SD Gothic Neo', 'Pretendard', 'Segoe UI Variable', 'Segoe UI', 'Malgun Gothic', sans-serif;
+            font-family: {UI_FONT_STACK};
             font-size: 13px;
         }}
         QFrame#Sidebar {{
             background-color: {tokens.bg_sidebar};
             border: none;
             border-right: 1px solid {tokens.border};
+        }}
+        QFrame#TopContextBar {{
+            background-color: {tokens.bg_main};
+            border: none;
+            border-bottom: 1px solid {tokens.border};
         }}
         QFrame#Card, QGroupBox {{
             background-color: {tokens.bg_surface};
@@ -170,7 +205,7 @@ class ThemeManager:
         QFrame#OverlayCard {{
             background-color: {tokens.bg_surface};
             border: 1px solid {tokens.border};
-            border-radius: {r + 4}px;
+            border-radius: {r + 2}px;
         }}
         QPushButton {{
             background-color: {tokens.bg_surface};
@@ -183,13 +218,30 @@ class ThemeManager:
         }}
         QPushButton:hover {{
             background-color: {tokens.bg_elevated};
+            border-color: {tokens.border};
+        }}
+        QPushButton:pressed {{
+            background-color: {tokens.accent_soft};
+        }}
+        QPushButton#IconGhostBtn {{
+            background-color: transparent;
+            color: {tokens.text_secondary};
+            border: 1px solid transparent;
+            border-radius: 6px;
+            padding: 4px 6px;
+            min-height: 20px;
+        }}
+        QPushButton#IconGhostBtn:hover {{
+            background-color: {hover_tint};
+            color: {tokens.text_primary};
+            border-color: {tokens.border};
         }}
         QPushButton#NavBtn {{
             background-color: transparent;
             color: {tokens.text_secondary};
-            border: none;
-            border-radius: 10px;
-            padding: 8px 12px;
+            border: 1px solid transparent;
+            border-radius: 7px;
+            padding: 6px 10px;
             text-align: left;
             font-weight: 500;
         }}
@@ -198,16 +250,18 @@ class ThemeManager:
             color: {tokens.text_primary};
         }}
         QPushButton#NavBtn:checked {{
-            background-color: {tokens.accent_soft};
-            color: {tokens.accent};
+            background-color: {tokens.bg_elevated};
+            border: 1px solid {tokens.border};
+            color: {tokens.text_primary};
             font-weight: 600;
         }}
         QPushButton#ProfileBtn {{
             background-color: {tokens.bg_surface};
             color: {tokens.text_primary};
             border: 1px solid {tokens.border};
-            border-radius: 11px;
-            padding: 7px 12px;
+            border-radius: 7px;
+            padding: 6px 10px;
+            text-align: left;
             font-weight: 600;
         }}
         QPushButton#ProfileBtn:hover {{
@@ -216,16 +270,17 @@ class ThemeManager:
         QPushButton#PrimaryBtn {{
             background-color: {tokens.accent};
             color: #FFFFFF;
-            border: none;
+            border: 1px solid {tokens.accent};
             font-weight: 600;
         }}
         QPushButton#PrimaryBtn:hover {{
             background-color: {tokens.accent_hover};
+            border-color: {tokens.accent_hover};
         }}
         QPushButton#DangerBtn {{
             background-color: {tokens.error_bg};
             color: {tokens.error_fg};
-            border: none;
+            border: 1px solid {tokens.error_fg};
             font-weight: 600;
         }}
         QPushButton:checked {{
@@ -238,16 +293,16 @@ class ThemeManager:
             background-color: {tokens.bg_surface};
             color: {tokens.text_primary};
             border: 1px solid {tokens.border};
-            border-radius: 10px;
+            border-radius: 7px;
             padding: 5px 10px;
             min-height: 20px;
         }}
         QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPlainTextEdit:focus {{
-            border: 1.5px solid {tokens.accent};
+            border: 1px solid {tokens.accent};
         }}
         QListWidget::item {{
             padding: 6px 10px;
-            border-radius: 8px;
+            border-radius: 6px;
         }}
         QListWidget::item:selected {{
             background-color: {tokens.accent_soft};
@@ -258,7 +313,7 @@ class ThemeManager:
             background-color: {tokens.bg_surface};
             color: {tokens.text_primary};
             border: 1px solid {tokens.border};
-            border-radius: 10px;
+            border-radius: 8px;
             selection-background-color: {tokens.accent_soft};
             selection-color: {tokens.accent};
             padding: 4px;
@@ -267,15 +322,26 @@ class ThemeManager:
             background-color: {tokens.bg_elevated};
             color: {tokens.text_primary};
             border: none;
-            border-radius: 7px;
+            border-radius: 4px;
             text-align: center;
-            min-height: 14px;
+            min-height: 12px;
             font-size: 11px;
             font-weight: 600;
         }}
         QProgressBar::chunk {{
             background-color: {tokens.accent};
-            border-radius: 7px;
+            border-radius: 4px;
+        }}
+        QProgressBar#SessionHairlineProgress {{
+            background-color: {tokens.bg_elevated};
+            border: none;
+            border-radius: 2px;
+            min-height: 4px;
+            max-height: 4px;
+        }}
+        QProgressBar#SessionHairlineProgress::chunk {{
+            background-color: {tokens.accent};
+            border-radius: 2px;
         }}
         QTabWidget::pane {{
             border: 1px solid {tokens.border};
@@ -286,11 +352,11 @@ class ThemeManager:
         QTabBar::tab {{
             background: transparent;
             color: {tokens.text_secondary};
-            border: none;
-            padding: 8px 16px;
+            border: 1px solid transparent;
+            padding: 6px 14px;
             margin-right: 4px;
             margin-bottom: 4px;
-            border-radius: 10px;
+            border-radius: 7px;
             font-weight: 500;
         }}
         QTabBar::tab:hover {{
@@ -298,8 +364,9 @@ class ThemeManager:
             color: {tokens.text_primary};
         }}
         QTabBar::tab:selected {{
-            background: {tokens.accent_soft};
-            color: {tokens.accent};
+            background: {tokens.bg_elevated};
+            border-color: {tokens.border};
+            color: {tokens.text_primary};
             font-weight: 600;
         }}
         QSlider::groove:horizontal {{
@@ -312,21 +379,21 @@ class ThemeManager:
             border-radius: 2px;
         }}
         QSlider::handle:horizontal {{
-            background: #FFFFFF;
+            background: {tokens.text_primary};
             border: 1.5px solid {tokens.accent};
-            width: 14px;
-            height: 14px;
-            margin: -6px 0;
-            border-radius: 7px;
+            width: 12px;
+            height: 12px;
+            margin: -5px 0;
+            border-radius: 6px;
         }}
         QScrollBar:vertical {{
             background: transparent;
-            width: 8px;
+            width: 6px;
             margin: 2px;
         }}
         QScrollBar::handle:vertical {{
             background: {scroll_thumb};
-            border-radius: 4px;
+            border-radius: 3px;
             min-height: 28px;
         }}
         QScrollBar::handle:vertical:hover {{
@@ -339,12 +406,12 @@ class ThemeManager:
         }}
         QScrollBar:horizontal {{
             background: transparent;
-            height: 8px;
+            height: 6px;
             margin: 2px;
         }}
         QScrollBar::handle:horizontal {{
             background: {scroll_thumb};
-            border-radius: 4px;
+            border-radius: 3px;
             min-width: 28px;
         }}
         """

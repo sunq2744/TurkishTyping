@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "單指專項強化訓練",
   "nav_proverbs": "3. 諺語 · 名言 · 會話",
-  "diff_expert": "專家"
+  "diff_expert": "專家",
+  "nav_collapse_tip": "收合 / 展開側邊欄",
+  "btn_focus_mode": "專注模式",
+  "lbl_anim_mode": "動畫模式",
+  "anim_full": "完整 (流暢 60FPS)",
+  "anim_lightweight": "輕量 (低配備最佳化)",
+  "anim_off": "關閉 (即時切換)",
+  "theme_toggle_tip": "切換淺色 / 深色主題"
 }

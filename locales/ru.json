@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Левая рука: {l_acc}% ({l_ms} ms)   |   Правая рука: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Тренировка пальца",
   "nav_proverbs": "3. Пословицы и цитаты",
-  "diff_expert": "Эксперт"
+  "diff_expert": "Эксперт",
+  "nav_collapse_tip": "Свернуть / Развернуть боковую панель",
+  "btn_focus_mode": "Режим фокуса",
+  "lbl_anim_mode": "Режим анимации",
+  "anim_full": "Полный (Плавные 60FPS)",
+  "anim_lightweight": "Лёгкий (Для слабых ПК)",
+  "anim_off": "Выкл (Мгновенно)",
+  "theme_toggle_tip": "Переключить светлую / тёмную тему"
 }

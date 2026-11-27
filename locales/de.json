@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Linke Hand: {l_acc}% ({l_ms} ms)   |   Rechte Hand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Finger-Stärkungsübung",
   "nav_proverbs": "3. Sprichwörter & Zitate",
-  "diff_expert": "Experte"
+  "diff_expert": "Experte",
+  "nav_collapse_tip": "Seitenleiste ein-/ausklappen",
+  "btn_focus_mode": "Fokusmodus",
+  "lbl_anim_mode": "Animationsmodus",
+  "anim_full": "Voll (Flüssig 60FPS)",
+  "anim_lightweight": "Leichtgewicht (Ressourcenschonend)",
+  "anim_off": "Aus (Sofort)",
+  "theme_toggle_tip": "Helles / Dunkles Design wechseln"
 }

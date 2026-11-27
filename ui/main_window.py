@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Set
 
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QKeyEvent, QResizeEvent
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt
+from PySide6.QtGui import QFontMetrics, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -30,7 +30,8 @@ from ui.screens.home_and_curriculum import CurriculumScreen, HomeScreen, Proverb
 from ui.screens.profile_gate_screen import ProfileGateScreen
 from ui.screens.typing_session_screen import TypingSessionScreen
 from ui.screens.wordbook_and_settings import SettingsScreen, WordbookScreen
-from ui.themes.theme_manager import ThemeManager
+from ui.themes.icons import get_lucide_icon
+from ui.themes.theme_manager import ANIM_SIDEBAR_MS, ThemeManager
 
 
 class MainWindow(QMainWindow):
@@ -48,22 +49,50 @@ class MainWindow(QMainWindow):
         main_row.setContentsMargins(0, 0, 0, 0)
         main_row.setSpacing(0)
 
-        # --- Apple macOS-style Borderless Sidebar Navigation ---
+        # --- Linear-style Collapsible Sidebar with Lucide Linear Icons ---
+        self._sidebar_collapsed: bool = False
+        self._user_collapsed: bool = False
+        self._focus_mode: bool = False
+        self._active_screen_key: str = "home"
+        self._expanded_sidebar_w: int = 216
+
         self.sidebar = QFrame()
         self.sidebar.setObjectName("Sidebar")
-        self.sidebar.setMinimumWidth(180)
+        self.sidebar.setMinimumWidth(56)
         self.sidebar.setMaximumWidth(320)
-        self.sidebar.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+        self.sidebar.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         sb_layout = QVBoxLayout(self.sidebar)
-        sb_layout.setContentsMargins(12, 16, 12, 16)
+        sb_layout.setContentsMargins(8, 12, 8, 12)
         sb_layout.setSpacing(4)
 
-        self.brand_lbl = QLabel("Turkish Q Trainer")
-        self.brand_lbl.setWordWrap(True)
-        self.brand_lbl.setStyleSheet("font-size: 15px; font-weight: 700; padding: 4px 8px 10px 8px;")
-        sb_layout.addWidget(self.brand_lbl)
+        sb_hdr = QHBoxLayout()
+        sb_hdr.setContentsMargins(4, 0, 2, 8)
+        sb_hdr.setSpacing(4)
+        self.brand_lbl = QLabel("Turkish Q")
+        self.brand_lbl.setWordWrap(False)
+        self.brand_lbl.setStyleSheet("font-size: 14px; font-weight: 700; letter-spacing: -0.2px;")
+        self.btn_sidebar_toggle = QPushButton()
+        self.btn_sidebar_toggle.setObjectName("IconGhostBtn")
+        self.btn_sidebar_toggle.setFixedSize(28, 28)
+        self.btn_sidebar_toggle.setIconSize(QSize(16, 16))
+        self.btn_sidebar_toggle.setFocusPolicy(Qt.NoFocus)
+        self.btn_sidebar_toggle.clicked.connect(self.toggle_sidebar_collapsed)
+        sb_hdr.addWidget(self.brand_lbl, 1)
+        sb_hdr.addWidget(self.btn_sidebar_toggle)
+        sb_layout.addLayout(sb_hdr)
 
         self.nav_buttons: dict[str, QPushButton] = {}
+        self._nav_icon_map: dict[str, str] = {
+            "home": "home",
+            "curriculum": "curriculum",
+            "free": "free",
+            "proverbs": "proverbs",
+            "games": "games",
+            "test": "test",
+            "analytics": "analytics",
+            "wordbook": "wordbook",
+            "settings": "settings",
+        }
         nav_items = [
             ("home", "nav_home"),
             ("curriculum", "nav_curriculum"),
@@ -79,6 +108,7 @@ class MainWindow(QMainWindow):
             btn.setObjectName("NavBtn")
             btn.setCheckable(True)
             btn.setMinimumHeight(34)
+            btn.setIconSize(QSize(16, 16))
             btn.clicked.connect(lambda _c=False, k=key: self.switch_screen(k))
             btn._i18n_key = i18n_key  # type: ignore[attr-defined]
             self.nav_buttons[key] = btn
@@ -91,13 +121,15 @@ class MainWindow(QMainWindow):
         self.btn_sound_toggle.setObjectName("NavBtn")
         self.btn_sound_toggle.setCheckable(True)
         self.btn_sound_toggle.setMinimumHeight(34)
+        self.btn_sound_toggle.setIconSize(QSize(16, 16))
         self.btn_sound_toggle.clicked.connect(self._toggle_global_sound)
         sb_layout.addWidget(self.btn_sound_toggle)
 
         # Clickable Local User Profile Switcher Button
         self.btn_profile_switch = QPushButton()
         self.btn_profile_switch.setObjectName("ProfileBtn")
-        self.btn_profile_switch.setMinimumHeight(36)
+        self.btn_profile_switch.setMinimumHeight(34)
+        self.btn_profile_switch.setIconSize(QSize(16, 16))
         self.btn_profile_switch.clicked.connect(self.open_profile_manager)
         sb_layout.addWidget(self.btn_profile_switch)
 
@@ -105,13 +137,48 @@ class MainWindow(QMainWindow):
         self.btn_settings.setObjectName("NavBtn")
         self.btn_settings.setCheckable(True)
         self.btn_settings.setMinimumHeight(34)
+        self.btn_settings.setIconSize(QSize(16, 16))
         self.btn_settings._i18n_key = "nav_settings"  # type: ignore[attr-defined]
         self.btn_settings.clicked.connect(lambda: self.switch_screen("settings"))
         self.nav_buttons["settings"] = self.btn_settings
         sb_layout.addWidget(self.btn_settings)
 
-        # --- Stacked Screens ---
+        # Sidebar smooth width animation (200ms OutCubic, non-queuing)
+        self._sb_anim = QPropertyAnimation(self.sidebar, b"minimumWidth", self)
+        self._sb_anim.setDuration(ANIM_SIDEBAR_MS)
+        self._sb_anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._sb_anim.valueChanged.connect(lambda v: self.sidebar.setMaximumWidth(int(v)))
+
+        # --- Right Main Column: Compact Context Top Bar + Stacked Screens ---
+        right_col = QWidget()
+        right_layout = QVBoxLayout(right_col)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(0)
+
+        self.top_context_bar = QFrame()
+        self.top_context_bar.setObjectName("TopContextBar")
+        self.top_context_bar.setFixedHeight(40)
+        tb_row = QHBoxLayout(self.top_context_bar)
+        tb_row.setContentsMargins(16, 0, 16, 0)
+        tb_row.setSpacing(8)
+        self.ctx_title_lbl = QLabel("")
+        self.ctx_title_lbl.setStyleSheet("font-size: 13px; font-weight: 600;")
+        self.ctx_lang_lbl = QLabel("")
+        self.ctx_lang_lbl.setStyleSheet("font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;")
+        self.btn_quick_theme = QPushButton()
+        self.btn_quick_theme.setObjectName("IconGhostBtn")
+        self.btn_quick_theme.setFixedSize(28, 28)
+        self.btn_quick_theme.setIconSize(QSize(15, 15))
+        self.btn_quick_theme.setFocusPolicy(Qt.NoFocus)
+        self.btn_quick_theme.clicked.connect(self._toggle_quick_theme)
+        tb_row.addWidget(self.ctx_title_lbl)
+        tb_row.addStretch(1)
+        tb_row.addWidget(self.ctx_lang_lbl)
+        tb_row.addWidget(self.btn_quick_theme)
+        right_layout.addWidget(self.top_context_bar)
+
         self.stack = QStackedWidget()
+        right_layout.addWidget(self.stack, 1)
         self.profile_gate_screen = ProfileGateScreen(app_mgr, self)
         self.home_screen = HomeScreen(app_mgr, self)
         self.proverbs_screen = ProverbsScreen(app_mgr, self)
@@ -141,7 +208,7 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(w)
 
         main_row.addWidget(self.sidebar)
-        main_row.addWidget(self.stack, 1)
+        main_row.addWidget(right_col, 1)
 
         self._return_screen_key: str = "home"
         self._wire_signals()
@@ -186,13 +253,82 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
 
-    def resizeEvent(self, event: QResizeEvent) -> None:
-        # Size sidebar from real translated label widths (+ padding/border) so no label is ever clipped
-        bold = self.font(); bold.setBold(True); bold.setPointSizeF(bold.pointSizeF() + 0.5)
-        from PySide6.QtGui import QFontMetrics
+    def _compute_expanded_sidebar_width(self) -> int:
+        t = self.app_mgr.i18n.t
+        bold = self.font()
+        bold.setBold(True)
+        base_pt = bold.pointSizeF()
+        if base_pt > 0:
+            bold.setPointSizeF(base_pt + 0.5)
+        else:
+            bold.setPixelSize(14)
         fm = QFontMetrics(bold)
-        max_lbl_px = max((fm.horizontalAdvance(b.text()) for b in self.nav_buttons.values()), default=150)
-        self.sidebar.setFixedWidth(max(170, min(320, max_lbl_px + 66)))
+        max_lbl_px = max((fm.horizontalAdvance(t(getattr(b, "_i18n_key", ""))) for b in self.nav_buttons.values()), default=140)
+        return max(188, min(290, max_lbl_px + 72))
+
+    def _apply_sidebar_layout(self, animate: bool = False) -> None:
+        t = self.app_mgr.i18n.t
+        collapsed = self._sidebar_collapsed
+        self.brand_lbl.setVisible(not collapsed)
+        for key, btn in self.nav_buttons.items():
+            full_txt = t(getattr(btn, "_i18n_key", ""))
+            btn.setToolTip(full_txt)
+            btn.setText("" if collapsed else full_txt)
+        prof_name = self.app_mgr.active_profile["name"]
+        self.btn_profile_switch.setText("" if collapsed else prof_name)
+        self._sync_sound_button()
+
+        target_w = 56 if collapsed else self._compute_expanded_sidebar_width()
+        self._expanded_sidebar_w = self._compute_expanded_sidebar_width()
+        anim_mode = str(self.app_mgr.settings.get("animation_mode", "full"))
+        allow_anim = animate and bool(self.app_mgr.settings.get("animations", True)) and anim_mode == "full"
+        if allow_anim and self.isVisible():
+            self._sb_anim.stop()
+            self._sb_anim.setStartValue(self.sidebar.width())
+            self._sb_anim.setEndValue(target_w)
+            self._sb_anim.start()
+        else:
+            self._sb_anim.stop()
+            self.sidebar.setFixedWidth(target_w)
+
+    def toggle_sidebar_collapsed(self) -> None:
+        self._user_collapsed = not self._sidebar_collapsed
+        self._sidebar_collapsed = self._user_collapsed
+        self._apply_sidebar_layout(animate=True)
+
+    def set_focus_mode(self, enabled: bool) -> None:
+        self._focus_mode = bool(enabled)
+        in_gate = self._active_screen_key == "profile_gate"
+        self.sidebar.setVisible(not in_gate and not self._focus_mode)
+        self.top_context_bar.setVisible(not in_gate and not self._focus_mode)
+
+    def _toggle_quick_theme(self) -> None:
+        cur = self.app_mgr.settings.get("theme", "light")
+        nxt = "light" if cur == "dark" else "dark"
+        self.app_mgr.update_settings({"theme": nxt})
+        self.apply_theme_and_locale()
+
+    def _refresh_sidebar_icons(self) -> None:
+        tokens = ThemeManager.get_tokens(self.app_mgr.settings.get("theme", "light"))
+        self.btn_sidebar_toggle.setIcon(get_lucide_icon("sidebar_toggle", tokens.text_secondary, 16))
+        self.btn_profile_switch.setIcon(get_lucide_icon("user", tokens.text_secondary, 16))
+        self.btn_quick_theme.setIcon(
+            get_lucide_icon("theme_light" if tokens.name == "dark" else "theme_dark", tokens.text_secondary, 15)
+        )
+        for key, btn in self.nav_buttons.items():
+            icon_name = self._nav_icon_map.get(key, "home")
+            col = tokens.accent if btn.isChecked() else tokens.text_secondary
+            btn.setIcon(get_lucide_icon(icon_name, col, 16))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        # Auto-collapse sidebar to icon rail on compact widths (< 920px), restore on wider windows
+        auto_compact = event.size().width() < 920
+        desired = True if auto_compact else self._user_collapsed
+        if desired != self._sidebar_collapsed:
+            self._sidebar_collapsed = desired
+            self._apply_sidebar_layout(animate=False)
+        elif not self._sidebar_collapsed:
+            self.sidebar.setFixedWidth(self._compute_expanded_sidebar_width())
         super().resizeEvent(event)
 
     def _wire_signals(self) -> None:
@@ -222,6 +358,7 @@ class MainWindow(QMainWindow):
         self.session_screen.requestNextLesson.connect(lambda: self.switch_screen(self._return_screen_key))
         self.session_screen.requestAdvanceStageActivity.connect(self.launch_curriculum_activity)
         self.session_screen.soundStateChanged.connect(self._sync_sound_button)
+        self.session_screen.focusModeChanged.connect(self.set_focus_mode)
 
     def _run_onboarding(self) -> None:
         self.switch_screen("profile_gate")
@@ -252,11 +389,18 @@ class MainWindow(QMainWindow):
 
         t = self.app_mgr.i18n.t
         self.setWindowTitle(t("app_title"))
-        for btn in self.nav_buttons.values():
-            btn.setText(t(getattr(btn, "_i18n_key", "")))
-        self._sync_sound_button()
-        self.btn_profile_switch.setText(f"👤 {self.app_mgr.active_profile['name']}")
+        self.btn_sidebar_toggle.setToolTip(t("nav_collapse_tip"))
+        self.btn_quick_theme.setToolTip(t("theme_toggle_tip"))
         self.btn_profile_switch.setToolTip(t("profile_switch_tooltip"))
+        lang_code = self.app_mgr.i18n.current_lang.upper()
+        self.ctx_lang_lbl.setText(f"{lang_code} · TR-Q")
+        self.ctx_lang_lbl.setStyleSheet(
+            f"font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; "
+            f"background-color: {tokens.bg_elevated}; color: {tokens.text_secondary}; border: 1px solid {tokens.border};"
+        )
+        self._apply_sidebar_layout(animate=False)
+        self._refresh_sidebar_icons()
+        self._update_context_title()
 
         # Retranslate EVERY initialized screen immediately without requiring restart!
         for scr in self._screen_map.values():
@@ -265,20 +409,29 @@ class MainWindow(QMainWindow):
             elif hasattr(scr, "refresh"):
                 scr.refresh()
 
-        # Re-adjust sidebar width to fit newly translated navigation button labels
-        bold = self.font(); bold.setBold(True); bold.setPointSizeF(bold.pointSizeF() + 0.5)
-        from PySide6.QtGui import QFontMetrics
-        fm = QFontMetrics(bold)
-        max_lbl_px = max((fm.horizontalAdvance(b.text()) for b in self.nav_buttons.values()), default=150)
-        self.sidebar.setFixedWidth(max(170, min(320, max_lbl_px + 66)))
+    def _update_context_title(self) -> None:
+        t = self.app_mgr.i18n.t
+        key = self._active_screen_key
+        if key in self.nav_buttons:
+            self.ctx_title_lbl.setText(t(getattr(self.nav_buttons[key], "_i18n_key", "nav_home")))
+        elif key == "session":
+            self.ctx_title_lbl.setText(self.session_screen.session_title_raw or t("nav_curriculum"))
+        else:
+            self.ctx_title_lbl.setText(t("app_title"))
 
     def _sync_sound_button(self) -> None:
         t = self.app_mgr.i18n.t
+        tokens = ThemeManager.get_tokens(self.app_mgr.settings.get("theme", "light"))
         muted = bool(self.app_mgr.settings.get("sound_muted", False))
         self.app_mgr.sound.muted = muted
         self.btn_sound_toggle.blockSignals(True)
         self.btn_sound_toggle.setChecked(not muted)
-        self.btn_sound_toggle.setText(f"🔇 {t('sound_muted_lbl')}" if muted else f"🔊 {t('sound_on_lbl')}")
+        lbl = t("sound_muted_lbl") if muted else t("sound_on_lbl")
+        self.btn_sound_toggle.setToolTip(lbl)
+        self.btn_sound_toggle.setText("" if self._sidebar_collapsed else lbl)
+        self.btn_sound_toggle.setIcon(
+            get_lucide_icon("sound_off" if muted else "sound_on", tokens.text_muted if muted else tokens.accent, 16)
+        )
         self.btn_sound_toggle.blockSignals(False)
 
     def _toggle_global_sound(self) -> None:
@@ -296,14 +449,22 @@ class MainWindow(QMainWindow):
     def switch_screen(self, key: str) -> None:
         if key not in self._screen_map:
             return
-        self.sidebar.setVisible(key != "profile_gate")
+        self._active_screen_key = key
+        if key != "session" and self._focus_mode:
+            self._focus_mode = False
+        in_gate = key == "profile_gate"
+        self.sidebar.setVisible(not in_gate and not self._focus_mode)
+        self.top_context_bar.setVisible(not in_gate and not self._focus_mode)
         for k, btn in self.nav_buttons.items():
             btn.setChecked(k == key)
+        self._refresh_sidebar_icons()
+        self._update_context_title()
 
         target = self._screen_map[key]
         if hasattr(target, "refresh"):
             target.refresh()
         self.stack.setCurrentWidget(target)
+        self._update_context_title()
         target.setFocus()
 
     # ---------------- Launch Helpers ----------------

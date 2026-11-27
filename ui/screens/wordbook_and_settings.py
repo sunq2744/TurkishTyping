@@ -571,6 +571,17 @@ class SettingsScreen(QWidget):
         self.word_cnt_spin.setSingleStep(3)
         self.word_cnt_spin.valueChanged.connect(self._apply_changes)
 
+        self.lbl_anim_mode = QLabel()
+        self.anim_mode_combo = make_adaptive_combo(self, 16)
+        self._anim_mode_items = [
+            ("anim_full", "full"),
+            ("anim_lightweight", "lightweight"),
+            ("anim_off", "off"),
+        ]
+        for _, acode in self._anim_mode_items:
+            self.anim_mode_combo.addItem("", acode)
+        self.anim_mode_combo.currentIndexChanged.connect(self._apply_changes)
+
         self.chk_sfx = QCheckBox()
         self.chk_sfx.toggled.connect(self._apply_changes)
         self.chk_anim = QCheckBox()
@@ -696,6 +707,7 @@ class SettingsScreen(QWidget):
             (self.lbl_word_cnt, self.word_cnt_spin),
             (self.lbl_fg_op, self.fg_op_spin),
             (self.lbl_snd, self.key_snd_combo),
+            (self.lbl_anim_mode, self.anim_mode_combo),
             (self.lbl_m_op, self.m_op_wrap),
             (self.lbl_m_sat, self.m_sat_wrap),
         ]
@@ -741,6 +753,7 @@ class SettingsScreen(QWidget):
         self.lbl_m_op.setText(t("set_mastery_opacity"))
         self.lbl_m_sat.setText(t("set_mastery_saturation"))
         self.lbl_snd.setText(t("set_key_snd"))
+        self.lbl_anim_mode.setText(t("lbl_anim_mode"))
         self.pv_title_lbl.setText(t("set_preview_title"))
         for pb, k_i18n, _ in self.pv_row_btns:
             pb.setText(t(k_i18n))
@@ -754,6 +767,7 @@ class SettingsScreen(QWidget):
             (self.sent_trans_combo, self._str_items),
             (self.fg_style_combo, self._fg_items),
             (self.key_snd_combo, self._snd_items),
+            (self.anim_mode_combo, self._anim_mode_items),
         ]:
             cb.blockSignals(True)
             for idx, (k, _) in enumerate(items):
@@ -791,6 +805,7 @@ class SettingsScreen(QWidget):
             (self.sent_trans_combo, s.get("sentence_translation", "off")),
             (self.fg_style_combo, s.get("finger_guide_style", "natural")),
             (self.key_snd_combo, s.get("key_sound_theme", "silent")),
+            (self.anim_mode_combo, s.get("animation_mode", "full" if s.get("animations", True) else "off")),
         ]:
             idx = combo.findData(val)
             if idx >= 0:
@@ -869,6 +884,8 @@ class SettingsScreen(QWidget):
         sfx_on = self.chk_sfx.isChecked()
         fg_on = self.chk_fg.isChecked()
         sel_style = "classic" if fg_on else "off"
+        anim_mode = str(self.anim_mode_combo.currentData() or "full")
+        anim_bool = self.chk_anim.isChecked() and anim_mode != "off"
         self.app_mgr.update_settings({
             "ui_language": self.lang_combo.currentData(),
             "theme": self.theme_combo.currentData(),
@@ -892,7 +909,8 @@ class SettingsScreen(QWidget):
             "sfx_error": sfx_on,
             "sfx_game": sfx_on,
             "sfx_record": sfx_on,
-            "animations": self.chk_anim.isChecked(),
+            "animations": anim_bool,
+            "animation_mode": anim_mode,
             "show_finger_guide": fg_on,
             "game_show_keyboard": self.chk_game_kb.isChecked(),
             "game_show_hand": self.chk_game_hand.isChecked(),

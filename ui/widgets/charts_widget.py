@@ -90,17 +90,30 @@ class LineTrendChart(QWidget):
             pts.append(QPointF(x, y))
 
         if len(pts) >= 2:
+            # Subtle translucent area fill under WPM/Accuracy curve (Linear analytical feel)
+            area = QPainterPath(pts[0])
+            for pt in pts[1:]:
+                area.lineTo(pt)
+            area.lineTo(QPointF(pts[-1].x(), plot.bottom()))
+            area.lineTo(QPointF(pts[0].x(), plot.bottom()))
+            area.closeSubpath()
+            fill_col = QColor(color)
+            fill_col.setAlphaF(0.10)
+            p.setPen(Qt.NoPen)
+            p.setBrush(fill_col)
+            p.drawPath(area)
+
             path = QPainterPath(pts[0])
             for pt in pts[1:]:
                 path.lineTo(pt)
-            p.setPen(QPen(color, 2.3))
+            p.setPen(QPen(color, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.setBrush(Qt.NoBrush)
             p.drawPath(path)
 
         p.setPen(Qt.NoPen)
         p.setBrush(color)
         for pt in pts:
-            p.drawEllipse(pt, 3.2, 3.2)
+            p.drawEllipse(pt, 2.8, 2.8)
 
 
 class ConfusionBarChart(QWidget):

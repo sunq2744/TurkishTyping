@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Mano sin.: {l_acc}% ({l_ms} ms)   |   Mano des.: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Potenziamento dito",
   "nav_proverbs": "3. Proverbi e Citazioni",
-  "diff_expert": "Esperto"
+  "diff_expert": "Esperto",
+  "nav_collapse_tip": "Comprimi / Espandi barra laterale",
+  "btn_focus_mode": "Modalità focus",
+  "lbl_anim_mode": "Modalità animazione",
+  "anim_full": "Completa (Fluida 60FPS)",
+  "anim_lightweight": "Leggera (Basso consumo)",
+  "anim_off": "Disattivata (Istantanea)",
+  "theme_toggle_tip": "Cambia tema chiaro / scuro"
 }

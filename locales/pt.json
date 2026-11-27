@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Mão esq.: {l_acc}% ({l_ms} ms)   |   Mão dir.: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Fortalecimento do dedo",
   "nav_proverbs": "3. Provérbios e Citações",
-  "diff_expert": "Especialista"
+  "diff_expert": "Especialista",
+  "nav_collapse_tip": "Recolher / Expandir barra lateral",
+  "btn_focus_mode": "Modo foco",
+  "lbl_anim_mode": "Modo de animação",
+  "anim_full": "Completo (Fluido 60FPS)",
+  "anim_lightweight": "Leve (Baixo consumo)",
+  "anim_off": "Desativado (Instantâneo)",
+  "theme_toggle_tip": "Alternar tema claro / escuro"
 }

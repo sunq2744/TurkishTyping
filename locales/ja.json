@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "指別集中強化ドリル",
   "nav_proverbs": "3. ことわざ・名言・会話",
-  "diff_expert": "エキスパート"
+  "diff_expert": "エキスパート",
+  "nav_collapse_tip": "サイドバーを折りたたむ / 展開",
+  "btn_focus_mode": "集中モード",
+  "lbl_anim_mode": "アニメーション設定",
+  "anim_full": "フル (滑らか 60FPS)",
+  "anim_lightweight": "軽量 (低スペック向け)",
+  "anim_off": "オフ (即時切替)",
+  "theme_toggle_tip": "ライト / ダークテーマ切替"
 }

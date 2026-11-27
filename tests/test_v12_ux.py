@@ -712,3 +712,96 @@ def test_tc46_v17_arcade_hp_powerups_boss_waves_and_fx(qtbot, tmp_path):
         win.close()
     finally:
         mgr.shutdown()
+
+
+def test_tc47_v20_linear_redesign_sidebar_focus_anim_and_burst_typing(qtbot, tmp_path):
+    """v2.0 Linear Premium Redesign: Design tokens, collapsible sidebar, Focus Mode, Animation Mode, burst typing & screenshots."""
+    from ui.themes.theme_manager import ThemeManager
+
+    # 1. Exact Linear Dark design tokens
+    dark = ThemeManager.get_tokens("dark")
+    assert dark.bg_main == "#101114"
+    assert dark.bg_surface == "#17181C"
+    assert dark.bg_elevated == "#23252C"
+    assert dark.border == "#2A2C34"
+    assert dark.text_primary == "#F2F3F5"
+    assert dark.text_secondary == "#9498A5"
+    assert dark.accent == "#818CF8"
+    assert dark.correct_fg == "#4ADE80"
+    assert dark.error_fg == "#F87171"
+
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": "ko", "theme": "dark", "animation_mode": "full", "input_mode": "os_native"})
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        win.resize(1280, 760)
+        win.show()
+        qtbot.wait(35)
+
+        # Capture Linear Dark Home
+        win.grab().save(str(shots / "linear_dark_home_1280x760.png"))
+
+        # 2. Collapsible sidebar (expand <-> 56px icon rail) + auto-collapse on compact width
+        assert not win._sidebar_collapsed
+        win.toggle_sidebar_collapsed()
+        assert win._sidebar_collapsed
+        win.toggle_sidebar_collapsed()
+        assert not win._sidebar_collapsed
+        win.resize(860, 620)
+        qtbot.wait(25)
+        assert win._sidebar_collapsed
+        win.resize(1280, 760)
+        qtbot.wait(25)
+        assert not win._sidebar_collapsed
+
+        # 3. Centered Word Practice + Focus Mode + High-Speed Burst Typing (0 dropped keystrokes)
+        win.launch_curriculum_activity(2, "s2_short")
+        sess = win.session_screen
+        qtbot.wait(30)
+        assert sess.prompt_stack.currentWidget() is sess.word_carousel
+        # Type first 3 characters and capture Linear Dark Word Typing screenshot
+        for _ in range(3):
+            ch = sess.engine.current_expected_char
+            sess.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, 0, Qt.NoModifier, ch))
+        qtbot.wait(25)
+        win.grab().save(str(shots / "linear_dark_word_typing_1280x760.png"))
+
+        # Focus Mode hides sidebar & top context bar, restores when toggled off
+        sess.btn_focus_mode.click()
+        assert not win.sidebar.isVisible() and not win.top_context_bar.isVisible()
+        sess.btn_focus_mode.click()
+        assert win.sidebar.isVisible() and win.top_context_bar.isVisible()
+
+        # Burst-type the remaining characters of the lesson with zero dropped keystrokes
+        expected_remaining = len(sess.engine.target_text) - sess.engine.cursor
+        for _ in range(expected_remaining):
+            ch = sess.engine.current_expected_char
+            qk = Qt.Key_Space if ch == " " else 0
+            sess.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, qk, Qt.NoModifier, ch))
+        assert sess.engine.is_completed and sess.result_card.isVisible()
+
+        # 4. Analytics in Linear Dark
+        win.switch_screen("analytics")
+        qtbot.wait(30)
+        win.grab().save(str(shots / "linear_dark_analytics_1280x760.png"))
+
+        # 5. Animation Mode (lightweight / off) + Quick Theme toggle to Linear Light
+        win.switch_screen("settings")
+        ss = win.settings_screen
+        idx_lw = ss.anim_mode_combo.findData("lightweight")
+        assert idx_lw >= 0
+        ss.anim_mode_combo.setCurrentIndex(idx_lw)
+        assert mgr.settings["animation_mode"] == "lightweight"
+
+        win.btn_quick_theme.click()
+        assert mgr.settings["theme"] == "light"
+        win.switch_screen("home")
+        qtbot.wait(30)
+        win.grab().save(str(shots / "linear_light_home_1280x760.png"))
+
+        win.close()
+    finally:
+        mgr.shutdown()

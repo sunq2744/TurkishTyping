@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "اليد اليسرى: {l_acc}% ({l_ms} ms)   |   اليد اليمنى: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "تقوية الإصبع",
   "nav_proverbs": "3. أمثال واقتباسات",
-  "diff_expert": "خبير"
+  "diff_expert": "خبير",
+  "nav_collapse_tip": "طي / توسيع الشريط الجانبي",
+  "btn_focus_mode": "وضع التركيز",
+  "lbl_anim_mode": "وضع الحركة",
+  "anim_full": "كامل (سلس 60FPS)",
+  "anim_lightweight": "خفيف (للمواصفات المحدودة)",
+  "anim_off": "إيقاف (فوري)",
+  "theme_toggle_tip": "تبديل المظهر الفاتح / الداكن"
 }

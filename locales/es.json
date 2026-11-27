@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Mano izq.: {l_acc}% ({l_ms} ms)   |   Mano der.: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Refuerzo de dedo",
   "nav_proverbs": "3. Refranes y Citas",
-  "diff_expert": "Experto"
+  "diff_expert": "Experto",
+  "nav_collapse_tip": "Contraer / Expandir barra lateral",
+  "btn_focus_mode": "Modo enfoque",
+  "lbl_anim_mode": "Modo de animación",
+  "anim_full": "Completo (Fluido 60FPS)",
+  "anim_lightweight": "Ligero (Bajo consumo)",
+  "anim_off": "Desactivado (Instantáneo)",
+  "theme_toggle_tip": "Cambiar tema claro / oscuro"
 }

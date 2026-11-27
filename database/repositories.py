@@ -43,6 +43,7 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "sfx_game": True,
     "sfx_record": True,
     "animations": True,
+    "animation_mode": "full",             # 'full', 'lightweight', 'off'
     "show_finger_guide": True,
     "finger_guide_style": "classic",      # 'classic' (simple bar guide ON) or 'off' (rainbow border always ON)
     "finger_guide_transparency": 45,      # 0% = solid opaque, 45% = natural translucent, 90% = very faint

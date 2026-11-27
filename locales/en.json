@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Left Hand: {l_acc}% ({l_ms} ms)   |   Right Hand: {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Finger Strengthening Drill",
   "nav_proverbs": "3. Proverbs & Quotes",
-  "diff_expert": "Expert"
+  "diff_expert": "Expert",
+  "nav_collapse_tip": "Collapse / Expand Sidebar",
+  "btn_focus_mode": "Focus Mode",
+  "lbl_anim_mode": "Animation Mode",
+  "anim_full": "Full (Smooth 60FPS)",
+  "anim_lightweight": "Lightweight (Low-Spec)",
+  "anim_off": "Off (Instant)",
+  "theme_toggle_tip": "Toggle Light / Dark Theme"
 }

@@ -1,5 +1,24 @@
 # CHANGELOG.md — 변경 이력
 
+## [2.0.0] - 2026-11-27
+
+### Added & Redesigned (Linear-Inspired Premium UI/UX Redesign)
+- **중앙화된 Linear 디자인 시스템 & 오프라인 Lucide 선형 아이콘 (`ui/themes/theme_manager.py`, `ui/themes/icons.py`)**:
+  - Linear 다크 팔레트(`#101114` / `#17181C` / `#23252C` / `#2A2C34` / `#F2F3F5` / `#9498A5` / `#818CF8` / `#4ADE80` / `#F87171`) 및 정제된 라이트 팔레트 구축.
+  - Inter 계열 UI 서체 + 타자연습 영역 고정폭 글꼴(`JetBrains Mono` / `Cascadia Code` / `Consolas`) 적용, 과도한 그림자·네온 배제 및 4px/8px 여백 체계 통일.
+  - 외부 네트워크·에셋 없이 `QPainter`로 정밀하게 렌더링하는 Lucide 스타일 1.65px 선형 벡터 아이콘 세트(`ui/themes/icons.py`) 구축.
+- **접기/펼치기 반응형 사이드바 & 상단 컨텍스트 바 (`ui/main_window.py`)**:
+  - 좌측 사이드바 접기/펼치기(`200ms OutCubic`, `56px` 아이콘 레일 ↔ 전체 라벨) 및 좁은 창(`< 920px`) 자동 축소 지원.
+  - 상단 40px 컨텍스트 바(현재 모드 타이틀, 언어·배열 배지, 라이트/다크 원클릭 테마 전환 버튼) 추가.
+- **타자연습 화면 집중 모드 & 정교한 애니메이션 (`ui/screens/typing_session_screen.py`, `ui/widgets/word_carousel_widget.py`, `ui/widgets/keyboard_widget.py`)**:
+  - 단어 연습 화면에서 현재 입력 단어를 정중앙에 고정하고 고정폭 글꼴 + 부드러운 커서(`100ms OutCubic`) + 단어 슬라이딩(`185ms OutCubic`) + 상단 헤어라인 진행률 바를 적용.
+  - **집중 모드(`btn_focus_mode`)** 토글 시 사이드바와 상단 크롬을 숨겨 타자에만 몰입 가능.
+  - 가상 키보드에 실제 키 입력과 동기화되는 **50ms 물리 키 눌림(Keycap Depression)** 효과 추가.
+  - 결과 카드 등장 시 절제된 `360ms OutCubic` 페이드인 적용.
+- **저사양 PC 최적화 애니메이션 모드 & 14개 전 언어 완비 (`database/repositories.py`, `ui/screens/wordbook_and_settings.py`, `locales/*.json`)**:
+  - 환경 설정에 **애니메이션 모드 (`전체 60FPS` / `경량` / `끄기`)** 추가 및 14개 언어 100% 번역 완료.
+- **분석 차트 리파인 (`ui/widgets/charts_widget.py`)**: WPM·정확도 추이 그래프에 절제된 반투명 영역 채우기 및 선명한 분석가 스타일 적용.
+
 ## [1.7.0] - 2026-11-27
 
 ### Added

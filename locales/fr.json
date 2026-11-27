@@ -546,5 +546,12 @@
   "an_hand_bal_fmt": "Main gauche : {l_acc}% ({l_ms} ms)   |   Main droite : {r_acc}% ({r_ms} ms)",
   "an_finger_drill_prefix": "Renforcement du doigt",
   "nav_proverbs": "3. Proverbes & Citations",
-  "diff_expert": "Expert"
+  "diff_expert": "Expert",
+  "nav_collapse_tip": "Réduire / Développer la barre latérale",
+  "btn_focus_mode": "Mode concentration",
+  "lbl_anim_mode": "Mode d’animation",
+  "anim_full": "Complet (Fluide 60FPS)",
+  "anim_lightweight": "Léger (Économique)",
+  "anim_off": "Désactivé (Instantané)",
+  "theme_toggle_tip": "Basculer thème clair / sombre"
 }
