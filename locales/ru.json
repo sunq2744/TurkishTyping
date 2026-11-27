@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "Последние 7 дней ({r_cnt} сессий): Точность {acc}%  |  Скорость {wpm} WPM",
   "an_finger_title": "Баланс рук и анализ 8 пальцев (Нажмите для тренировки)",
   "an_hand_bal_fmt": "Левая рука: {l_acc}% ({l_ms} ms)   |   Правая рука: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "Тренировка пальца"
+  "an_finger_drill_prefix": "Тренировка пальца",
+  "nav_proverbs": "Пословицы и цитаты"
 }

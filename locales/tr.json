@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "Son 7 Gün ({r_cnt} oturum): Ort. Doğruluk %{acc}  |  Ort. Hız {wpm} WPM",
   "an_finger_title": "El Dengesi ve 8 Parmak Hata Analizi (Çalışmak için parmağa tıklayın)",
   "an_hand_bal_fmt": "Sol El: %{l_acc} ({l_ms} ms)   |   Sağ El: %{r_acc} ({r_ms} ms)",
-  "an_finger_drill_prefix": "Parmak Güçlendirme Alıştırması"
+  "an_finger_drill_prefix": "Parmak Güçlendirme Alıştırması",
+  "nav_proverbs": "Atasözü ve İfadeler"
 }

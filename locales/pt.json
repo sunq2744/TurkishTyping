@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "Últimos 7 dias ({r_cnt} sessões): Precisão {acc}%  |  Vel. {wpm} WPM",
   "an_finger_title": "Equilíbrio das mãos e análise de 8 dedos (Clique para treinar)",
   "an_hand_bal_fmt": "Mão esq.: {l_acc}% ({l_ms} ms)   |   Mão dir.: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "Fortalecimento do dedo"
+  "an_finger_drill_prefix": "Fortalecimento do dedo",
+  "nav_proverbs": "Provérbios e Citações"
 }

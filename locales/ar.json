@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "آخر 7 أيام ({r_cnt} جلسات): الدقة {acc}%  |  السرعة {wpm} WPM",
   "an_finger_title": "توازن اليدين وتحليل الأصابع الثمانية (انقر للتدريب)",
   "an_hand_bal_fmt": "اليد اليسرى: {l_acc}% ({l_ms} ms)   |   اليد اليمنى: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "تقوية الإصبع"
+  "an_finger_drill_prefix": "تقوية الإصبع",
+  "nav_proverbs": "أمثال واقتباسات"
 }

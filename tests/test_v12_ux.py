@@ -572,10 +572,11 @@ def test_tc45_v16_full_13stage_audit_word_carousel_caps_mute_keybr_proverbs_and_
         assert sess.btn_review_missed.isVisible()
         assert "리듬 일관성" in sess.res_detail_lbl.text()
 
-        # 5. Home Proverbs Pack + Keybr Auto-Unlock + Klavaro Bigram
-        win.switch_screen("home")
+        # 5. Dedicated Sidebar Proverbs Screen + Keybr Auto-Unlock + Klavaro Bigram
+        win.switch_screen("proverbs")
         qtbot.wait(25)
-        win.grab().save(str(shots / "home_proverbs_ko_1280x760.png"))
+        assert win.stack.currentWidget() is win.proverbs_screen
+        win.grab().save(str(shots / "proverbs_screen_ko_1280x760.png"))
         win.launch_proverb_pack("proverbs")
         assert sess.prompt_stack.currentWidget() is sess.display_widget
         win.launch_auxiliary_drill("precision", "keybr_unlock", mgr.i18n.t("aux_prec_keybr"))

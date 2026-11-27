@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "直近7日間の記録（{r_cnt}回）: 平均正確率 {acc}%  |  平均速度 {wpm} WPM",
   "an_finger_title": "左右バランス＆8本指エラー分析（指をクリックで強化）",
   "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "指別集中強化ドリル"
+  "an_finger_drill_prefix": "指別集中強化ドリル",
+  "nav_proverbs": "ことわざ・名言・会話"
 }

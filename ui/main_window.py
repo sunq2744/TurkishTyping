@@ -26,7 +26,7 @@ from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog, OnboardingDi
 from ui.screens.analytics_screen import AnalyticsScreen
 from ui.screens.free_and_test_screen import FreePracticeScreen, TypingTestScreen
 from ui.screens.games_hub_screen import GamesHubScreen
-from ui.screens.home_and_curriculum import CurriculumScreen, HomeScreen
+from ui.screens.home_and_curriculum import CurriculumScreen, HomeScreen, ProverbsScreen
 from ui.screens.profile_gate_screen import ProfileGateScreen
 from ui.screens.typing_session_screen import TypingSessionScreen
 from ui.screens.wordbook_and_settings import SettingsScreen, WordbookScreen
@@ -66,6 +66,7 @@ class MainWindow(QMainWindow):
         self.nav_buttons: dict[str, QPushButton] = {}
         nav_items = [
             ("home", "nav_home"),
+            ("proverbs", "nav_proverbs"),
             ("curriculum", "nav_curriculum"),
             ("free", "nav_free"),
             ("games", "nav_games"),
@@ -113,6 +114,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.profile_gate_screen = ProfileGateScreen(app_mgr, self)
         self.home_screen = HomeScreen(app_mgr, self)
+        self.proverbs_screen = ProverbsScreen(app_mgr, self)
         self.curriculum_screen = CurriculumScreen(app_mgr, self)
         self.free_screen = FreePracticeScreen(app_mgr, self)
         self.games_screen = GamesHubScreen(app_mgr, self)
@@ -125,6 +127,7 @@ class MainWindow(QMainWindow):
         self._screen_map: dict[str, QWidget] = {
             "profile_gate": self.profile_gate_screen,
             "home": self.home_screen,
+            "proverbs": self.proverbs_screen,
             "curriculum": self.curriculum_screen,
             "free": self.free_screen,
             "games": self.games_screen,
@@ -199,7 +202,7 @@ class MainWindow(QMainWindow):
         self.home_screen.navigateTo.connect(self.switch_screen)
         self.home_screen.continueLastLesson.connect(self._resume_last_curriculum_lesson)
         self.home_screen.startWeakDiagnosisDrill.connect(self._launch_weak_diagnosis_drill)
-        self.home_screen.startProverbPack.connect(self.launch_proverb_pack)
+        self.proverbs_screen.startProverbPack.connect(self.launch_proverb_pack)
 
         self.curriculum_screen.launchStageActivity.connect(self.launch_curriculum_activity)
         self.curriculum_screen.launchRecommendedGame.connect(self._launch_recommended_game)
@@ -430,7 +433,7 @@ class MainWindow(QMainWindow):
             return self.app_mgr.lesson_gen.generate_proverbs_lesson(pack_name=pack_name, count=3)
 
         lesson = make_lesson()
-        self._return_screen_key = "home"
+        self._return_screen_key = "proverbs"
         self.stack.setCurrentWidget(self.session_screen)
         self.session_screen.start_session(
             title=f"{t('home_proverbs_title')} — {t(title_key)}",

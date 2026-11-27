@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "7 derniers jours ({r_cnt} sessions) : Précision {acc}%  |  Vitesse {wpm} WPM",
   "an_finger_title": "Équilibre des mains & analyse des 8 doigts (Cliquer pour entraîner)",
   "an_hand_bal_fmt": "Main gauche : {l_acc}% ({l_ms} ms)   |   Main droite : {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "Renforcement du doigt"
+  "an_finger_drill_prefix": "Renforcement du doigt",
+  "nav_proverbs": "Proverbes & Citations"
 }

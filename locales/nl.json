@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "Laatste 7 dagen ({r_cnt} sessies): Nauwk. {acc}%  |  Snelh. {wpm} WPM",
   "an_finger_title": "Handbalans & 8-vinger foutanalyse (Klik om te trainen)",
   "an_hand_bal_fmt": "Linkerhand: {l_acc}% ({l_ms} ms)   |   Rechterhand: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "Vingerversterkingsoefening"
+  "an_finger_drill_prefix": "Vingerversterkingsoefening",
+  "nav_proverbs": "Spreekwoorden & Citaten"
 }

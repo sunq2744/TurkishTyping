@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "近7天紀錄（{r_cnt}次）: 平均準確率 {acc}%  |  平均速度 {wpm} WPM",
   "an_finger_title": "左右手平衡與8指錯誤分析（點擊手指立即強化）",
   "an_hand_bal_fmt": "左手: {l_acc}% ({l_ms} ms)   |   右手: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "單指專項強化訓練"
+  "an_finger_drill_prefix": "單指專項強化訓練",
+  "nav_proverbs": "諺語 · 名言 · 會話"
 }

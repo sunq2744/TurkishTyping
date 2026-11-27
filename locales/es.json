@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "Últimos 7 días ({r_cnt} sesiones): Precisión {acc}%  |  Vel. {wpm} WPM",
   "an_finger_title": "Balance de manos y análisis de 8 dedos (Clic para entrenar)",
   "an_hand_bal_fmt": "Mano izq.: {l_acc}% ({l_ms} ms)   |   Mano der.: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "Refuerzo de dedo"
+  "an_finger_drill_prefix": "Refuerzo de dedo",
+  "nav_proverbs": "Refranes y Citas"
 }

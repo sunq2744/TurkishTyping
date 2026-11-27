@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "Last 7 Days ({r_cnt} sessions): Avg Accuracy {acc}%  |  Avg Speed {wpm} WPM",
   "an_finger_title": "Hand Balance & 8-Finger Error Analysis (Click a finger to drill!)",
   "an_hand_bal_fmt": "Left Hand: {l_acc}% ({l_ms} ms)   |   Right Hand: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "Finger Strengthening Drill"
+  "an_finger_drill_prefix": "Finger Strengthening Drill",
+  "nav_proverbs": "Proverbs & Quotes"
 }

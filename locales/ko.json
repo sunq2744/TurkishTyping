@@ -544,5 +544,6 @@
   "an_weekly_recent_only_fmt": "최근 7일 기록 ({r_cnt}회): 평균 정확도 {acc}%  |  평균 속도 {wpm} WPM",
   "an_finger_title": "좌우 손 밸런스 & 손가락별 오타 분석 (클릭 시 강화 훈련)",
   "an_hand_bal_fmt": "왼손: {l_acc}% ({l_ms} ms)   |   오른손: {r_acc}% ({r_ms} ms)",
-  "an_finger_drill_prefix": "손가락 집중 강화 훈련"
+  "an_finger_drill_prefix": "손가락 집중 강화 훈련",
+  "nav_proverbs": "속담 · 명언 · 회화"
 }
