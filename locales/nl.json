@@ -419,7 +419,7 @@
   "wiz_btn_finish": "Opslaan & voltooien",
   "wiz_btn_skip": "Wizard overslaan",
   "fg_style_natural": "Gids: Natuurlijke handen",
-  "fg_style_minimal": "Gids: Alleen stippen (zonder handen)",
+  "fg_style_minimal": "Gids: Geanimeerde regenboogstip",
   "fg_style_classic": "Gids: Klassieke balkjes",
   "fg_style_off": "Gids: Uit",
   "set_fg_style": "Stijl handgids:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "Basisleestekens (. , ; : ? ! ' \")",
   "aux_spec_brackets": "Haakjes & scheidingstekens (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "Wiskunde, valuta & e-mail (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "Praktijkpatronen (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "Praktijkpatronen (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "Dekking nauwkeurigheidskleur:",
+  "set_mastery_saturation": "Verzadiging nauwkeurigheidskleur:",
+  "act_s1_fj": "Wijsvinger-basistoetsen (F · J)",
+  "act_s1_dk": "Wijs- + middelvingers (D · F · J · K)",
+  "act_s1_sl": "Ringvingers toevoegen (S · D · F · J · K · L)",
+  "act_s1_all8": "Controle alle 8 basisvingers (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "[HOOFDLETTER · Shift]",
+  "gaze_case_lower_badge": "[kleine letter]"
 }

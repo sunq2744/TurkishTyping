@@ -419,7 +419,7 @@
   "wiz_btn_finish": "حفظ وإنهاء الإعداد",
   "wiz_btn_skip": "تخطي المعالج",
   "fg_style_natural": "الدليل: يد طبيعية",
-  "fg_style_minimal": "الدليل: نقاط فقط (بدون يد)",
+  "fg_style_minimal": "الدليل: نقطة قوس قزح متحركة",
   "fg_style_classic": "الدليل: أشرطة مبسطة",
   "fg_style_off": "الدليل: إيقاف",
   "set_fg_style": "نمط دليل اليدين:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "علامات الترقيم (. , ; : ? ! ' \")",
   "aux_spec_brackets": "الأقواس والفواصل (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "الرياضيات والعملات والبريد (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "أنماط واقعية (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "أنماط واقعية (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "عتامة لون الدقة:",
+  "set_mastery_saturation": "تشبع لون الدقة:",
+  "act_s1_fj": "مفاتيح ارتكاز السبابة (F · J)",
+  "act_s1_dk": "السبابة والوسطى (D · F · J · K)",
+  "act_s1_sl": "إضافة البنصر (S · D · F · J · K · L)",
+  "act_s1_all8": "اختبار 8 أصابع أساسية (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "[حرف كبير · Shift]",
+  "gaze_case_lower_badge": "[حرف صغير]"
 }

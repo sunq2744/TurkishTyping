@@ -84,6 +84,7 @@ class _GazeCarouselCanvas(QWidget):
         target = self.engine.target_text
         cur_idx = self.engine.cursor
         typed_buf = self.engine.typed_buffer
+        has_mixed_case = any(c.isalpha() and c.isupper() for c in target)
 
         # Draw subtle center reticle ticks above & below focal position so eyes stay Effortlessly anchored
         tick_pen = QPen(QColor(self.tokens.accent), 2.0)
@@ -98,7 +99,12 @@ class _GazeCarouselCanvas(QWidget):
                 continue
 
             ch = target[idx]
-            disp_ch = "␣" if ch == " " else (tr_upper(ch) if ch.isalpha() else ch)
+            if ch == " ":
+                disp_ch = "␣"
+            elif has_mixed_case:
+                disp_ch = ch  # Preserve exact case (O vs o, İ vs i, I vs ı) so uppercase & lowercase never confuse!
+            else:
+                disp_ch = tr_upper(ch) if ch.isalpha() else ch
             visual_rel = float(rel) + self._slide_offset
 
             if rel == 0:
@@ -137,6 +143,18 @@ class _GazeCarouselCanvas(QWidget):
                 p.setFont(f)
                 p.setPen(QColor(self.tokens.error_fg if self.engine.blocked_on_error else self.tokens.text_primary))
                 p.drawText(rect, Qt.AlignCenter, disp_ch)
+
+                # Explicit uppercase 'SHIFT' corner badge inside focal card when target is uppercase!
+                if ch.isalpha() and ch.isupper():
+                    tag_f = QFont("Segoe UI", 8, QFont.Bold)
+                    tag_f.setPixelSize(max(9, int(box_s * 0.13)))
+                    p.setFont(tag_f)
+                    pill_r = QRectF(rect.left() + 8, rect.top() + 5, rect.width() - 16, max(14.0, box_s * 0.18))
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor(self.tokens.accent))
+                    p.drawRoundedRect(pill_r, 6, 6)
+                    p.setPen(QColor("#FFFFFF"))
+                    p.drawText(pill_r, Qt.AlignCenter, "SHIFT")
             else:
                 dist = abs(rel)
                 alpha = max(0.18, 0.82 - dist * 0.20) if rel > 0 else max(0.16, 0.56 - dist * 0.14)
@@ -253,10 +271,23 @@ class GazeKeyDrillWidget(QFrame):
         req = self.kb.resolve_target_char(ch, self._physical_type)
         finger_code = req.finger if req else "OTHER"
         finger_name = t(f"finger_{finger_code}")
-        disp_key = "Space" if ch == " " else (tr_upper(ch) if ch.isalpha() else ch)
-        if req and req.need_shift:
+        has_mixed_case = any(c.isalpha() and c.isupper() for c in eng.target_text)
+        if ch == " ":
+            disp_key = "Space"
+        elif has_mixed_case or (ch.isalpha() and ch.isupper()):
+            disp_key = ch
+        else:
+            disp_key = tr_upper(ch) if ch.isalpha() else ch
+
+        case_tag = ""
+        if ch.isalpha() and ch.isupper():
+            disp_key = f"Shift + {ch}"
+            case_tag = f"  {t('gaze_case_upper_badge')}"
+        elif ch.isalpha() and ch.islower() and (has_mixed_case or ch in ("o", "i", "ı", "c", "s", "u", "v", "w", "x", "z")):
+            case_tag = f"  {t('gaze_case_lower_badge')}"
+        elif req and req.need_shift:
             disp_key = f"Shift + {disp_key}"
         elif req and req.need_altgr:
             disp_key = f"AltGr + {req.base_char} → {ch}"
 
-        self.finger_prompt_lbl.setText(t("gaze_prompt_finger", finger=finger_name, key=disp_key))
+        self.finger_prompt_lbl.setText(f"{t('gaze_prompt_finger', finger=finger_name, key=disp_key)}{case_tag}")

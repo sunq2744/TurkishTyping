@@ -419,7 +419,7 @@
   "wiz_btn_finish": "保存并完成设置",
   "wiz_btn_skip": "跳过向导",
   "fg_style_natural": "引导：自然双手轮廓",
-  "fg_style_minimal": "引导：仅圆点提示（隐藏手型）",
+  "fg_style_minimal": "引导：动态彩虹圆点",
   "fg_style_classic": "引导：简约竖条",
   "fg_style_off": "引导：关闭",
   "set_fg_style": "手指引导样式：",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "基础标点 (. , ; : ? ! ' \")",
   "aux_spec_brackets": "括号与分隔符 (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "运算、货币与邮箱 (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "真实符号模式 (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "真实符号模式 (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "准确率按键颜色不透明度:",
+  "set_mastery_saturation": "准确率按键颜色饱和度:",
+  "act_s1_fj": "食指基准键位 (F · J)",
+  "act_s1_dk": "食指 + 中指扩展 (D · F · J · K)",
+  "act_s1_sl": "无名指扩展 (S · D · F · J · K · L)",
+  "act_s1_all8": "8指基准键位综合检测 (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "【大写 · Shift】",
+  "gaze_case_lower_badge": "[小写]"
 }

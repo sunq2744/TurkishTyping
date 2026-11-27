@@ -327,7 +327,7 @@ class FreePracticeScreen(QWidget):
         super().resizeEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key_Space and not self.custom_text_edit.hasFocus():
+        if event.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter) and not self.custom_text_edit.hasFocus():
             self._start_practice()
             return
         super().keyPressEvent(event)
@@ -696,6 +696,12 @@ class TypingTestScreen(QWidget):
 
     def refresh(self) -> None:
         self.retranslate_ui()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+            self._launch()
+            return
+        super().keyPressEvent(event)
 
     def _launch(self) -> None:
         sec = int(self.dur_combo.currentData() or 60)

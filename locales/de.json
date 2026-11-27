@@ -419,7 +419,7 @@
   "wiz_btn_finish": "Speichern & Einrichtung beenden",
   "wiz_btn_skip": "Assistent überspringen",
   "fg_style_natural": "Hilfe: Natürliche Hände",
-  "fg_style_minimal": "Hilfe: Nur Punkte (ohne Hände)",
+  "fg_style_minimal": "Führung: Animierter Regenbogenpunkt",
   "fg_style_classic": "Hilfe: Klassische Balken",
   "fg_style_off": "Hilfe: Aus",
   "set_fg_style": "Fingerhilfe-Stil:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "Grundsatzzeichen (. , ; : ? ! ' \")",
   "aux_spec_brackets": "Klammern & Trenner (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "Mathe, Währung & E-Mail (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "Praxismuster (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "Praxismuster (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "Deckkraft der Genauigkeitsfarben:",
+  "set_mastery_saturation": "Sättigung der Genauigkeitsfarben:",
+  "act_s1_fj": "Zeigefinger-Leittasten (F · J)",
+  "act_s1_dk": "Zeige- + Mittelfinger (D · F · J · K)",
+  "act_s1_sl": "Ringfinger erweitern (S · D · F · J · K · L)",
+  "act_s1_all8": "8-Finger-Grundstellung prüfen (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "[GROSSBUCHSTABE · Shift]",
+  "gaze_case_lower_badge": "[Kleinbuchstabe]"
 }

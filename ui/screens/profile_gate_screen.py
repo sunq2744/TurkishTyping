@@ -105,6 +105,7 @@ class ProfileGateScreen(QWidget):
         self.prof_list.setMinimumHeight(175)
         self.prof_list.setStyleSheet("font-size: 14px;")
         self.prof_list.itemDoubleClicked.connect(lambda _it: self._enter_selected_profile())
+        self.prof_list.itemActivated.connect(lambda _it: self._enter_selected_profile())
 
         self.btn_enter = QPushButton()
         self.btn_enter.setObjectName("PrimaryBtn")

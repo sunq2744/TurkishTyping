@@ -249,10 +249,10 @@ class AnalyticsScreen(QWidget):
 
         for lvl, badge_lbl in zip(self._legend_levels, self.legend_badges):
             bg = tk.mastery_colors[lvl]
-            fg = "#FFFFFF" if (lvl in ("very_weak", "proficient", "mastered") or tk.name == "dark") else "#0F172A"
+            fg = "#FFFFFF" if tk.name == "dark" else "#1D1D1F"
             badge_lbl.setText(f" {MASTERY_BADGES[lvl]} {t(f'legend_{lvl}')} ")
             badge_lbl.setStyleSheet(
-                f"background-color: {bg}; color: {fg}; border-radius: 6px; padding: 4px 6px; font-weight: 600;"
+                f"background-color: {bg}; color: {fg}; border-radius: 8px; padding: 4px 8px; font-weight: 600;"
             )
 
         cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
@@ -276,7 +276,8 @@ class AnalyticsScreen(QWidget):
             dashboard_full_active=full_active,
             layer_preview=layer,
             show_finger_guide=False,
-            mastery_color_transparency=int(s.get("mastery_color_transparency", 15)),
+            mastery_color_opacity=int(s.get("mastery_color_opacity", 100 - int(s.get("mastery_color_transparency", 15)))),
+            mastery_color_saturation=int(s.get("mastery_color_saturation", 90)),
         )
         self.heatmap_kb.set_state(char_stats_map=cmap, active_chars=active_chars, next_target_char=None)
 

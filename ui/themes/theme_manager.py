@@ -33,23 +33,23 @@ class ThemeTokens:
 
 
 LIGHT_MASTERY = {
-    "unlearned": "#E5E5EA",    # Apple System Gray 5 (Never practiced)
-    "very_weak": "#FF3B30",    # Apple System Red (< 75%)
-    "weak": "#FF6961",         # Soft Red (75% .. 84.99%)
-    "improving": "#AF52DE",    # Apple System Purple (85% .. 89.99%)
-    "normal": "#5AC8FA",       # Apple System Teal/Sky (90% .. 94.99%)
-    "proficient": "#3291FF",   # Bright Blue (95% .. 97.99%)
-    "mastered": "#007AFF",     # Apple System Blue (98% .. 100%)
+    "unlearned": "#EBEBF0",    # Soft Cool Gray (Never practiced)
+    "very_weak": "#F7A8A8",    # Pastel Rose (< 75%)
+    "weak": "#F9C69F",         # Pastel Peach (75% .. 84.99%)
+    "improving": "#D6C2F7",    # Pastel Lavender (85% .. 89.99%)
+    "normal": "#A5DFF8",       # Pastel Sky (90% .. 94.99%)
+    "proficient": "#9BC8FF",   # Pastel Periwinkle (95% .. 97.99%)
+    "mastered": "#7EB6FF",     # Pastel Azure (98% .. 100%)
 }
 
 DARK_MASTERY = {
     "unlearned": "#2C2C2E",    # Apple Dark Gray 5 (Never practiced)
-    "very_weak": "#FF453A",    # Apple Dark Red (< 75%)
-    "weak": "#FF6961",         # Soft Red (75% .. 84.99%)
-    "improving": "#BF5AF2",    # Apple Dark Purple (85% .. 89.99%)
-    "normal": "#64D2FF",       # Apple Dark Sky (90% .. 94.99%)
-    "proficient": "#409CFF",   # Bright Blue (95% .. 97.99%)
-    "mastered": "#0A84FF",     # Apple Dark Blue (98% .. 100%)
+    "very_weak": "#B85D60",    # Muted Pastel Rose (< 75%)
+    "weak": "#BA7E52",         # Muted Pastel Peach (75% .. 84.99%)
+    "improving": "#876EB8",    # Muted Pastel Lavender (85% .. 89.99%)
+    "normal": "#4C8FB3",       # Muted Pastel Sky (90% .. 94.99%)
+    "proficient": "#4A7FC4",   # Muted Pastel Periwinkle (95% .. 97.99%)
+    "mastered": "#3C7AE0",     # Muted Pastel Azure (98% .. 100%)
 }
 
 THEMES: Dict[str, ThemeTokens] = {

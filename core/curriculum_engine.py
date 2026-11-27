@@ -33,10 +33,10 @@ def build_curriculum() -> List[CurriculumStage]:
         CurriculumStage(
             1, "home_anchor", "stage_1_title", "stage_1_desc", "custom", 1, "accuracy_first",
             [
-                StageActivity("s1_intro", "key_drill", "act_anchor", "custom"),
-                StageActivity("s1_adj", "adjacent", "act_adjacent", "custom"),
-                StageActivity("s1_alt", "alternating", "act_alternating", "custom"),
-                StageActivity("s1_test", "test", "act_stage_check", "custom"),
+                StageActivity("s1_intro", "key_drill", "act_s1_fj", "custom"),
+                StageActivity("s1_dk", "key_drill", "act_s1_dk", "custom"),
+                StageActivity("s1_sl", "key_drill", "act_s1_sl", "custom"),
+                StageActivity("s1_test", "test", "act_s1_all8", "custom"),
             ],
         ),
         CurriculumStage(

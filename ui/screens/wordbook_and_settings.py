@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QSlider,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -512,8 +513,8 @@ class SettingsScreen(QWidget):
         self.lbl_fg_style = QLabel()
         self.fg_style_combo = make_adaptive_combo(self, 12)
         self._fg_items = [
-            ("fg_style_natural", "natural"),
             ("fg_style_minimal", "minimal"),
+            ("fg_style_natural", "natural"),
             ("fg_style_classic", "classic"),
             ("fg_style_off", "off"),
         ]
@@ -528,12 +529,35 @@ class SettingsScreen(QWidget):
         self.fg_op_spin.setSuffix("%")
         self.fg_op_spin.valueChanged.connect(self._apply_changes)
 
-        self.lbl_m_trans = QLabel()
-        self.m_trans_spin = QSpinBox()
-        self.m_trans_spin.setRange(0, 85)
-        self.m_trans_spin.setSingleStep(5)
-        self.m_trans_spin.setSuffix("%")
-        self.m_trans_spin.valueChanged.connect(self._apply_changes)
+        # Pastel Accuracy Key Color Opacity Slider (15%..100%)
+        self.lbl_m_op = QLabel()
+        self.m_op_wrap = QWidget()
+        mop_row = QHBoxLayout(self.m_op_wrap)
+        mop_row.setContentsMargins(0, 0, 0, 0)
+        mop_row.setSpacing(8)
+        self.m_op_slider = QSlider(Qt.Horizontal)
+        self.m_op_slider.setRange(15, 100)
+        self.m_op_slider.setValue(85)
+        self.m_op_val_lbl = QLabel("85%")
+        self.m_op_val_lbl.setMinimumWidth(42)
+        self.m_op_slider.valueChanged.connect(self._on_pastel_sliders_changed)
+        mop_row.addWidget(self.m_op_slider, 1)
+        mop_row.addWidget(self.m_op_val_lbl)
+
+        # Pastel Accuracy Key Color Saturation Slider (20%..160%)
+        self.lbl_m_sat = QLabel()
+        self.m_sat_wrap = QWidget()
+        msat_row = QHBoxLayout(self.m_sat_wrap)
+        msat_row.setContentsMargins(0, 0, 0, 0)
+        msat_row.setSpacing(8)
+        self.m_sat_slider = QSlider(Qt.Horizontal)
+        self.m_sat_slider.setRange(20, 160)
+        self.m_sat_slider.setValue(90)
+        self.m_sat_val_lbl = QLabel("90%")
+        self.m_sat_val_lbl.setMinimumWidth(42)
+        self.m_sat_slider.valueChanged.connect(self._on_pastel_sliders_changed)
+        msat_row.addWidget(self.m_sat_slider, 1)
+        msat_row.addWidget(self.m_sat_val_lbl)
 
         self.lbl_drill_cnt = QLabel()
         self.drill_cnt_spin = QSpinBox()
@@ -672,7 +696,8 @@ class SettingsScreen(QWidget):
             (self.lbl_word_cnt, self.word_cnt_spin),
             (self.lbl_fg_style, self.fg_style_combo),
             (self.lbl_fg_op, self.fg_op_spin),
-            (self.lbl_m_trans, self.m_trans_spin),
+            (self.lbl_m_op, self.m_op_wrap),
+            (self.lbl_m_sat, self.m_sat_wrap),
             (self.lbl_snd, self.key_snd_combo),
         ]
         for idx, (l, w) in enumerate(c2_pairs):
@@ -714,7 +739,8 @@ class SettingsScreen(QWidget):
         self.word_cnt_spin.setSuffix(f" {t('unit_words')}")
         self.lbl_fg_style.setText(t("set_fg_style"))
         self.lbl_fg_op.setText(t("set_fg_transparency"))
-        self.lbl_m_trans.setText(t("set_mastery_transparency"))
+        self.lbl_m_op.setText(t("set_mastery_opacity"))
+        self.lbl_m_sat.setText(t("set_mastery_saturation"))
         self.lbl_snd.setText(t("set_key_snd"))
         self.pv_title_lbl.setText(t("set_preview_title"))
         for pb, k_i18n, _ in self.pv_row_btns:
@@ -778,7 +804,12 @@ class SettingsScreen(QWidget):
         self.drill_cnt_spin.setValue(int(s.get("drill_char_count", 32)))
         self.word_cnt_spin.setValue(int(s.get("lesson_word_count", 18)))
         self.fg_op_spin.setValue(int(s.get("finger_guide_transparency", 45)))
-        self.m_trans_spin.setValue(int(s.get("mastery_color_transparency", 15)))
+        m_op = int(s.get("mastery_color_opacity", 100 - int(s.get("mastery_color_transparency", 15))))
+        m_sat = int(s.get("mastery_color_saturation", 90))
+        self.m_op_slider.setValue(m_op)
+        self.m_op_val_lbl.setText(f"{m_op}%")
+        self.m_sat_slider.setValue(m_sat)
+        self.m_sat_val_lbl.setText(f"{m_sat}%")
         self.chk_hide_spd_95.setChecked(bool(s.get("hide_speed_below_acc", True)))
         self.chk_sfx.setChecked(bool(s.get("sfx_error", True)))
         self.chk_anim.setChecked(bool(s.get("animations", True)))
@@ -795,11 +826,18 @@ class SettingsScreen(QWidget):
         self._pv_target_char = ch
         self._update_preview_keyboard()
 
+    def _on_pastel_sliders_changed(self) -> None:
+        self.m_op_val_lbl.setText(f"{self.m_op_slider.value()}%")
+        self.m_sat_val_lbl.setText(f"{self.m_sat_slider.value()}%")
+        self._apply_changes()
+
     def _update_preview_keyboard(self) -> None:
         s = self.app_mgr.settings
-        sel_style = str(s.get("finger_guide_style", "natural"))
+        sel_style = str(s.get("finger_guide_style", "minimal"))
         fg_on = bool(s.get("show_finger_guide", True)) and sel_style != "off"
         cm = str(s.get("keyboard_color_mode", "mastery"))
+        m_op = int(s.get("mastery_color_opacity", 100 - int(s.get("mastery_color_transparency", 15))))
+        m_sat = int(s.get("mastery_color_saturation", 90))
         self.preview_kb.set_theme(s.get("theme", "light"))
         self.preview_kb.configure(
             physical_type=s.get("physical_keyboard", "ansi"),
@@ -809,7 +847,8 @@ class SettingsScreen(QWidget):
             show_finger_guide=fg_on,
             finger_guide_style=sel_style,
             finger_guide_transparency=int(s.get("finger_guide_transparency", 45)),
-            mastery_color_transparency=int(s.get("mastery_color_transparency", 15)),
+            mastery_color_opacity=m_op,
+            mastery_color_saturation=m_sat,
         )
         self.preview_kb.set_state(
             char_stats_map=self._preview_sample_stats,
@@ -849,7 +888,9 @@ class SettingsScreen(QWidget):
             "lesson_word_count": int(self.word_cnt_spin.value()),
             "finger_guide_style": sel_style,
             "finger_guide_transparency": int(self.fg_op_spin.value()),
-            "mastery_color_transparency": int(self.m_trans_spin.value()),
+            "mastery_color_opacity": int(self.m_op_slider.value()),
+            "mastery_color_transparency": 100 - int(self.m_op_slider.value()),
+            "mastery_color_saturation": int(self.m_sat_slider.value()),
             "hide_speed_below_acc": self.chk_hide_spd_95.isChecked(),
             "key_sound_theme": self.key_snd_combo.currentData(),
             "sfx_correct": sfx_on,

@@ -419,7 +419,7 @@
   "wiz_btn_finish": "儲存並完成設定",
   "wiz_btn_skip": "略過精靈",
   "fg_style_natural": "引導：自然雙手輪廓",
-  "fg_style_minimal": "引導：僅圓點提示（隱藏手型）",
+  "fg_style_minimal": "引導：動態彩虹圓點",
   "fg_style_classic": "引導：簡約直條",
   "fg_style_off": "引導：關閉",
   "set_fg_style": "手指引導樣式：",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "基礎標點 (. , ; : ? ! ' \")",
   "aux_spec_brackets": "括號與分隔符 (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "運算、貨幣與信箱 (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "真實符號模式 (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "真實符號模式 (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "準確率按鍵顏色不透明度:",
+  "set_mastery_saturation": "準確率按鍵顏色飽和度:",
+  "act_s1_fj": "食指基準鍵位 (F · J)",
+  "act_s1_dk": "食指 + 中指擴展 (D · F · J · K)",
+  "act_s1_sl": "無名指擴展 (S · D · F · J · K · L)",
+  "act_s1_all8": "8指基準鍵位綜合檢測 (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "【大寫 · Shift】",
+  "gaze_case_lower_badge": "[小寫]"
 }

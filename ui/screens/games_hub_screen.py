@@ -839,7 +839,7 @@ class GamesHubScreen(QWidget):
             return
 
         if not self.controller:
-            if event.key() == Qt.Key_Space:
+            if event.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
                 self.start_game()
             return
 
@@ -922,7 +922,7 @@ class GamesHubScreen(QWidget):
                 words=ctrl.words_cleared,
                 chars=ctrl.correct_keystrokes,
                 wpm=f"{metrics.wpm:.1f}",
-                acc=f"{metrics.final_accuracy:.1f}",
+                acc=f"{metrics.final_accuracy:.2f}",
                 combo=ctrl.max_combo,
                 rx=f"{avg_rx:.0f}",
             ),

@@ -419,7 +419,7 @@
   "wiz_btn_finish": "保存して設定完了",
   "wiz_btn_skip": "ウィザードをスキップ",
   "fg_style_natural": "ガイド: 自然な手シルエット",
-  "fg_style_minimal": "ガイド: ドットのみ（手を表示しない）",
+  "fg_style_minimal": "ガイド：レインボードットアニメーション",
   "fg_style_classic": "ガイド: シンプルなバー",
   "fg_style_off": "ガイド: オフ",
   "set_fg_style": "指ガイドのスタイル:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "基本句読点 (. , ; : ? ! ' \")",
   "aux_spec_brackets": "括弧・区切り記号 (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "演算・通貨・メール (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "実戦記号パターン (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "実戦記号パターン (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "正確率キー色の不透明度:",
+  "set_mastery_saturation": "正確率キー色の彩度:",
+  "act_s1_fj": "人差し指ホーム基準 (F · J)",
+  "act_s1_dk": "人差し指＋中指 (D · F · J · K)",
+  "act_s1_sl": "薬指を追加 (S · D · F · J · K · L)",
+  "act_s1_all8": "基本8指ホーム総点検 (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "【大文字 · Shift】",
+  "gaze_case_lower_badge": "[小文字]"
 }

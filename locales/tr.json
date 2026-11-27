@@ -419,7 +419,7 @@
   "wiz_btn_finish": "Kaydet ve Kurulumu Bitir",
   "wiz_btn_skip": "Sihirbazı Atla",
   "fg_style_natural": "Rehber: Doğal Eller",
-  "fg_style_minimal": "Rehber: Yalnızca Noktalar (Elsiz)",
+  "fg_style_minimal": "Rehber: Hareketli Gökkuşağı Nokta",
   "fg_style_classic": "Rehber: Klasik Çubuklar",
   "fg_style_off": "Rehber: Kapalı",
   "set_fg_style": "El Rehberi Stili:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "Temel Noktalama (. , ; : ? ! ' \")",
   "aux_spec_brackets": "Parantezler ve Ayıraçlar (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "Matematik, Para ve E-posta (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "Gerçek Desenler (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "Gerçek Desenler (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "Doğruluk Tuş Rengi Opaklığı:",
+  "set_mastery_saturation": "Doğruluk Tuş Rengi Doygunluğu:",
+  "act_s1_fj": "İşaret Parmağı Temel Tuşları (F · J)",
+  "act_s1_dk": "İşaret + Orta Parmak (D · F · J · K)",
+  "act_s1_sl": "Yüzük Parmağı Ekleme (S · D · F · J · K · L)",
+  "act_s1_all8": "8 Parmak Temel Yer Kontrolü (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "[BÜYÜK HARF · Shift]",
+  "gaze_case_lower_badge": "[küçük harf]"
 }

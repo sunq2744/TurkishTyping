@@ -419,7 +419,7 @@
   "wiz_btn_finish": "Guardar y finalizar",
   "wiz_btn_skip": "Omitir asistente",
   "fg_style_natural": "Guía: Manos naturales",
-  "fg_style_minimal": "Guía: Solo puntos (sin manos)",
+  "fg_style_minimal": "Guía: Punto arcoíris animado",
   "fg_style_classic": "Guía: Barras clásicas",
   "fg_style_off": "Guía: Desactivada",
   "set_fg_style": "Estilo de guía de manos:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "Puntuación básica (. , ; : ? ! ' \")",
   "aux_spec_brackets": "Paréntesis y delimitadores (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "Mate, moneda y correo (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "Patrones reales (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "Patrones reales (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "Opacidad del color de precisión:",
+  "set_mastery_saturation": "Saturación del color de precisión:",
+  "act_s1_fj": "Teclas guía de índices (F · J)",
+  "act_s1_dk": "Índices + medios (D · F · J · K)",
+  "act_s1_sl": "Añadir anulares (S · D · F · J · K · L)",
+  "act_s1_all8": "Prueba de 8 dedos base (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "[MAYÚSCULA · Shift]",
+  "gaze_case_lower_badge": "[minúscula]"
 }

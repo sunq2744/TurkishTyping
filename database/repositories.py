@@ -43,9 +43,11 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "sfx_record": True,
     "animations": True,
     "show_finger_guide": True,
-    "finger_guide_style": "natural",      # 'natural', 'minimal', 'classic', 'off'
+    "finger_guide_style": "minimal",      # 'minimal' (animated rainbow dot default), 'natural', 'classic', 'off'
     "finger_guide_transparency": 45,      # 0% = solid opaque, 45% = natural translucent, 90% = very faint
-    "mastery_color_transparency": 15,     # 0% = vivid accuracy colors, 85% = subtle tint
+    "mastery_color_transparency": 15,     # 0% = vivid accuracy colors, 85% = subtle tint (mirror of 100 - opacity)
+    "mastery_color_opacity": 85,          # 15% .. 100% (higher = more opaque pastel color)
+    "mastery_color_saturation": 90,       # 20% .. 160% (HSV saturation multiplier)
     "hide_speed_below_acc": True,         # Hide live speed when live accuracy < 95.00% (Default ON)
     "speed_unlock_accuracy": 95.0,
     "game_show_keyboard": True,           # Default ON per user request

@@ -108,8 +108,15 @@ class LessonGenerator:
         # 3. Gaze-Fixed Single-Character Position Drills ('key_drill', 'adjacent', 'alternating', 'shift_upper', 'random')
         seq: List[str] = []
         if drill_style == "adjacent" and len(base_chars) >= 2:
+            # Order base_chars by TRUE physical keyboard (row, col) so adjacent drills pair real neighbors!
+            pos_rank = {
+                tr_lower(k.get("normal", "")): (int(k.get("row", 9)), idx_k)
+                for idx_k, k in enumerate(self.kb.keys)
+                if k.get("normal")
+            }
+            ordered = sorted(base_chars, key=lambda ch: pos_rank.get(tr_lower(ch), (99, 99)))
             pairs: List[Tuple[str, str]] = [
-                (base_chars[i], base_chars[i + 1]) for i in range(len(base_chars) - 1)
+                (ordered[i], ordered[i + 1]) for i in range(len(ordered) - 1)
             ]
             while len(seq) < item_count:
                 self.rng.shuffle(pairs)

@@ -419,7 +419,7 @@
   "wiz_btn_finish": "Save & Finish Setup",
   "wiz_btn_skip": "Skip Wizard",
   "fg_style_natural": "Guide: Natural Hands",
-  "fg_style_minimal": "Guide: Dots Only (No Hands)",
+  "fg_style_minimal": "Guide: Animated Rainbow Dot",
   "fg_style_classic": "Guide: Classic Bars",
   "fg_style_off": "Guide: Off",
   "set_fg_style": "Hand Guide Style:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "Core Punctuation (. , ; : ? ! ' \")",
   "aux_spec_brackets": "Brackets & Delimiters (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "Math, Currency & Email (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "Real-World Patterns (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "Real-World Patterns (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "Accuracy Key Color Opacity:",
+  "set_mastery_saturation": "Accuracy Key Color Saturation:",
+  "act_s1_fj": "Index Anchor Keys (F · J)",
+  "act_s1_dk": "Index + Middle Keys (D · F · J · K)",
+  "act_s1_sl": "Add Ring Fingers (S · D · F · J · K · L)",
+  "act_s1_all8": "Full 8-Finger Anchor Check (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "[UPPERCASE · Shift]",
+  "gaze_case_lower_badge": "[lowercase]"
 }

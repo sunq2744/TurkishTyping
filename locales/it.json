@@ -419,7 +419,7 @@
   "wiz_btn_finish": "Salva e completa",
   "wiz_btn_skip": "Salta configurazione",
   "fg_style_natural": "Guida: Mani naturali",
-  "fg_style_minimal": "Guida: Solo punti (senza mani)",
+  "fg_style_minimal": "Guida: Punto arcobaleno animato",
   "fg_style_classic": "Guida: Barre classiche",
   "fg_style_off": "Guida: Disattivata",
   "set_fg_style": "Stile guida mani:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "Punteggiatura base (. , ; : ? ! ' \")",
   "aux_spec_brackets": "Parentesi e delimitatori (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "Matematica, valute e email (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "Modelli reali (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "Modelli reali (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "Opacità colore precisione:",
+  "set_mastery_saturation": "Saturazione colore precisione:",
+  "act_s1_fj": "Tasti guida indici (F · J)",
+  "act_s1_dk": "Indici + medi (D · F · J · K)",
+  "act_s1_sl": "Aggiungi anulari (S · D · F · J · K · L)",
+  "act_s1_all8": "Verifica 8 dita base (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "[MAIUSCOLA · Shift]",
+  "gaze_case_lower_badge": "[minuscola]"
 }

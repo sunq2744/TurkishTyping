@@ -163,7 +163,7 @@ class HomeScreen(QWidget):
         super().resizeEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key_Space:
+        if event.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
             self.continueLastLesson.emit()
             return
         super().keyPressEvent(event)
@@ -246,6 +246,8 @@ class CurriculumScreen(QWidget):
         self.stage_list = QListWidget()
         self.stage_list.setMinimumHeight(220)
         self.stage_list.currentRowChanged.connect(self._on_stage_selected)
+        self.stage_list.itemActivated.connect(lambda _it: self._launch_selected_stage_primary())
+        self.stage_list.installEventFilter(self)
         l_layout.addWidget(self.l_hdr)
         l_layout.addLayout(prog_row)
         l_layout.addWidget(self.stage_list, 1)
@@ -432,12 +434,53 @@ class CurriculumScreen(QWidget):
         )
         super().resizeEvent(event)
 
-    def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key_Space and self.tabs.currentIndex() == 0:
-            row = max(0, self.stage_list.currentRow())
-            stage = self.app_mgr.curriculum.stages[row]
-            self.launchStageActivity.emit(stage.stage_no, stage.activities[0].key)
+    def _launch_selected_stage_primary(self, act_index: int = 0) -> None:
+        row = max(0, self.stage_list.currentRow())
+        if row >= len(self.app_mgr.curriculum.stages):
             return
+        stage = self.app_mgr.curriculum.stages[row]
+        idx = max(0, min(len(stage.activities) - 1, act_index))
+        act = stage.activities[idx]
+        if act.kind == "game" and act.recommended_game:
+            self.launchRecommendedGame.emit(act.recommended_game, act.scope, act.length_filter)
+        else:
+            self.launchStageActivity.emit(stage.stage_no, act.key)
+
+    def eventFilter(self, obj, event) -> bool:
+        from PySide6.QtCore import QEvent
+        if obj is self.stage_list and event.type() == QEvent.KeyPress:
+            k = event.key()
+            if k in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+                self._launch_selected_stage_primary(0)
+                return True
+            if k == Qt.Key_Right and self.act_container.count() > 0:
+                w = self.act_container.itemAt(0).widget()
+                if w:
+                    w.setFocus()
+                return True
+            if Qt.Key_1 <= k <= Qt.Key_5:
+                self._launch_selected_stage_primary(k - Qt.Key_1)
+                return True
+        return super().eventFilter(obj, event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        k = event.key()
+        mods = event.modifiers()
+        # Alt+Left / Alt+Right switches between the 4 curriculum tabs
+        if (mods & Qt.AltModifier) and k in (Qt.Key_Left, Qt.Key_Right):
+            delta = 1 if k == Qt.Key_Right else -1
+            self.tabs.setCurrentIndex((self.tabs.currentIndex() + delta) % self.tabs.count())
+            return
+        if self.tabs.currentIndex() == 0:
+            if k in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+                self._launch_selected_stage_primary(0)
+                return
+            if k == Qt.Key_Left:
+                self.stage_list.setFocus()
+                return
+            if Qt.Key_1 <= k <= Qt.Key_5 and not (mods & (Qt.AltModifier | Qt.ControlModifier)):
+                self._launch_selected_stage_primary(k - Qt.Key_1)
+                return
         super().keyPressEvent(event)
 
     def retranslate_ui(self) -> None:

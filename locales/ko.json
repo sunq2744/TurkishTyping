@@ -419,7 +419,7 @@
   "wiz_btn_finish": "설정 저장 후 시작하기",
   "wiz_btn_skip": "마법사 건너뛰기",
   "fg_style_natural": "가이드: 자연스러운 손 모양",
-  "fg_style_minimal": "가이드: 점·색상만 (손 치움)",
+  "fg_style_minimal": "가이드: 무지개 점 애니메이션",
   "fg_style_classic": "가이드: 심플 막대형",
   "fg_style_off": "가이드: 끔",
   "set_fg_style": "손가락 가이드 모양:",
@@ -499,5 +499,13 @@
   "aux_spec_punct": "기본 문장부호 (. , ; : ? ! ' \")",
   "aux_spec_brackets": "괄호 · 구분 기호 (( ) [ ] { } < > / \\ |)",
   "aux_spec_math": "연산 · 통화 · 이메일 기호 (+ - * = % @ ₺ € $ # & _)",
-  "aux_spec_real": "실전 기호 패턴 (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)"
+  "aux_spec_real": "실전 기호 패턴 (₺1.250,50 · bilgi@ornek.tr · 2026-11-27)",
+  "set_mastery_opacity": "정확도 키 색상 불투명도:",
+  "set_mastery_saturation": "정확도 키 색상 채도:",
+  "act_s1_fj": "검지 기준 자리 (F · J)",
+  "act_s1_dk": "검지 + 중지 확장 (D · F · J · K)",
+  "act_s1_sl": "약지 확장 (S · D · F · J · K · L)",
+  "act_s1_all8": "기본 8손가락 전체 점검 (A · S · D · F · J · K · L · Ş)",
+  "gaze_case_upper_badge": "【대문자 · Shift】",
+  "gaze_case_lower_badge": "[소문자]"
 }

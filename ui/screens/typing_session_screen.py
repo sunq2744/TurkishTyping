@@ -116,8 +116,8 @@ class TypingSessionScreen(QWidget):
         self.fg_style_combo = make_adaptive_combo(self, 12)
         self.fg_style_combo.setFocusPolicy(Qt.NoFocus)
         self._fg_style_items = [
-            ("fg_style_natural", "natural"),
             ("fg_style_minimal", "minimal"),
+            ("fg_style_natural", "natural"),
             ("fg_style_classic", "classic"),
             ("fg_style_off", "off"),
         ]
@@ -438,6 +438,8 @@ class TypingSessionScreen(QWidget):
         )
         cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)
         self.keyboard_widget.set_theme(theme_code)
+        m_op = int(s.get("mastery_color_opacity", 100 - m_trans))
+        m_sat = int(s.get("mastery_color_saturation", 90))
         self.keyboard_widget.configure(
             physical_type=s.get("physical_keyboard", "ansi"),
             color_mode=s.get("keyboard_color_mode", "mastery"),
@@ -446,7 +448,8 @@ class TypingSessionScreen(QWidget):
             show_finger_guide=fg_on,
             finger_guide_style=fg_style,
             finger_guide_transparency=fg_trans,
-            mastery_color_transparency=m_trans,
+            mastery_color_opacity=m_op,
+            mastery_color_saturation=m_sat,
         )
         self.keyboard_widget.set_state(
             char_stats_map=cmap,
@@ -458,14 +461,17 @@ class TypingSessionScreen(QWidget):
             show_finger_guide=fg_on,
             finger_guide_style=fg_style,
             finger_guide_transparency=fg_trans,
-            mastery_color_transparency=m_trans,
+            mastery_color_transparency=100 - m_op,
         )
         self.numpad_widget.set_state(
             char_stats_map=cmap,
             active_chars=self.current_lesson.active_chars if self.current_lesson else set(),
         )
         is_numpad = self.session_sub_mode.startswith("numpad:")
+        is_special = self.session_sub_mode.startswith("special:")
         self.kb_stack.setCurrentWidget(self.numpad_widget if is_numpad else self.keyboard_widget)
+        if is_numpad or is_special:
+            self.meaning_wrap.setVisible(False)
 
     def _toggle_finger_guide(self) -> None:
         on = self.btn_finger_guide.isChecked()
@@ -800,7 +806,8 @@ class TypingSessionScreen(QWidget):
 
         t = self.app_mgr.i18n.t
         self.practiced_words_list.clear()
-        has_real_words = bool(self.current_lesson and not self.current_lesson.is_key_drill and self.current_lesson.words)
+        is_aux_nonword = self.session_sub_mode.startswith(("numpad:", "special:", "precision:"))
+        has_real_words = bool(self.current_lesson and not self.current_lesson.is_key_drill and self.current_lesson.words and not is_aux_nonword)
         self.word_manage_wrap.setVisible(has_real_words)
         if has_real_words and self.current_lesson:
             error_indices = {ev.index for ev in metrics.char_events if not ev.is_correct}

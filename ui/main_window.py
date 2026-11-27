@@ -301,11 +301,17 @@ class MainWindow(QMainWindow):
             pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
 
             if stage.stage_no == 1:
-                style = act.kind if act.kind in ("key_drill", "adjacent", "alternating") else "key_drill"
+                s1_char_sets = {
+                    "s1_intro": {"f", "j"},
+                    "s1_dk": {"d", "f", "j", "k"},
+                    "s1_sl": {"s", "d", "f", "j", "k", "l"},
+                    "s1_test": {"a", "s", "d", "f", "j", "k", "l", "ş"},
+                }
+                chosen_chars = s1_char_sets.get(act.key, {"f", "j", "d", "k", "s", "l", "a", "ş"})
                 return self.app_mgr.lesson_gen.generate_key_drill(
                     scope="custom",
-                    drill_style=style,
-                    custom_chars={"f", "j", "d", "k", "s", "l", "a", "ş"},
+                    drill_style="key_drill",
+                    custom_chars=chosen_chars,
                     char_stats_map=cmap,
                     adaptive_weights=weights,
                     recent_error_chars=self.app_mgr.recent_error_chars,
@@ -499,6 +505,28 @@ class MainWindow(QMainWindow):
                 self.showNormal()
             else:
                 self.showFullScreen()
+            return
+        cur_w = self.stack.currentWidget()
+        in_live_typing = cur_w in (self.session_screen, self.games_screen, self.profile_gate_screen)
+        mods = event.modifiers()
+        # Global Alt+1..8 / Ctrl+1..8 navigation shortcuts (when not inside active typing/game)
+        if not in_live_typing and (mods & (Qt.AltModifier | Qt.ControlModifier)):
+            num_map = {
+                Qt.Key_1: "home",
+                Qt.Key_2: "curriculum",
+                Qt.Key_3: "free",
+                Qt.Key_4: "games",
+                Qt.Key_5: "test",
+                Qt.Key_6: "analytics",
+                Qt.Key_7: "wordbook",
+                Qt.Key_8: "settings",
+            }
+            if event.key() in num_map:
+                self.switch_screen(num_map[event.key()])
+                return
+        # Esc returns cleanly to Home from any secondary screen
+        if not in_live_typing and cur_w is not self.home_screen and event.key() == Qt.Key_Escape:
+            self.switch_screen("home")
             return
         super().keyPressEvent(event)
 

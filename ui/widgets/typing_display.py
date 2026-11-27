@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter
 from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
@@ -125,31 +125,49 @@ class _PromptCanvas(QWidget):
                 word_start_x = x
                 painter.setFont(main_font)
 
+                # Subtle soft highlight behind the active word so the user's eye locks effortlessly
+                is_active_word = s_start <= cursor <= s_end
+                if is_active_word:
+                    tok_w = fm.horizontalAdvance(tok)
+                    w_bg = QColor(self.tokens.accent_soft)
+                    w_bg.setAlphaF(0.45 if self.tokens.name == "light" else 0.35)
+                    painter.setPen(Qt.NoPen)
+                    painter.setBrush(w_bg)
+                    painter.drawRoundedRect(QRectF(x - 4, y - fm.ascent() - 2, tok_w + 8, fm.height() + 4), 7, 7)
+
                 for offset, ch in enumerate(tok):
                     c_idx = s_start + offset
                     cw = fm.horizontalAdvance(ch)
 
-                    # Cursor background / error highlight
+                    # High-contrast rounded pill for the EXACT character to type right now (impossible to miss!)
                     if c_idx == cursor:
-                        bg = QColor(self.tokens.error_bg if blocked_err else self.tokens.accent_soft)
-                        painter.fillRect(x - 1, y - fm.ascent(), cw + 2, fm.height(), bg)
-                        pen_col = QColor(self.tokens.error_fg if blocked_err else self.tokens.accent)
-                        painter.setPen(pen_col)
-                        painter.drawLine(x, y + 4, x + cw, y + 4)
-                        fg = QColor(self.tokens.error_fg if blocked_err else self.tokens.text_primary)
+                        pill_col = QColor(self.tokens.error_fg if blocked_err else self.tokens.accent)
+                        painter.setPen(Qt.NoPen)
+                        painter.setBrush(pill_col)
+                        painter.drawRoundedRect(QRectF(x - 2, y - fm.ascent() - 1, cw + 4, fm.height() + 2), 6, 6)
+                        fg = QColor("#FFFFFF")
+                        cur_font = QFont(main_font)
+                        cur_font.setWeight(QFont.Bold)
+                        painter.setFont(cur_font)
                     elif c_idx < cursor:
+                        painter.setFont(main_font)
                         typed_ch = typed_buf[c_idx] if c_idx < len(typed_buf) else ch
                         if typed_ch == ch:
-                            fg = QColor(self.tokens.correct_fg)
+                            fg = QColor("#1D9A4B" if self.tokens.name == "light" else "#34C759")
                         else:
-                            painter.fillRect(x - 1, y - fm.ascent(), cw + 2, fm.height(), QColor(self.tokens.error_bg))
+                            painter.setPen(Qt.NoPen)
+                            painter.setBrush(QColor(self.tokens.error_bg))
+                            painter.drawRoundedRect(QRectF(x - 1, y - fm.ascent(), cw + 2, fm.height()), 4, 4)
                             fg = QColor(self.tokens.error_fg)
                     else:
-                        fg = QColor(self.tokens.text_secondary)
+                        painter.setFont(main_font)
+                        # Crisp, clearly legible upcoming characters in both Light and Dark themes
+                        fg = QColor("#2C2C2E" if self.tokens.name == "light" else "#E5E5EA")
 
                     painter.setPen(fg)
                     painter.drawText(x, y, ch)
                     x += cw
+                painter.setFont(main_font)
 
                 word_end_x = x
                 self._word_boxes.append((word_start_x, y - fm.ascent(), word_end_x - word_start_x, fm.height(), gloss_txt))
