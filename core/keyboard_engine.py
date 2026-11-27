@@ -113,14 +113,26 @@ class KeyboardEngine:
         bottom = list(self.rows_meta["bottom"])
         numbers = list(self.rows_meta["number"])
 
+        if scope == "home_base8":
+            return ["a", "s", "d", "f", "j", "k", "l", "ş"]
         if scope == "home":
             return home
+        if scope == "top_base8":
+            return ["q", "w", "e", "r", "u", "ı", "o", "p"]
         if scope == "top":
             return top
+        if scope == "bottom_base8":
+            return ["z", "x", "c", "v", "m", "ö", "ç", "."]
         if scope == "bottom":
             return bottom
         if scope == "home_top":
             return home + top
+        if scope == "home_bottom":
+            return home + bottom
+        if scope == "center_reach":
+            return ["t", "y", "g", "h", "b", "n"]
+        if scope == "right_pinky_ext":
+            return ["p", "ğ", "ü", "ş", "i", ",", "."]
         if scope == "all_letters" or scope == "full":
             return home + top + bottom
         if scope == "turkish_special":

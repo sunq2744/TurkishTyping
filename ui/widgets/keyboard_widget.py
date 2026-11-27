@@ -42,23 +42,25 @@ class KeyboardWidget(QWidget):
         self.dashboard_full_active: bool = False
         self.layer_preview: str = "normal"
         self.show_finger_guide: bool = True
-        self.finger_guide_style: str = "minimal"  # 'minimal' (animated rainbow dot), 'natural', 'classic', 'off'
+        self.finger_guide_style: str = "classic"  # 'classic' (simple bar) or 'off'; rainbow border is ALWAYS ON
         self.finger_guide_transparency: int = 45  # 0% = solid opaque, 45% = translucent, 90% = very faint
         self.mastery_color_transparency: int = 15 # 0% = full pastel, 85% = subtle tint (100 - opacity)
         self.mastery_color_saturation: int = 90   # 20% .. 160% HSV saturation multiplier
 
         self.char_stats_map: Dict[str, Dict[str, Any]] = {}
         self.active_chars: Set[str] = set()
+        self.highlight_new_chars: Set[str] = set()  # Double-emphasis newly added keys in target_preview
         self.selected_custom_chars: Set[str] = set()
         self.next_target_char: Optional[str] = None
 
         self._flash_key_id: Optional[str] = None
         self._flash_is_correct: bool = True
+        self._wrong_key_id: Optional[str] = None    # Actually pressed wrong key flashes red!
         self._flash_timer = QTimer(self)
         self._flash_timer.setSingleShot(True)
         self._flash_timer.timeout.connect(self._clear_flash)
 
-        # Smooth rainbow dot animation timer (runs ONLY while visible in rainbow/minimal dot mode)
+        # Always-ON smooth rainbow border animation timer (runs while visible with an active target key)
         self._rainbow_phase: float = 0.0
         self._rainbow_timer = QTimer(self)
         self._rainbow_timer.setInterval(35)
@@ -70,8 +72,7 @@ class KeyboardWidget(QWidget):
     def _sync_rainbow_timer(self) -> None:
         want = (
             self.isVisible()
-            and self.show_finger_guide
-            and self.finger_guide_style in ("minimal", "rainbow")
+            and bool(self.next_target_char)
             and not self.dashboard_full_active
             and self.blind_level in (1, 2, 3)
         )
@@ -128,9 +129,9 @@ class KeyboardWidget(QWidget):
         if layer_preview is not None:
             self.layer_preview = layer_preview
         if finger_guide_style is not None:
-            st_norm = "minimal" if finger_guide_style == "rainbow" else finger_guide_style
-            if st_norm in ("natural", "minimal", "classic", "off"):
-                self.finger_guide_style = st_norm
+            # Normalize legacy styles ('natural', 'minimal', 'rainbow') to clean simple bar ('classic')
+            st_norm = "off" if finger_guide_style == "off" else "classic"
+            self.finger_guide_style = st_norm
         if finger_guide_transparency is not None:
             self.finger_guide_transparency = max(0, min(90, int(finger_guide_transparency)))
         if mastery_color_opacity is not None:
@@ -142,8 +143,7 @@ class KeyboardWidget(QWidget):
             self.mastery_color_saturation = max(20, min(160, int(mastery_color_saturation)))
         if show_finger_guide is not None:
             self.show_finger_guide = bool(show_finger_guide)
-            if self.show_finger_guide and self.finger_guide_style == "off":
-                self.finger_guide_style = "minimal"
+            self.finger_guide_style = "classic" if self.show_finger_guide else "off"
         self.setVisible(self.color_mode != "hidden" and self.blind_level != 4)
         self._sync_rainbow_timer()
         self.update()
@@ -154,6 +154,7 @@ class KeyboardWidget(QWidget):
         active_chars: Optional[Set[str]] = None,
         next_target_char: Optional[str] = "__keep__",
         selected_custom_chars: Optional[Set[str]] = None,
+        highlight_new_chars: Optional[Set[str]] = None,
     ) -> None:
         if char_stats_map is not None:
             self.char_stats_map = char_stats_map
@@ -163,18 +164,32 @@ class KeyboardWidget(QWidget):
             self.next_target_char = next_target_char
         if selected_custom_chars is not None:
             self.selected_custom_chars = selected_custom_chars
+        if highlight_new_chars is not None:
+            self.highlight_new_chars = {tr_lower(c) if c.isalpha() else c for c in highlight_new_chars}
+        self._sync_rainbow_timer()
         self.update()
 
-    def trigger_feedback(self, typed_or_expected_char: str, is_correct: bool) -> None:
+    def trigger_feedback(
+        self,
+        typed_or_expected_char: str,
+        is_correct: bool,
+        typed_char: Optional[str] = None,
+    ) -> None:
         req = self.kb.resolve_target_char(typed_or_expected_char, self.physical_type)
-        if req:
-            self._flash_key_id = req.key_id
-            self._flash_is_correct = is_correct
-            self._flash_timer.start(170 if is_correct else 230)
+        self._flash_key_id = req.key_id if req else None
+        self._flash_is_correct = is_correct
+        self._wrong_key_id = None
+        if not is_correct and typed_char:
+            w_req = self.kb.resolve_target_char(typed_char, self.physical_type)
+            if w_req and w_req.key_id != self._flash_key_id:
+                self._wrong_key_id = w_req.key_id
+        if self._flash_key_id or self._wrong_key_id:
+            self._flash_timer.start(170 if is_correct else 260)
             self.update()
 
     def _clear_flash(self) -> None:
         self._flash_key_id = None
+        self._wrong_key_id = None
         self.update()
 
     def get_key_visual_state(self, key_def: Dict[str, Any]) -> Dict[str, Any]:
@@ -270,13 +285,13 @@ class KeyboardWidget(QWidget):
                 self._draw_single_key(painter, rect, k, row_h)
                 x_cursor += kw + gap
 
+        # Always-ON animated rainbow border on target key(s) — crisp, no dot!
+        if not self.dashboard_full_active and self.blind_level in (1, 2, 3) and self.next_target_char:
+            self._draw_rainbow_target_border(painter, row_h)
+
+        # Optional Simple Bar finger guide (natural hands & rainbow dots removed per user preference)
         if self.show_finger_guide and self.finger_guide_style != "off" and not self.dashboard_full_active and self.blind_level in (1, 2, 3):
-            if self.finger_guide_style == "minimal":
-                self._draw_minimal_finger_dots(painter, row_h)
-            elif self.finger_guide_style == "classic":
-                self._draw_classic_stem_overlay(painter, start_y + total_kb_h, unit_w, row_h)
-            else:
-                self._draw_natural_hands_overlay(painter, start_y + total_kb_h, unit_w, row_h)
+            self._draw_classic_stem_overlay(painter, start_y + total_kb_h, unit_w, row_h)
 
     def _blend_key_color(self, hex_color: str, transparency_pct: int, apply_saturation: bool = False) -> QColor:
         c = QColor(hex_color)
@@ -302,11 +317,19 @@ class KeyboardWidget(QWidget):
         is_next = vstate["is_next_target"]
         base_ch = k.get("normal", "")
 
-        if self.color_mode == "target_preview":
-            if is_in_scope and not k.get("is_modifier"):
-                bg_color = self._blend_key_color(self.tokens.accent, 74 if self.tokens.name == "light" else 62)
+        lookup_ch = tr_lower(base_ch) if base_ch and base_ch.isalpha() else base_ch
+        is_new_hl = bool(self.color_mode == "target_preview" and lookup_ch and lookup_ch in self.highlight_new_chars)
+
+        if self._wrong_key_id == kid:
+            # Red flash on the actual wrongly pressed key so user immediately sees which wrong key was hit!
+            bg_color = QColor(self.tokens.error_bg)
+        elif self.color_mode == "target_preview":
+            if is_new_hl:
+                bg_color = QColor(self.tokens.accent)
+            elif is_in_scope and not k.get("is_modifier"):
+                bg_color = self._blend_key_color(self.tokens.accent, 78 if self.tokens.name == "light" else 68)
             elif is_in_scope and k.get("is_modifier") and kid in ("LFSH", "RTSH", "ALGR"):
-                bg_color = self._blend_key_color(self.tokens.accent, 80 if self.tokens.name == "light" else 70)
+                bg_color = self._blend_key_color(self.tokens.accent, 82 if self.tokens.name == "light" else 72)
             else:
                 bg_color = QColor(self.tokens.key_inactive_bg)
         elif not is_in_scope:
@@ -330,15 +353,21 @@ class KeyboardWidget(QWidget):
 
         border_color = QColor(self.tokens.border)
         border_w = 1.0
-        if self._flash_key_id == kid:
+        if self._wrong_key_id == kid:
+            border_color = QColor(self.tokens.error_fg)
+            border_w = 2.8
+        elif self._flash_key_id == kid:
             border_color = QColor(self.tokens.correct_fg if self._flash_is_correct else self.tokens.error_fg)
             border_w = 2.6
         elif is_next:
             border_color = QColor(self.tokens.accent)
-            border_w = 2.6
+            border_w = 2.4
+        elif is_new_hl:
+            border_color = QColor(self.tokens.accent_hover)
+            border_w = 2.2
         elif self.color_mode == "target_preview" and is_in_scope and (not k.get("is_modifier") or kid in ("LFSH", "RTSH", "ALGR")):
             border_color = QColor(self.tokens.accent)
-            border_w = 1.8
+            border_w = 1.6
 
         painter.setPen(QPen(border_color, border_w))
         painter.setBrush(bg_color)
@@ -365,7 +394,11 @@ class KeyboardWidget(QWidget):
             and self.mastery_color_transparency < 55
             and self.tokens.name == "dark"
         )
-        if self.color_mode == "target_preview" and is_in_scope and not k.get("is_modifier"):
+        if self._wrong_key_id == kid:
+            fg = QColor(self.tokens.error_fg)
+        elif is_new_hl:
+            fg = QColor("#FFFFFF")
+        elif self.color_mode == "target_preview" and is_in_scope and not k.get("is_modifier"):
             fg = QColor(self.tokens.accent if self.tokens.name == "light" else "#FFFFFF")
         elif solid_mastery:
             fg = QColor("#FFFFFF")
@@ -470,58 +503,27 @@ class KeyboardWidget(QWidget):
         scale = opaque_ratio / 0.55
         return max(0.03, min(0.95, base_alpha * scale))
 
-    def _draw_minimal_finger_dots(self, painter: QPainter, row_h: float) -> None:
-        """Animated Rainbow Dot Guide: smooth cycling rainbow halo + pulsing luminous dot on target key."""
+    def _draw_rainbow_target_border(self, painter: QPainter, row_h: float) -> None:
+        """Always-ON smooth rotating rainbow border around the active target keycap(s) — zero dot clutter."""
         _, active_set, dest_by_finger = self._resolve_active_fingers()
-        home_ids = {"L_PINKY": "AC01", "L_RING": "AC02", "L_MIDDLE": "AC03", "L_INDEX": "AC04",
-                    "R_INDEX": "AC07", "R_MIDDLE": "AC08", "R_RING": "AC09", "R_PINKY": "AC10"}
         phase = self._rainbow_phase
-        pulse = 0.5 + 0.5 * math.sin(phase * math.tau * 2.0)
-
-        for idx, (f_name, aid) in enumerate(home_ids.items()):
-            r = self._rect_by_id.get(aid)
-            if r and f_name not in active_set:
-                c = QColor.fromHsvF((phase + idx * 0.09) % 1.0, 0.45, 0.92)
-                c.setAlphaF(self._op(0.32))
-                painter.setPen(Qt.NoPen)
-                painter.setBrush(c)
-                painter.drawEllipse(QPointF(r.center().x(), r.bottom() - 4.5), 2.4, 2.4)
-
-        for a_idx, f_name in enumerate(active_set):
+        radius = max(5.0, min(9.0, row_h * 0.20))
+        drawn: Set[Tuple[float, float]] = set()
+        for f_name in active_set:
             dest = dest_by_finger.get(f_name)
             if not dest:
                 continue
-            hue = (phase + a_idx * 0.35) % 1.0
-            # Rotating conical rainbow border around the target keycap
+            key_pt = (round(dest.left(), 1), round(dest.top(), 1))
+            if key_pt in drawn:
+                continue
+            drawn.add(key_pt)
             grad = QConicalGradient(dest.center(), phase * 360.0)
             for step in range(7):
-                rc = QColor.fromHsvF((step / 6.0) % 1.0, 0.82, 1.0)
-                rc.setAlphaF(self._op(0.92))
+                rc = QColor.fromHsvF((step / 6.0) % 1.0, 0.80, 1.0)
                 grad.setColorAt(step / 6.0, rc)
             painter.setPen(QPen(grad, 2.8))
             painter.setBrush(Qt.NoBrush)
-            radius = max(5.0, min(9.0, row_h * 0.20))
             painter.drawRoundedRect(dest.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
-
-            # Pulsing luminous rainbow dot at bottom-center of target keycap (never covers the letter!)
-            tx = dest.left() + dest.width() * (0.35 if f_name == "L_THUMB" else (0.65 if f_name == "R_THUMB" else 0.50))
-            ty = dest.bottom() - row_h * 0.16
-            glow = QColor.fromHsvF(hue, 0.78, 1.0)
-            glow.setAlphaF(self._op(0.26 + 0.16 * pulse))
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(glow)
-            dot_r = 4.6 + 1.4 * pulse
-            painter.drawEllipse(QPointF(tx, ty), dot_r + 3.2, dot_r + 3.2)
-
-            core = QColor.fromHsvF(hue, 0.88, 1.0)
-            core.setAlphaF(self._op(0.95))
-            painter.setBrush(core)
-            painter.drawEllipse(QPointF(tx, ty), dot_r, dot_r)
-
-            spec = QColor("#FFFFFF")
-            spec.setAlphaF(self._op(0.75))
-            painter.setBrush(spec)
-            painter.drawEllipse(QPointF(tx - 1.3, ty - 1.3), 1.4, 1.4)
 
     def _draw_natural_hands_overlay(
         self, painter: QPainter, kb_bottom_y: float, unit_w: float, row_h: float

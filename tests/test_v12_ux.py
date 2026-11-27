@@ -160,7 +160,7 @@ def test_tc40_responsive_captures_and_gaze_drill(qtbot, tmp_path, lang):
             # no nav button text clipped by the sidebar
             for b in win.nav_buttons.values():
                 assert b.fontMetrics().horizontalAdvance(b.text()) + 40 <= b.width(), (lang, b.text())
-        win.launch_curriculum_activity(2, "s2_single")
+        win.launch_curriculum_activity(1, "s1_ext")
         s = win.session_screen
         assert s.current_lesson.is_key_drill and s.prompt_stack.currentWidget() is s.gaze_widget
         win.resize(1024, 600)
@@ -217,7 +217,7 @@ def test_tc42_dark_theme_game_pause_overlay_and_rtl_ltr_preservation(qtbot, tmp_
 
         win.resize(1920, 1080)
         win.show()
-        win.launch_curriculum_activity(2, "s2_single")
+        win.launch_curriculum_activity(1, "s1_ext")
         qtbot.wait(30)
         win.grab().save(str(shots / "gaze_drill_dark_1920x1080.png"))
 
@@ -294,60 +294,56 @@ def test_tc43_v13_realtime_metrics_profile_gate_natural_hand_game_kb_and_space_e
         win.profile_gate_screen._enter_selected_profile()
         assert win.stack.currentWidget() is win.home_screen and win.sidebar.isVisible()
 
-        # 2. Curriculum: zero '[시작 가능]' clutter + row naming uses parenthetical examples
+        # 2. Curriculum: zero '[시작 가능]' clutter + 13-stage 8-key -> expansion structure
         win.switch_screen("curriculum")
         qtbot.wait(20)
         items_txt = [win.curriculum_screen.stage_list.item(i).text() for i in range(win.curriculum_screen.stage_list.count())]
+        assert len(items_txt) == 13
         assert all("시작 가능" not in t for t in items_txt)
-        assert any("기본열" in t and "예:" in t for t in items_txt)
+        assert any("중간열" in t and "8키" in t for t in items_txt)
         win.grab().save(str(shots / "curriculum_v13_ko_1280x760.png"))
 
         # 3. Customizable drill length & word count + Real-time accuracy/error-rate update + Space vs Enter post-drill!
         mgr.update_settings({"drill_char_count": 14, "lesson_word_count": 9})
-        win.launch_curriculum_activity(2, "s2_single")
+        win.launch_curriculum_activity(1, "s1_ext")
         s = win.session_screen
         assert len(s.engine.target_text) == 14
         qtbot.wait(25)
-        # Verify Animated Rainbow Dot default guide & transparency slider (0=opaque .. 90=faint) + 95% accuracy speed gate
-        assert s.keyboard_widget.finger_guide_style == "minimal"
+        # Verify Simple Bar default guide + always-on rainbow border + transparency slider + 95% accuracy speed gate
+        assert s.keyboard_widget.finger_guide_style == "classic"
         s.fg_opacity_slider.setValue(45)
         assert s.keyboard_widget.finger_guide_transparency == 45
         assert "95%" in s.lbl_cpm.text()
         win.grab().save(str(shots / "gaze_natural_hand_ko_1280x760.png"))
 
-        # Test all 4 finger guide styles render without error
-        for style_idx in range(4):
-            s.fg_style_combo.setCurrentIndex(style_idx)
-            s.keyboard_widget.repaint()
-        s.fg_style_combo.setCurrentIndex(0)
-
-        # Make 1 correct keystroke (100.00% -> unlocks speed!) + 1 intentional typo (50.00% -> locks speed again!)
+        # Make 1 correct keystroke (100.00% -> unlocks speed!) + 1 intentional typo (50.00% -> locks speed again + wrong-key red flash!)
         first_ch = s.engine.current_expected_char
-        s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, 0, Qt.NoModifier, first_ch))
+        s.engine.process_char(first_ch)
+        s._update_metrics_bar()
         assert "100.00%" in s.lbl_acc.text()
         assert "(CPM)" in s.lbl_cpm.text() and "(WPM)" in s.lbl_wpm.text()
         wrong_ch = "z" if s.engine.current_expected_char != "z" else "v"
-        s.engine.process_char(wrong_ch)
-        s._update_metrics_bar()
+        s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, 0, Qt.NoModifier, wrong_ch))
         assert "50.00%" in s.lbl_acc.text() and "1 (50.00%)" in s.lbl_err.text()
         assert "95%" in s.lbl_cpm.text()
+        assert s.keyboard_widget._wrong_key_id is not None
 
-        # Finish the remaining characters of s2_single
+        # Finish the remaining characters of s1_ext
         while not s.engine.is_completed:
             s.engine.process_char(s.engine.current_expected_char)
         s._finalize_session()
         assert s.result_card.isVisible()
 
-        # Space = keep practicing SAME stage/activity ('s2_single')!
+        # Space = keep practicing SAME stage/activity ('s1_ext')!
         s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Space, Qt.NoModifier, " "))
-        assert s.activity_key == "s2_single" and not s.engine.is_completed
+        assert s.activity_key == "s1_ext" and not s.engine.is_completed
 
-        # Finish again, then Enter = advance to NEXT activity ('s2_adj')!
+        # Finish again, then Enter = advance to NEXT activity ('s1_adj')!
         while not s.engine.is_completed:
             s.engine.process_char(s.engine.current_expected_char)
         s._finalize_session()
         s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Return, Qt.NoModifier, "\r"))
-        assert s.activity_key == "s2_adj"
+        assert s.activity_key == "s1_adj"
 
         # 4. Game screen: Virtual Keyboard & Hand Guide ON by default, live speed/acc, Backspace unlock, In-Pause Quick Settings vs Quit!
         win.switch_screen("games")
@@ -430,36 +426,47 @@ def test_tc44_v14_apple_ui_live_preview_stage_preview_numpad_special_and_precisi
         assert ss.preview_kb.next_target_char == "ğ"
         win.grab().save(str(shots / "settings_preview_ko_1280x760.png"))
 
-        # 3. Curriculum Stage 1 progressive finger anchors + Enter key launches selected stage + Stage 4 preview
+        # 3. Curriculum 13-stage select-then-start + live double-emphasis preview + Stage 6 home_bottom + Stage 7 center6
         win.switch_screen("curriculum")
         cs = win.curriculum_screen
         assert cs.tabs.count() == 4
-        cs.stage_list.setCurrentRow(0)  # Stage 1
-        win.launch_curriculum_activity(1, "s1_intro")
-        assert set(win.session_screen.engine.target_text) <= {"f", "j"}
-        win.launch_curriculum_activity(1, "s1_dk")
-        assert set(win.session_screen.engine.target_text) <= {"d", "f", "j", "k"}
+        cs.stage_list.setCurrentRow(0)  # Stage 1: Home Row (8-key -> +G,H,İ)
+        cs.act_list.setCurrentRow(0)
+        assert cs.stage_preview_kb.active_chars == set("asdfjklş")
+        assert cs.stage_preview_kb.highlight_new_chars == set()
+        cs.act_list.setCurrentRow(1)    # Expansion (+G, H, İ)
+        assert {"g", "h", "i"} <= cs.stage_preview_kb.highlight_new_chars
 
-        # Verify Stage 11 Shift uppercase explicit badge ('대문자') in GazeKeyDrillWidget
-        win.launch_curriculum_activity(11, "s11_upper")
+        # Stage 6: Home + Bottom words (all words strictly in Home|Bottom with >=1 bottom char)
+        win.launch_curriculum_activity(6, "s6_words")
+        assert win.session_screen.engine.target_text
+        # Stage 7: Center 6 keys (T, Y, G, H, B, N)
+        win.launch_curriculum_activity(7, "s7_center6")
+        assert set(win.session_screen.engine.target_text) <= set("tyghbn")
+        # Stage 9: Right Pinky extension
+        win.launch_curriculum_activity(9, "s9_rpinky")
+        assert set(win.session_screen.engine.target_text) <= set("pğüşi,.")
+        # Stage 10: Shift uppercase explicit badge ('대문자') in GazeKeyDrillWidget
+        win.launch_curriculum_activity(10, "s10_upper")
         qtbot.wait(25)
         assert "대문자" in win.session_screen.gaze_widget.finger_prompt_lbl.text() or "소문자" in win.session_screen.gaze_widget.finger_prompt_lbl.text()
 
-        # Verify Stage 3 Word Drill high-contrast cursor pill screenshot
-        win.launch_curriculum_activity(3, "s3_short")
+        # Verify Stage 2 Word Drill high-contrast cursor pill screenshot
+        win.launch_curriculum_activity(2, "s2_short")
         qtbot.wait(25)
         win.grab().save(str(shots / "word_cursor_ko_1280x760.png"))
 
         win.switch_screen("curriculum")
-        cs.stage_list.setCurrentRow(3)  # Stage 4: Top Row
+        cs.stage_list.setCurrentRow(2)  # Stage 3: Top Row
+        cs.act_list.setCurrentRow(1)    # Expansion (+T, Y, Ğ, Ü) -> double emphasis!
         qtbot.wait(25)
         assert cs.stage_preview_kb.color_mode == "target_preview"
-        assert "ğ" in cs.stage_preview_kb.active_chars and "a" not in cs.stage_preview_kb.active_chars
+        assert {"t", "y", "ğ", "ü"} <= cs.stage_preview_kb.highlight_new_chars
         win.grab().save(str(shots / "curriculum_preview_ko_1280x760.png"))
-        # Press Enter on stage_list -> immediately launches Stage 4 primary activity!
-        cs.stage_list.setFocus()
-        qtbot.keyPress(cs.stage_list, Qt.Key_Return)
-        assert win.stack.currentWidget() is win.session_screen and win.session_screen.stage_no == 4
+        # Press Enter on act_list -> immediately launches Stage 3 Expansion!
+        cs.act_list.setFocus()
+        qtbot.keyPress(cs.act_list, Qt.Key_Return)
+        assert win.stack.currentWidget() is win.session_screen and win.session_screen.stage_no == 3 and win.session_screen.activity_key == "s3_ext"
 
         # 4. Standalone Right-Hand Numpad drill with NumpadWidget + Numpad Enter advance
         win.launch_auxiliary_drill("numpad", "numpad_all", mgr.i18n.t("aux_num_all"))
@@ -482,10 +489,10 @@ def test_tc44_v14_apple_ui_live_preview_stage_preview_numpad_special_and_precisi
         win.launch_auxiliary_drill("precision", "prec_confusions", mgr.i18n.t("aux_prec_conf"))
         assert sess.engine.target_text
 
-        # 6. Apple Dark Theme Gaze Drill screenshot (top-row target to inspect dynamic hand shift)
+        # 6. Apple Dark Theme Gaze Drill screenshot (top-row target to inspect always-on rainbow border + simple bar)
         mgr.update_settings({"theme": "dark"})
         win.apply_theme_and_locale()
-        win.launch_curriculum_activity(4, "s4_single")
+        win.launch_curriculum_activity(3, "s3_ext")
         qtbot.wait(30)
         win.grab().save(str(shots / "apple_dark_gaze_1280x760.png"))
 

@@ -300,23 +300,8 @@ class MainWindow(QMainWindow):
             word_cnt = int(self.app_mgr.settings.get("lesson_word_count", 18))
             pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
 
-            if stage.stage_no == 1:
-                s1_char_sets = {
-                    "s1_intro": {"f", "j"},
-                    "s1_dk": {"d", "f", "j", "k"},
-                    "s1_sl": {"s", "d", "f", "j", "k", "l"},
-                    "s1_test": {"a", "s", "d", "f", "j", "k", "l", "ş"},
-                }
-                chosen_chars = s1_char_sets.get(act.key, {"f", "j", "d", "k", "s", "l", "a", "ş"})
-                return self.app_mgr.lesson_gen.generate_key_drill(
-                    scope="custom",
-                    drill_style="key_drill",
-                    custom_chars=chosen_chars,
-                    char_stats_map=cmap,
-                    adaptive_weights=weights,
-                    recent_error_chars=self.app_mgr.recent_error_chars,
-                    item_count=drill_cnt,
-                )
+            if act.kind == "center_triplets":
+                return self.app_mgr.lesson_gen.generate_center_reach_triplets(item_count=drill_cnt)
             if act.kind in ("key_drill", "adjacent", "alternating", "combo", "shift_upper"):
                 return self.app_mgr.lesson_gen.generate_key_drill(
                     scope=act.scope,
@@ -335,7 +320,7 @@ class MainWindow(QMainWindow):
                     recent_error_chars=self.app_mgr.recent_error_chars,
                     item_count=drill_cnt,
                 )
-            if act.kind in ("words", "test") and stage.stage_no in (3, 5, 6, 8, 9, 10):
+            if act.kind == "words" or (act.kind == "test" and stage.stage_no in (2, 4, 6, 8, 9)):
                 return self.app_mgr.lesson_gen.generate_word_lesson(
                     words_pool=pool,
                     scope=act.scope,
@@ -346,8 +331,8 @@ class MainWindow(QMainWindow):
                     recent_error_chars=self.app_mgr.recent_error_chars,
                     word_count=word_cnt,
                 )
-            if act.kind in ("sentences_short", "sentences_long", "paragraphs") or stage.stage_no in (12, 13):
-                lt = "short" if stage.stage_no == 12 else ("paragraph" if act.kind == "paragraphs" else "long")
+            if act.kind in ("sentences_short", "sentences_long", "paragraphs") or stage.stage_no in (11, 12):
+                lt = "short" if stage.stage_no == 11 else ("paragraph" if act.kind == "paragraphs" else "long")
                 sents = self.app_mgr.repo.query_sentences(self.app_mgr.profile_id)
                 return self.app_mgr.lesson_gen.generate_sentence_lesson(sents, length_type=lt)
             if act.kind.startswith("cert_"):

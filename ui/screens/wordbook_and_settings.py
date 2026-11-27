@@ -511,10 +511,10 @@ class SettingsScreen(QWidget):
         self.key_snd_combo.currentIndexChanged.connect(self._apply_changes)
 
         self.lbl_fg_style = QLabel()
+        self.lbl_fg_style.setVisible(False)
         self.fg_style_combo = make_adaptive_combo(self, 12)
+        self.fg_style_combo.setVisible(False)
         self._fg_items = [
-            ("fg_style_minimal", "minimal"),
-            ("fg_style_natural", "natural"),
             ("fg_style_classic", "classic"),
             ("fg_style_off", "off"),
         ]
@@ -694,11 +694,10 @@ class SettingsScreen(QWidget):
             (self.lbl_weak, self.weak_ratio_spin),
             (self.lbl_drill_cnt, self.drill_cnt_spin),
             (self.lbl_word_cnt, self.word_cnt_spin),
-            (self.lbl_fg_style, self.fg_style_combo),
             (self.lbl_fg_op, self.fg_op_spin),
+            (self.lbl_snd, self.key_snd_combo),
             (self.lbl_m_op, self.m_op_wrap),
             (self.lbl_m_sat, self.m_sat_wrap),
-            (self.lbl_snd, self.key_snd_combo),
         ]
         for idx, (l, w) in enumerate(c2_pairs):
             r = idx // cols
@@ -868,12 +867,8 @@ class SettingsScreen(QWidget):
         weak_v = int(self.weak_ratio_spin.value())
         rem = max(0, 100 - weak_v)
         sfx_on = self.chk_sfx.isChecked()
-        sel_style = str(self.fg_style_combo.currentData() or "natural")
-        fg_on = self.chk_fg.isChecked() and sel_style != "off"
-        if self.chk_fg.isChecked() and sel_style == "off":
-            sel_style = "natural"
-        elif not self.chk_fg.isChecked():
-            sel_style = "off"
+        fg_on = self.chk_fg.isChecked()
+        sel_style = "classic" if fg_on else "off"
         self.app_mgr.update_settings({
             "ui_language": self.lang_combo.currentData(),
             "theme": self.theme_combo.currentData(),

@@ -172,6 +172,8 @@ class LessonGenerator:
             allowed_set = set(TOP_ROW_CHARS)
         elif scope == "home_top":
             allowed_set = set(HOME_ROW_CHARS | TOP_ROW_CHARS)
+        elif scope == "home_bottom":
+            allowed_set = set(HOME_ROW_CHARS | BOTTOM_ROW_CHARS)
         elif scope == "left_hand":
             allowed_set = set(self.kb.get_scope_chars("left_hand"))
         elif scope == "right_hand":
@@ -205,8 +207,16 @@ class LessonGenerator:
             if allowed_set is not None:
                 if not all(ch in allowed_set for ch in w_low):
                     continue
+                if scope == "home_bottom" and not any(ch in BOTTOM_ROW_CHARS for ch in w_low):
+                    continue
             elif scope == "bottom":
                 if float(w.get("bottom_ratio", 0.0)) < bottom_min_ratio:
+                    continue
+            elif scope == "center_reach":
+                if sum(1 for ch in w_low if ch in "tyghbn") < 2:
+                    continue
+            elif scope == "right_pinky_ext":
+                if not any(ch in "pğüşi" for ch in w_low):
                     continue
             elif scope == "turkish_special":
                 if not any(ch in TURKISH_UNIQUE_CHARS for ch in word_str):
@@ -305,8 +315,10 @@ class LessonGenerator:
                 if c in bottom_char_usage:
                     bottom_char_usage[c] += 1
 
-        if scope in ("bottom", "full", "all_letters", "turkish_special", "weak_focus"):
+        if scope in ("bottom", "full", "all_letters", "turkish_special", "weak_focus", "center_reach", "right_pinky_ext"):
             active_chars = set(ALL_TR_Q_LETTERS)
+        elif scope == "home_bottom":
+            active_chars = set(HOME_ROW_CHARS | BOTTOM_ROW_CHARS)
         else:
             active_chars = set(self.kb.get_scope_chars(scope, custom_chars))
         if capitalize_mode or scope == "shift_upper":
@@ -475,3 +487,19 @@ class LessonGenerator:
         chars = ["p", "ğ", "ü", "ş", "i", ",", ".", "l", "ç", "o"]
         seq = self._balanced_no_repeat(chars, item_count)
         return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars=set(chars), is_key_drill=True)
+
+    def generate_center_reach_triplets(self, item_count: int = 24) -> GeneratedLesson:
+        """Stage 7 drill: index-finger reach to T/Y/G/H/B/N and immediate return to F/J anchors."""
+        triplets = [
+            "fgf", "jhj", "ftf", "jyj", "fbf", "jnj",
+            "fgt", "jhy", "fgb", "jhn", "ftg", "jyh", "fbg", "jnh",
+        ]
+        k = max(8, item_count // 2)
+        chosen = [self.rng.choice(triplets) for _ in range(k)]
+        return GeneratedLesson(
+            ok=True,
+            target_text=" ".join(chosen),
+            words=chosen,
+            active_chars=set("fjtyghbn"),
+            is_key_drill=False,
+        )

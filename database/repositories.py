@@ -43,7 +43,7 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "sfx_record": True,
     "animations": True,
     "show_finger_guide": True,
-    "finger_guide_style": "minimal",      # 'minimal' (animated rainbow dot default), 'natural', 'classic', 'off'
+    "finger_guide_style": "classic",      # 'classic' (simple bar guide ON) or 'off' (rainbow border always ON)
     "finger_guide_transparency": 45,      # 0% = solid opaque, 45% = natural translucent, 90% = very faint
     "mastery_color_transparency": 15,     # 0% = vivid accuracy colors, 85% = subtle tint (mirror of 100 - opacity)
     "mastery_color_opacity": 85,          # 15% .. 100% (higher = more opaque pastel color)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPainterPathStroker, QPen
+from PySide6.QtGui import QColor, QConicalGradient, QFont, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from core.mastery_engine import evaluate_accuracy_color_level
@@ -54,7 +54,7 @@ class NumpadWidget(QWidget):
 
         self.tokens: ThemeTokens = ThemeManager.get_tokens("light")
         self.show_finger_guide: bool = True
-        self.finger_guide_style: str = "natural"
+        self.finger_guide_style: str = "classic"
         self.finger_guide_transparency: int = 45
         self.mastery_color_transparency: int = 15
         self.color_mode: str = "mastery"
@@ -68,7 +68,33 @@ class NumpadWidget(QWidget):
         self._flash_timer = QTimer(self)
         self._flash_timer.setSingleShot(True)
         self._flash_timer.timeout.connect(self._clear_flash)
+        self._rainbow_phase: float = 0.0
+        self._rainbow_timer = QTimer(self)
+        self._rainbow_timer.setInterval(35)
+        self._rainbow_timer.timeout.connect(self._on_rainbow_tick)
         self._rect_by_id: Dict[str, QRectF] = {}
+
+    def _sync_rainbow_timer(self) -> None:
+        want = self.isVisible() and bool(self.next_target_char) and self.color_mode != "target_preview"
+        if want and not self._rainbow_timer.isActive():
+            self._rainbow_timer.start()
+        elif not want and self._rainbow_timer.isActive():
+            self._rainbow_timer.stop()
+
+    def _on_rainbow_tick(self) -> None:
+        self._rainbow_phase = (self._rainbow_phase + 0.018) % 1.0
+        if self.isVisible():
+            self.update()
+        else:
+            self._rainbow_timer.stop()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_rainbow_timer()
+
+    def hideEvent(self, event) -> None:
+        self._rainbow_timer.stop()
+        super().hideEvent(event)
 
     def set_theme(self, theme_code: str) -> None:
         self.tokens = ThemeManager.get_tokens(theme_code)
@@ -106,6 +132,7 @@ class NumpadWidget(QWidget):
             self.active_chars = active_chars
         if next_target_char != "__keep__":
             self.next_target_char = next_target_char
+        self._sync_rainbow_timer()
         self.update()
 
     def trigger_feedback(self, ch: str, is_correct: bool) -> None:
@@ -206,83 +233,35 @@ class NumpadWidget(QWidget):
             p.setPen(fg)
             p.drawText(rect, Qt.AlignCenter, label)
 
+        # Always-ON animated rainbow border on next target numpad key
+        if next_kid and self.color_mode != "target_preview":
+            nr = self._rect_by_id.get(next_kid)
+            if nr:
+                grad = QConicalGradient(nr.center(), self._rainbow_phase * 360.0)
+                for step in range(7):
+                    grad.setColorAt(step / 6.0, QColor.fromHsvF((step / 6.0) % 1.0, 0.80, 1.0))
+                p.setPen(QPen(grad, 2.8))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(nr.adjusted(0.5, 0.5, -0.5, -0.5), 10.0, 10.0)
+
         if self.show_finger_guide and self.finger_guide_style != "off":
             self._draw_right_hand_guide(p, sy + total_h, cell_w, cell_h, next_kid)
 
     def _draw_right_hand_guide(
         self, p: QPainter, bottom_y: float, cell_w: float, cell_h: float, next_kid: str
     ) -> None:
-        if self.finger_guide_style == "minimal":
-            r = self._rect_by_id.get(next_kid)
-            if r:
-                col = QColor("#FF7A59")
-                col.setAlphaF(self._hand_alpha(0.85))
-                p.setPen(QPen(col, 2.0))
-                fill = QColor(col)
-                fill.setAlphaF(self._hand_alpha(0.28))
-                p.setBrush(fill)
-                p.drawRoundedRect(QRectF(r.center().x() - 10, r.bottom() - 10, 20, 6), 3, 3)
+        """Clean Simple Bar guide for Right-Hand Numpad (no hand silhouette)."""
+        r = self._rect_by_id.get(next_kid)
+        if not r:
             return
-
-        r4 = self._rect_by_id.get("KP4")
-        r5 = self._rect_by_id.get("KP5")
-        r6 = self._rect_by_id.get("KP6")
-        r0 = self._rect_by_id.get("KP0")
-        ren = self._rect_by_id.get("KPEN")
-        if not (r4 and r5 and r6 and r0 and ren):
-            return
-
-        def capsule(p0: QPointF, c: QPointF, p1: QPointF, w: float) -> QPainterPath:
-            sp = QPainterPath(p0)
-            sp.quadTo(c, p1)
-            st = QPainterPathStroker()
-            st.setWidth(w)
-            st.setCapStyle(Qt.RoundCap)
-            st.setJoinStyle(Qt.RoundJoin)
-            return st.createStroke(sp)
-
-        active_f = NUMPAD_CHAR_TO_FINGER.get(self.next_target_char or "", "")
-        dest_rect = self._rect_by_id.get(next_kid)
-        wrist_y = min(float(self.height()) - 2.0, bottom_y + 12.0)
-        kn_y = bottom_y - cell_h * 0.55
-
-        palm = QPainterPath()
-        palm.addRoundedRect(QRectF(r4.left() + 4, kn_y, ren.right() - r4.left() - 8, max(24.0, wrist_y - kn_y)), 18, 16)
-
-        anchors = [
-            ("R_THUMB", r0, cell_w * 0.42),
-            ("R_INDEX", r4, cell_w * 0.36),
-            ("R_MIDDLE", r5, cell_w * 0.38),
-            ("R_RING", r6, cell_w * 0.36),
-            ("R_PINKY", ren, cell_w * 0.34),
-        ]
-        caps = []
-        for fn, arect, fw in anchors:
-            is_act = fn == active_f and dest_rect is not None
-            d = dest_rect if is_act else arect
-            tx = d.center().x()
-            ty = d.bottom() - max(6.0, cell_h * 0.16)
-            kx = arect.center().x() * 0.8 + r5.center().x() * 0.2
-            ky = wrist_y - cell_h * 0.28 if fn == "R_THUMB" else kn_y
-            cap = capsule(QPointF(kx, ky), QPointF((kx + tx) * 0.5, (ky + ty) * 0.5), QPointF(tx, ty), max(12.0, fw))
-            palm = palm.united(cap)
-            caps.append((cap, QPointF(tx, ty), is_act))
-
-        skin_fill = QColor("#FAD8C0" if self.tokens.name == "light" else "#E8BEA0")
-        skin_fill.setAlphaF(self._hand_alpha(0.32))
-        skin_edge = QColor("#C98E6B")
-        skin_edge.setAlphaF(self._hand_alpha(0.62))
-        p.setPen(QPen(skin_edge, 1.3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        p.setBrush(skin_fill)
-        p.drawPath(palm.simplified())
-
-        for cap, tip, is_act in caps:
-            if is_act:
-                af = QColor("#FF8A65")
-                af.setAlphaF(self._hand_alpha(0.38))
-                ap = QColor("#EA580C")
-                ap.setAlphaF(self._hand_alpha(0.82))
-                p.setPen(QPen(ap, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-                p.setBrush(af)
-                p.drawPath(cap)
-                p.drawEllipse(tip, 3.2, 3.2)
+        bar_w = max(14.0, cell_w * 0.28)
+        bx = r.center().x()
+        top_y = r.bottom() - max(8.0, cell_h * 0.22)
+        bot_y = min(float(self.height()) - 3.0, bottom_y + 10.0)
+        col = QColor(self.tokens.accent)
+        col.setAlphaF(self._hand_alpha(0.32))
+        edge = QColor(self.tokens.accent)
+        edge.setAlphaF(self._hand_alpha(0.75))
+        p.setPen(QPen(edge, 1.5))
+        p.setBrush(col)
+        p.drawRoundedRect(QRectF(bx - bar_w / 2.0, top_y, bar_w, max(12.0, bot_y - top_y)), bar_w / 2.0, bar_w / 2.0)

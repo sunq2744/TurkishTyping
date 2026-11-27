@@ -871,7 +871,7 @@ class GamesHubScreen(QWidget):
         self.app_mgr.sound.play_key(s.get("key_sound_theme", "silent"))
         expected_before = self.controller.get_guide_target_char() or mapped_ch
         res = self.controller.handle_char(mapped_ch)
-        self.game_keyboard.trigger_feedback(expected_before if res.get("hit") else mapped_ch, bool(res.get("hit")))
+        self.game_keyboard.trigger_feedback(expected_before, bool(res.get("hit")), typed_char=mapped_ch)
         self.game_keyboard.set_state(next_target_char=self.controller.get_guide_target_char())
         self._update_hud_labels()
         if res.get("completed"):

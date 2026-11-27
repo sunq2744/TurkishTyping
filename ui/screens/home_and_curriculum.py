@@ -238,7 +238,7 @@ class CurriculumScreen(QWidget):
         self.course_prog_lbl = QLabel()
         self.course_prog_lbl.setStyleSheet("font-size: 12px; font-weight: 600;")
         self.course_prog_bar = QProgressBar()
-        self.course_prog_bar.setRange(0, 14)
+        self.course_prog_bar.setRange(0, len(self.app_mgr.curriculum.stages))
         self.course_prog_bar.setMaximumHeight(16)
         prog_row.addWidget(self.course_prog_lbl)
         prog_row.addWidget(self.course_prog_bar, 1)
@@ -280,8 +280,19 @@ class CurriculumScreen(QWidget):
             dashboard_full_active=False,
         )
 
-        self.act_container = QVBoxLayout()
-        self.act_container.setSpacing(8)
+        # Selectable Activity List: selecting an activity updates stage_preview_kb live!
+        # Pressing Enter / Space / Double-Click or clicking btn_start_act launches it.
+        self.act_list = QListWidget()
+        self.act_list.setMinimumHeight(130)
+        self.act_list.setMaximumHeight(185)
+        self.act_list.currentRowChanged.connect(self._on_activity_selected)
+        self.act_list.itemActivated.connect(lambda _it: self._launch_selected_activity())
+        self.act_list.installEventFilter(self)
+
+        self.btn_start_act = QPushButton()
+        self.btn_start_act.setObjectName("PrimaryBtn")
+        self.btn_start_act.setMinimumHeight(40)
+        self.btn_start_act.clicked.connect(self._launch_selected_activity)
 
         r_layout.addWidget(self.r_title)
         r_layout.addWidget(self.r_desc)
@@ -290,8 +301,8 @@ class CurriculumScreen(QWidget):
         r_layout.addWidget(self.lbl_target_keys)
         r_layout.addWidget(self.stage_preview_kb)
         r_layout.addSpacing(4)
-        r_layout.addLayout(self.act_container)
-        r_layout.addStretch(1)
+        r_layout.addWidget(self.act_list, 1)
+        r_layout.addWidget(self.btn_start_act)
 
         self.split_layout.addWidget(left_card, 4)
         self.split_layout.addWidget(right_card, 6)
@@ -434,12 +445,13 @@ class CurriculumScreen(QWidget):
         )
         super().resizeEvent(event)
 
-    def _launch_selected_stage_primary(self, act_index: int = 0) -> None:
+    def _launch_selected_activity(self, act_index: Optional[int] = None) -> None:
         row = max(0, self.stage_list.currentRow())
         if row >= len(self.app_mgr.curriculum.stages):
             return
         stage = self.app_mgr.curriculum.stages[row]
-        idx = max(0, min(len(stage.activities) - 1, act_index))
+        idx = self.act_list.currentRow() if act_index is None else act_index
+        idx = max(0, min(len(stage.activities) - 1, idx))
         act = stage.activities[idx]
         if act.kind == "game" and act.recommended_game:
             self.launchRecommendedGame.emit(act.recommended_game, act.scope, act.length_filter)
@@ -448,38 +460,43 @@ class CurriculumScreen(QWidget):
 
     def eventFilter(self, obj, event) -> bool:
         from PySide6.QtCore import QEvent
-        if obj is self.stage_list and event.type() == QEvent.KeyPress:
+        if event.type() == QEvent.KeyPress:
             k = event.key()
-            if k in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
-                self._launch_selected_stage_primary(0)
-                return True
-            if k == Qt.Key_Right and self.act_container.count() > 0:
-                w = self.act_container.itemAt(0).widget()
-                if w:
-                    w.setFocus()
-                return True
-            if Qt.Key_1 <= k <= Qt.Key_5:
-                self._launch_selected_stage_primary(k - Qt.Key_1)
-                return True
+            if obj is self.stage_list:
+                if k in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+                    self._launch_selected_activity()
+                    return True
+                if k == Qt.Key_Right:
+                    self.act_list.setFocus()
+                    return True
+                if Qt.Key_1 <= k <= Qt.Key_5:
+                    self.act_list.setCurrentRow(min(self.act_list.count() - 1, k - Qt.Key_1))
+                    return True
+            elif obj is self.act_list:
+                if k in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+                    self._launch_selected_activity()
+                    return True
+                if k == Qt.Key_Left:
+                    self.stage_list.setFocus()
+                    return True
         return super().eventFilter(obj, event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         k = event.key()
         mods = event.modifiers()
-        # Alt+Left / Alt+Right switches between the 4 curriculum tabs
         if (mods & Qt.AltModifier) and k in (Qt.Key_Left, Qt.Key_Right):
             delta = 1 if k == Qt.Key_Right else -1
             self.tabs.setCurrentIndex((self.tabs.currentIndex() + delta) % self.tabs.count())
             return
         if self.tabs.currentIndex() == 0:
             if k in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
-                self._launch_selected_stage_primary(0)
+                self._launch_selected_activity()
                 return
             if k == Qt.Key_Left:
                 self.stage_list.setFocus()
                 return
             if Qt.Key_1 <= k <= Qt.Key_5 and not (mods & (Qt.AltModifier | Qt.ControlModifier)):
-                self._launch_selected_stage_primary(k - Qt.Key_1)
+                self.act_list.setCurrentRow(min(self.act_list.count() - 1, k - Qt.Key_1))
                 return
         super().keyPressEvent(event)
 
@@ -519,10 +536,13 @@ class CurriculumScreen(QWidget):
         prev_row = self.stage_list.currentRow()
         cur_stage = int(self.app_mgr.active_profile.get("current_stage", 1))
 
+        total_stages = len(self.app_mgr.curriculum.stages)
         grad_count = sum(1 for st in self.app_mgr.curriculum.stages if prog_map.get(st.stage_no, {}).get("graduated"))
-        pct = int(round((grad_count / 14.0) * 100))
-        self.course_prog_lbl.setText(t("curr_overall_prog_fmt", done=grad_count, total=14, pct=pct))
+        pct = int(round((grad_count / max(1, total_stages)) * 100))
+        self.course_prog_lbl.setText(t("curr_overall_prog_fmt", done=grad_count, total=total_stages, pct=pct))
+        self.course_prog_bar.setRange(0, total_stages)
         self.course_prog_bar.setValue(grad_count)
+        self.btn_start_act.setText(f"▶ {t('btn_start_selected_act')}")
 
         self.stage_list.blockSignals(True)
         self.stage_list.clear()
@@ -542,7 +562,7 @@ class CurriculumScreen(QWidget):
             self.stage_list.addItem(item)
         self.stage_list.blockSignals(False)
 
-        target_row = prev_row if 0 <= prev_row < 14 else max(0, min(13, cur_stage - 1))
+        target_row = prev_row if 0 <= prev_row < total_stages else max(0, min(total_stages - 1, cur_stage - 1))
         self.stage_list.setCurrentRow(target_row)
         self._on_stage_selected(target_row)
 
@@ -569,29 +589,30 @@ class CurriculumScreen(QWidget):
             self.r_stats.setText(t("stage_stats_empty"))
         self.r_criteria.setText(t("stage_grad_criteria_fmt", acc=req_acc, streak=req_streak))
 
-        # Highlight ONLY this stage's target keys in ONE uniform accent color (no accuracy coloring)
-        target_chars = self._stage_target_chars(stage)
-        self.stage_preview_kb.set_state(active_chars=target_chars, char_stats_map={})
+        self.act_list.blockSignals(True)
+        self.act_list.clear()
+        for idx, act in enumerate(stage.activities, start=1):
+            mark = "✓ " if act.key in done_acts else f"{idx}. "
+            it = QListWidgetItem(f"{mark}{t(act.title_i18n)}")
+            it.setData(Qt.UserRole, act.key)
+            self.act_list.addItem(it)
+        self.act_list.blockSignals(False)
+        if self.act_list.count() > 0:
+            self.act_list.setCurrentRow(0)
+            self._on_activity_selected(0)
 
-        while self.act_container.count():
-            child = self.act_container.takeAt(0)
-            if child.widget():
-                child.widget().deleteLater()
-
-        for act in stage.activities:
-            mark = "✓ " if act.key in done_acts else "▶ "
-            btn = QPushButton(f"{mark}{t(act.title_i18n)}")
-            if act.key == stage.activities[0].key:
-                btn.setObjectName("PrimaryBtn")
-            btn.setMinimumHeight(34)
-            if act.kind == "game" and act.recommended_game:
-                btn.clicked.connect(
-                    lambda _c=False, g=act.recommended_game, sc=act.scope, lf=act.length_filter:
-                    self.launchRecommendedGame.emit(g, sc, lf)
-                )
-            else:
-                btn.clicked.connect(
-                    lambda _c=False, sno=stage.stage_no, akey=act.key:
-                    self.launchStageActivity.emit(sno, akey)
-                )
-            self.act_container.addWidget(btn)
+    def _on_activity_selected(self, act_row: int) -> None:
+        s_row = self.stage_list.currentRow()
+        if s_row < 0 or s_row >= len(self.app_mgr.curriculum.stages):
+            return
+        stage = self.app_mgr.curriculum.stages[s_row]
+        if act_row < 0 or act_row >= len(stage.activities):
+            return
+        act = stage.activities[act_row]
+        target_chars = set(act.target_chars) if act.target_chars else set(ALL_TR_Q_LETTERS)
+        new_chars = set(act.new_chars) if act.new_chars else set()
+        self.stage_preview_kb.set_state(
+            active_chars=target_chars,
+            highlight_new_chars=new_chars,
+            char_stats_map={},
+        )

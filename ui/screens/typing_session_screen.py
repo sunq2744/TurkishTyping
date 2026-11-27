@@ -116,14 +116,13 @@ class TypingSessionScreen(QWidget):
         self.fg_style_combo = make_adaptive_combo(self, 12)
         self.fg_style_combo.setFocusPolicy(Qt.NoFocus)
         self._fg_style_items = [
-            ("fg_style_minimal", "minimal"),
-            ("fg_style_natural", "natural"),
             ("fg_style_classic", "classic"),
             ("fg_style_off", "off"),
         ]
         for _, scode in self._fg_style_items:
             self.fg_style_combo.addItem("", scode)
         self.fg_style_combo.currentIndexChanged.connect(self._on_fg_style_changed)
+        self.fg_style_combo.setVisible(False)  # Simplified: single toggle button ('심플 막대 가이드') + slider
 
         self.fg_opacity_slider = QSlider(Qt.Horizontal)
         self.fg_opacity_slider.setRange(0, 90)
@@ -704,7 +703,7 @@ class TypingSessionScreen(QWidget):
         self.app_mgr.sound.play_key(s.get("key_sound_theme", "silent"))
         ev = self.engine.process_char(mapped_ch)
         if ev is not None:
-            self.keyboard_widget.trigger_feedback(ev.expected_char, ev.is_correct)
+            self.keyboard_widget.trigger_feedback(ev.expected_char, ev.is_correct, typed_char=mapped_ch)
             self.numpad_widget.trigger_feedback(ev.expected_char, ev.is_correct)
             if not ev.is_correct:
                 self.app_mgr.sound.play_sfx("error", bool(s.get("sfx_error", True)))
