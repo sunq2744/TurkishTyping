@@ -77,12 +77,12 @@ class KeyDetailDialog(QDialog):
         )
         rows = [
             (t("kd_attempts"), t("kd_attempts_val", att=st["attempts"], ok=st["correct"], err=st["errors"])),
-            (t("kd_acc"), f"{st['accuracy']}%"),
+            (t("kd_acc"), f"{float(st['accuracy']):.2f}%"),
             (t("kd_reaction"), f"{st['mean_ms']} ms  /  {st['median_ms']} ms"),
             (t("kd_score"), f"{st['mastery_score']} / 100"),
             (t("kd_confused"), conf_str),
-            (t("kd_7d"), t("kd_trend_val", att=d7["attempts"], acc=d7["accuracy"], delta=f"{d7['acc_delta']:+.1f}")),
-            (t("kd_30d"), t("kd_trend_val", att=d30["attempts"], acc=d30["accuracy"], delta=f"{d30['acc_delta']:+.1f}")),
+            (t("kd_7d"), t("kd_trend_val", att=d7["attempts"], acc=f"{float(d7['accuracy']):.2f}", delta=f"{float(d7['acc_delta']):+.2f}")),
+            (t("kd_30d"), t("kd_trend_val", att=d30["attempts"], acc=f"{float(d30['accuracy']):.2f}", delta=f"{float(d30['acc_delta']):+.2f}")),
             (t("kd_last"), str(st.get("last_practiced_at") or "-")),
         ]
         for idx, (k_txt, v_txt) in enumerate(rows):

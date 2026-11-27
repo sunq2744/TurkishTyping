@@ -34,10 +34,10 @@ class _GazeCarouselCanvas(QWidget):
         self._slide_offset: float = 0.0   # 1.0 -> 0.0 as next card glides from right into center
 
         self._anim = QVariantAnimation(self)
-        self._anim.setDuration(125)
+        self._anim.setDuration(190)
         self._anim.setStartValue(1.0)
         self._anim.setEndValue(0.0)
-        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.setEasingCurve(QEasingCurve.OutExpo)
         self._anim.valueChanged.connect(self._on_anim_step)
 
         self._feedback_state: Optional[bool] = None
@@ -102,28 +102,34 @@ class _GazeCarouselCanvas(QWidget):
             visual_rel = float(rel) + self._slide_offset
 
             if rel == 0:
-                # Interpolate size slightly during slide-in
-                box_s = focal_size - (focal_size - side_size) * (self._slide_offset * 0.35)
+                # Silky Apple OutExpo scale-in & soft depth halo
+                box_s = focal_size * (1.0 - self._slide_offset * 0.10)
                 card_x = cx + visual_rel * step_x - box_s / 2.0
                 card_y = cy - box_s / 2.0
                 rect = QRectF(card_x, card_y, box_s, box_s)
 
+                # Soft ambient elevation shadow
+                sh_col = QColor(0, 0, 0, 18 if self.tokens.name == "light" else 52)
+                p.setPen(Qt.NoPen)
+                p.setBrush(sh_col)
+                p.drawRoundedRect(rect.adjusted(0, 4, 0, 4), 20, 20)
+
                 if self._feedback_state is False or self.engine.blocked_on_error:
                     border_col = QColor(self.tokens.error_fg)
                     bg_col = QColor(self.tokens.error_bg)
-                    bw = 3.4
+                    bw = 2.6
                 elif self._feedback_state is True:
                     border_col = QColor(self.tokens.correct_fg)
-                    bg_col = QColor(self.tokens.accent_soft)
-                    bw = 3.2
+                    bg_col = QColor(self.tokens.bg_surface)
+                    bw = 2.6
                 else:
                     border_col = QColor(self.tokens.accent)
                     bg_col = QColor(self.tokens.bg_surface)
-                    bw = 3.0
+                    bw = 2.4
 
                 p.setPen(QPen(border_col, bw))
                 p.setBrush(bg_col)
-                p.drawRoundedRect(rect, 14, 14)
+                p.drawRoundedRect(rect, 18, 18)
 
                 font_px = max(24, int(box_s * 0.48))
                 f = QFont("Segoe UI", 10, QFont.Bold)

@@ -348,3 +348,123 @@ class LessonGenerator:
             sentence_meanings={"en": en_joined, "ko": ko_joined},
             is_key_drill=False,
         )
+
+    # ---------------- v1.4 Auxiliary Tracks: Numpad, Special Chars, Precision ----------------
+    def _balanced_no_repeat(self, chars: Sequence[str], count: int) -> List[str]:
+        pool = list(chars)
+        if not pool:
+            return []
+        out: List[str] = []
+        bag: List[str] = []
+        while len(out) < count:
+            if not bag:
+                bag = list(pool)
+                self.rng.shuffle(bag)
+            picked_idx = 0
+            if out and len(bag) > 1 and bag[0] == out[-1]:
+                for i in range(1, len(bag)):
+                    if bag[i] != out[-1]:
+                        picked_idx = i
+                        break
+            out.append(bag.pop(picked_idx))
+        return out
+
+    def generate_numpad_drill(self, sub_kind: str = "numpad_home", item_count: int = 24) -> GeneratedLesson:
+        """Generate standalone Right-Hand Numpad drills (completed with Numpad Enter)."""
+        item_count = max(8, int(item_count))
+        if sub_kind == "numpad_home":
+            seq = self._balanced_no_repeat(["4", "5", "6"], item_count)
+            return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars={"4", "5", "6"}, is_key_drill=True)
+        if sub_kind == "numpad_rows":
+            seq = self._balanced_no_repeat(list("123456789"), item_count)
+            return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars=set("123456789"), is_key_drill=True)
+        if sub_kind == "numpad_all":
+            groups: List[str] = []
+            group_n = max(6, item_count // 2)
+            for i in range(group_n):
+                if i % 3 == 0:
+                    groups.append(f"{self.rng.randint(10, 999)}.{self.rng.randint(10, 99)}")
+                else:
+                    groups.append(str(self.rng.randint(100, 9999)))
+            return GeneratedLesson(
+                ok=True, target_text=" ".join(groups), words=groups, active_chars=set("0123456789."), is_key_drill=False
+            )
+        # numpad_calc
+        ops = ["+", "-", "*", "/"]
+        groups = []
+        group_n = max(6, item_count // 2)
+        for _ in range(group_n):
+            a = self.rng.randint(12, 480)
+            b = self.rng.randint(2, 95)
+            op = self.rng.choice(ops)
+            groups.append(f"{a}{op}{b}")
+        return GeneratedLesson(
+            ok=True, target_text=" ".join(groups), words=groups, active_chars=set("0123456789+-*/."), is_key_drill=False
+        )
+
+    def generate_special_chars_drill(self, sub_kind: str = "spec_punct", item_count: int = 28) -> GeneratedLesson:
+        """Generate standalone Special Characters & Symbols drills."""
+        item_count = max(10, int(item_count))
+        if sub_kind == "spec_punct":
+            chars = [".", ",", ";", ":", "?", "!", "'", "\""]
+            seq = self._balanced_no_repeat(chars, item_count)
+            return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars=set(chars), is_key_drill=True)
+        if sub_kind == "spec_brackets":
+            chars = ["(", ")", "[", "]", "{", "}", "<", ">", "/", "\\", "|"]
+            seq = self._balanced_no_repeat(chars, item_count)
+            return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars=set(chars), is_key_drill=True)
+        if sub_kind == "spec_math_curr":
+            chars = ["+", "-", "*", "=", "%", "@", "₺", "€", "$", "#", "&", "_"]
+            seq = self._balanced_no_repeat(chars, item_count)
+            return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars=set(chars), is_key_drill=True)
+        # spec_real: realistic Turkish symbol/email/currency/date patterns
+        patterns = [
+            "₺1.250,50", "bilgi@ornek.tr", "2026-11-27", "(a+b)=c", "%98,50",
+            "TR-34", "14:30", "#turkce", "€49,90", "[tamam]",
+            "ad_soyad@mail.com", "3*4=12", "₺85,00", "{kod}", "100/4=25",
+            "soru?", "harika!", "v1.4", "A&B", "$19.99",
+        ]
+        k = max(6, min(len(patterns), item_count // 2))
+        chosen = self.rng.sample(patterns, k=k)
+        active = set("".join(chosen))
+        return GeneratedLesson(ok=True, target_text=" ".join(chosen), words=chosen, active_chars=active, is_key_drill=False)
+
+    def generate_precision_drill(self, sub_kind: str = "prec_confusions", item_count: int = 28) -> GeneratedLesson:
+        """Generate Accuracy-First & Rhythm Precision drills tailored for Turkish Q."""
+        item_count = max(12, int(item_count))
+        if sub_kind == "prec_confusions":
+            pairs = [("ı", "i"), ("ğ", "ü"), ("ö", "ç"), ("ş", "s"), ("İ", "I")]
+            seq: List[str] = []
+            while len(seq) < item_count:
+                self.rng.shuffle(pairs)
+                for a, b in pairs:
+                    seq.extend([a, b, b, a] if len(seq) % 4 == 2 else [a, b])
+                    if len(seq) >= item_count:
+                        break
+            seq = seq[:item_count]
+            return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars=set(seq), is_key_drill=True)
+        if sub_kind == "prec_suffixes":
+            suffixes = [
+                "lar", "ler", "dan", "den", "yor", "mak", "mek", "lık", "lik",
+                "miş", "mış", "bir", "ile", "için", "değil", "gibi", "kadar",
+                "sonra", "şimdi", "olarak", "ama", "çok", "daha", "böyle",
+            ]
+            k = max(8, item_count // 2)
+            chosen = [self.rng.choice(suffixes) for _ in range(k)]
+            return GeneratedLesson(
+                ok=True, target_text=" ".join(chosen), words=chosen, active_chars=set("".join(chosen)), is_key_drill=False
+            )
+        if sub_kind == "prec_reach_return":
+            triplets = [
+                "frf", "juj", "şğş", "şüş", "kök", "lçl", "fvf",
+                "jnj", "ded", "kik", "sws", "lol", "aqa", "şpş", "fgf", "jhj",
+            ]
+            k = max(8, item_count // 2)
+            chosen = [self.rng.choice(triplets) for _ in range(k)]
+            return GeneratedLesson(
+                ok=True, target_text=" ".join(chosen), words=chosen, active_chars=set("".join(chosen)), is_key_drill=False
+            )
+        # prec_pinky_warmup
+        chars = ["p", "ğ", "ü", "ş", "i", ",", ".", "l", "ç", "o"]
+        seq = self._balanced_no_repeat(chars, item_count)
+        return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars=set(chars), is_key_drill=True)

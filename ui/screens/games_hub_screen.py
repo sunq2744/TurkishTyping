@@ -567,7 +567,8 @@ class GamesHubScreen(QWidget):
             dashboard_full_active=False,
             show_finger_guide=show_hand,
             finger_guide_style=eff_style,
-            finger_guide_opacity=int(s.get("finger_guide_opacity", 55)),
+            finger_guide_transparency=int(s.get("finger_guide_transparency", 45)),
+            mastery_color_transparency=int(s.get("mastery_color_transparency", 15)),
         )
         self.game_keyboard.set_state(char_stats_map=cmap, active_chars=active_chars, next_target_char=nxt_ch)
         self.game_keyboard.setVisible(show_kb)
@@ -624,11 +625,18 @@ class GamesHubScreen(QWidget):
 
     def _update_hud_labels(self) -> None:
         t = self.app_mgr.i18n.t
+        s = self.app_mgr.settings
+        hide_below = bool(s.get("hide_speed_below_acc", True))
+        unlock_acc = float(s.get("speed_unlock_accuracy", 95.0))
         if not self.controller:
             self.hud_score.setText(t("game_hud_score", val=0))
             self.hud_combo.setText(t("game_hud_combo", val=0, max=0))
-            self.hud_acc.setText(t("metric_acc_fmt", val="100.0"))
-            self.hud_speed.setText(f"{t('metric_cpm_fmt', val=0)} · {t('metric_wpm_fmt', val='0.0')}")
+            self.hud_acc.setText(t("metric_acc_fmt", val="100.00"))
+            self.hud_speed.setText(
+                t("speed_locked_95_msg")
+                if hide_below
+                else f"{t('metric_cpm_fmt', val=0)} · {t('metric_wpm_fmt', val='0.0')}"
+            )
             self.hud_lives.setText(t("game_hud_lives", val="♥♥♥♥♥"))
             self.hud_time.setText(t("game_hud_time", mm="00", ss="00"))
             return
@@ -637,8 +645,11 @@ class GamesHubScreen(QWidget):
         sec = int(c.elapsed_sec)
         self.hud_score.setText(t("game_hud_score", val=c.score))
         self.hud_combo.setText(t("game_hud_combo", val=c.combo, max=c.max_combo))
-        self.hud_acc.setText(t("metric_acc_fmt", val=f"{live['accuracy']:.1f}"))
-        self.hud_speed.setText(f"{t('metric_cpm_fmt', val=int(round(live['cpm'])))} · {t('metric_wpm_fmt', val=f'{live['wpm']:.1f}')}")
+        self.hud_acc.setText(t("metric_acc_fmt", val=f"{live['accuracy']:.2f}"))
+        if (not hide_below) or (c.total_keystrokes > 0 and live["accuracy"] >= unlock_acc):
+            self.hud_speed.setText(f"{t('metric_cpm_fmt', val=int(round(live['cpm'])))} · {t('metric_wpm_fmt', val=f'{live['wpm']:.1f}')}")
+        else:
+            self.hud_speed.setText(t("speed_locked_95_msg"))
         self.hud_lives.setText(t("game_hud_lives", val="♥" * max(0, c.lives)))
         self.hud_time.setText(t("game_hud_time", mm=f"{sec // 60:02d}", ss=f"{sec % 60:02d}"))
 

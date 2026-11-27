@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 from core.i18n import SUPPORTED_LANGUAGES
 from core.session_manager import AppSessionManager
 from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog, ProfileManagerDialog
+from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width, wrap_in_scroll_area
 
 
@@ -522,10 +523,17 @@ class SettingsScreen(QWidget):
 
         self.lbl_fg_op = QLabel()
         self.fg_op_spin = QSpinBox()
-        self.fg_op_spin.setRange(15, 100)
+        self.fg_op_spin.setRange(0, 90)
         self.fg_op_spin.setSingleStep(5)
         self.fg_op_spin.setSuffix("%")
         self.fg_op_spin.valueChanged.connect(self._apply_changes)
+
+        self.lbl_m_trans = QLabel()
+        self.m_trans_spin = QSpinBox()
+        self.m_trans_spin.setRange(0, 85)
+        self.m_trans_spin.setSingleStep(5)
+        self.m_trans_spin.setSuffix("%")
+        self.m_trans_spin.valueChanged.connect(self._apply_changes)
 
         self.lbl_drill_cnt = QLabel()
         self.drill_cnt_spin = QSpinBox()
@@ -545,6 +553,8 @@ class SettingsScreen(QWidget):
         self.chk_anim.toggled.connect(self._apply_changes)
         self.chk_fg = QCheckBox()
         self.chk_fg.toggled.connect(self._apply_changes)
+        self.chk_hide_spd_95 = QCheckBox()
+        self.chk_hide_spd_95.toggled.connect(self._apply_changes)
         self.chk_game_kb = QCheckBox()
         self.chk_game_kb.toggled.connect(self._apply_changes)
         self.chk_game_hand = QCheckBox()
@@ -555,6 +565,49 @@ class SettingsScreen(QWidget):
         self.chk_solo_start.toggled.connect(self._on_solo_toggled)
 
         root.addWidget(c2)
+
+        # Live Interactive Preview Card for Keyboard Colors, Transparency, Physical Layout & Hand Guide!
+        preview_card = QFrame()
+        preview_card.setObjectName("Card")
+        pv_layout = QVBoxLayout(preview_card)
+        pv_layout.setContentsMargins(16, 12, 16, 12)
+        pv_layout.setSpacing(8)
+        pv_top = QHBoxLayout()
+        self.pv_title_lbl = QLabel()
+        self.pv_title_lbl.setStyleSheet("font-weight: 700;")
+        pv_top.addWidget(self.pv_title_lbl, 1)
+        self._pv_target_char = "f"
+        self.pv_row_btns: list[tuple[QPushButton, str, str]] = []
+        for k_i18n, sample_ch in [
+            ("pv_btn_top", "ğ"),
+            ("pv_btn_home", "f"),
+            ("pv_btn_bot", "ö"),
+            ("pv_btn_shift", "İ"),
+        ]:
+            pb = QPushButton()
+            pb.clicked.connect(lambda _c=False, ch=sample_ch: self._set_preview_target(ch))
+            pv_top.addWidget(pb)
+            self.pv_row_btns.append((pb, k_i18n, sample_ch))
+        pv_layout.addLayout(pv_top)
+
+        self.preview_kb = KeyboardWidget(self.app_mgr.kb_engine, self)
+        self.preview_kb.setMaximumHeight(225)
+        self._preview_sample_stats = {
+            "a": {"attempts": 20, "correct": 20},
+            "s": {"attempts": 20, "correct": 19},
+            "d": {"attempts": 20, "correct": 18},
+            "f": {"attempts": 20, "correct": 20},
+            "g": {"attempts": 20, "correct": 17},
+            "h": {"attempts": 20, "correct": 15},
+            "j": {"attempts": 20, "correct": 20},
+            "l": {"attempts": 20, "correct": 13},
+            "ş": {"attempts": 20, "correct": 19},
+            "q": {"attempts": 20, "correct": 20},
+            "ğ": {"attempts": 20, "correct": 16},
+            "ö": {"attempts": 20, "correct": 14},
+        }
+        pv_layout.addWidget(self.preview_kb)
+        root.addWidget(preview_card)
 
         # Card 3: Keyboard Setup Wizard, Profile Manager & Data Backup
         c3 = QFrame()
@@ -619,6 +672,7 @@ class SettingsScreen(QWidget):
             (self.lbl_word_cnt, self.word_cnt_spin),
             (self.lbl_fg_style, self.fg_style_combo),
             (self.lbl_fg_op, self.fg_op_spin),
+            (self.lbl_m_trans, self.m_trans_spin),
             (self.lbl_snd, self.key_snd_combo),
         ]
         for idx, (l, w) in enumerate(c2_pairs):
@@ -628,7 +682,7 @@ class SettingsScreen(QWidget):
             self.g2.addWidget(w, r, c + 1)
 
         base_r = (len(c2_pairs) + cols - 1) // cols
-        all_chks = (self.chk_sfx, self.chk_anim, self.chk_fg, self.chk_game_kb, self.chk_game_hand, self.chk_cd, self.chk_solo_start)
+        all_chks = (self.chk_hide_spd_95, self.chk_sfx, self.chk_anim, self.chk_fg, self.chk_game_kb, self.chk_game_hand, self.chk_cd, self.chk_solo_start)
         for idx, chk in enumerate(all_chks):
             self.g2.addWidget(chk, base_r + (idx // cols), (idx % cols) * 2, 1, 2)
 
@@ -659,8 +713,12 @@ class SettingsScreen(QWidget):
         self.drill_cnt_spin.setSuffix(f" {t('unit_keystrokes')}")
         self.word_cnt_spin.setSuffix(f" {t('unit_words')}")
         self.lbl_fg_style.setText(t("set_fg_style"))
-        self.lbl_fg_op.setText(t("set_fg_opacity"))
+        self.lbl_fg_op.setText(t("set_fg_transparency"))
+        self.lbl_m_trans.setText(t("set_mastery_transparency"))
         self.lbl_snd.setText(t("set_key_snd"))
+        self.pv_title_lbl.setText(t("set_preview_title"))
+        for pb, k_i18n, _ in self.pv_row_btns:
+            pb.setText(t(k_i18n))
 
         for cb, items in [
             (self.theme_combo, self._theme_items),
@@ -679,6 +737,7 @@ class SettingsScreen(QWidget):
             refresh_combo_popup_width(cb)
         refresh_combo_popup_width(self.lang_combo)
 
+        self.chk_hide_spd_95.setText(t("chk_hide_speed_95"))
         self.chk_sfx.setText(t("chk_sfx"))
         self.chk_anim.setText(t("chk_anim"))
         self.chk_fg.setText(t("chk_finger_guide"))
@@ -718,7 +777,9 @@ class SettingsScreen(QWidget):
         self.weak_ratio_spin.setValue(int(w_cfg.get("weak", 60)))
         self.drill_cnt_spin.setValue(int(s.get("drill_char_count", 32)))
         self.word_cnt_spin.setValue(int(s.get("lesson_word_count", 18)))
-        self.fg_op_spin.setValue(int(s.get("finger_guide_opacity", 55)))
+        self.fg_op_spin.setValue(int(s.get("finger_guide_transparency", 45)))
+        self.m_trans_spin.setValue(int(s.get("mastery_color_transparency", 15)))
+        self.chk_hide_spd_95.setChecked(bool(s.get("hide_speed_below_acc", True)))
         self.chk_sfx.setChecked(bool(s.get("sfx_error", True)))
         self.chk_anim.setChecked(bool(s.get("animations", True)))
         self.chk_fg.setChecked(bool(s.get("show_finger_guide", True)) and s.get("finger_guide_style", "natural") != "off")
@@ -728,6 +789,33 @@ class SettingsScreen(QWidget):
         auto_flag = self.app_mgr.repo.get_dataset_metadata("skip_profile_selector") == "1" or bool(s.get("skip_profile_selector", False))
         self.chk_solo_start.setChecked(auto_flag)
         self._loading = False
+        self._update_preview_keyboard()
+
+    def _set_preview_target(self, ch: str) -> None:
+        self._pv_target_char = ch
+        self._update_preview_keyboard()
+
+    def _update_preview_keyboard(self) -> None:
+        s = self.app_mgr.settings
+        sel_style = str(s.get("finger_guide_style", "natural"))
+        fg_on = bool(s.get("show_finger_guide", True)) and sel_style != "off"
+        cm = str(s.get("keyboard_color_mode", "mastery"))
+        self.preview_kb.set_theme(s.get("theme", "light"))
+        self.preview_kb.configure(
+            physical_type=s.get("physical_keyboard", "ansi"),
+            color_mode="mastery" if cm == "hidden" else cm,
+            blind_level=1,
+            dashboard_full_active=False,
+            show_finger_guide=fg_on,
+            finger_guide_style=sel_style,
+            finger_guide_transparency=int(s.get("finger_guide_transparency", 45)),
+            mastery_color_transparency=int(s.get("mastery_color_transparency", 15)),
+        )
+        self.preview_kb.set_state(
+            char_stats_map=self._preview_sample_stats,
+            active_chars=set(),
+            next_target_char=self._pv_target_char,
+        )
 
     def _on_solo_toggled(self, checked: bool) -> None:
         if self._loading:
@@ -760,7 +848,9 @@ class SettingsScreen(QWidget):
             "drill_char_count": int(self.drill_cnt_spin.value()),
             "lesson_word_count": int(self.word_cnt_spin.value()),
             "finger_guide_style": sel_style,
-            "finger_guide_opacity": int(self.fg_op_spin.value()),
+            "finger_guide_transparency": int(self.fg_op_spin.value()),
+            "mastery_color_transparency": int(self.m_trans_spin.value()),
+            "hide_speed_below_acc": self.chk_hide_spd_95.isChecked(),
             "key_sound_theme": self.key_snd_combo.currentData(),
             "sfx_correct": sfx_on,
             "sfx_error": sfx_on,
@@ -772,6 +862,7 @@ class SettingsScreen(QWidget):
             "game_show_hand": self.chk_game_hand.isChecked(),
             "game_resume_countdown": self.chk_cd.isChecked(),
         })
+        self._update_preview_keyboard()
         self.settingsUpdated.emit()
 
     def _on_goal_changed(self, val: int) -> None:

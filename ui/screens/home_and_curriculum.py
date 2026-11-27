@@ -16,12 +16,22 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QProgressBar,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from core.curriculum_engine import CurriculumStage
 from core.session_manager import AppSessionManager
+from core.turkish_text import (
+    ALL_TR_Q_LETTERS,
+    BOTTOM_ROW_CHARS,
+    HOME_ROW_CHARS,
+    TOP_ROW_CHARS,
+    TURKISH_UNIQUE_CHARS,
+)
+from ui.widgets.keyboard_widget import KeyboardWidget
+from ui.widgets.numpad_widget import NumpadWidget
 from ui.widgets.ui_helpers import wrap_in_scroll_area
 
 
@@ -194,21 +204,27 @@ class HomeScreen(QWidget):
 
 
 class CurriculumScreen(QWidget):
-    """Responsive 14-stage course browser with dynamic horizontal/vertical reflow & Space start."""
+    """Responsive 14-stage course browser with Target-Key Preview + Precision / Numpad / Special Chars tabs."""
 
     launchStageActivity = Signal(int, str)
     launchRecommendedGame = Signal(str, str, str)
+    launchAuxiliaryDrill = Signal(str, str, str)  # (category, sub_kind, title)
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.app_mgr = app_mgr
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setContentsMargins(14, 12, 14, 12)
+        outer.setSpacing(8)
 
-        content = QWidget()
-        self.split_layout = QBoxLayout(QBoxLayout.LeftToRight, content)
-        self.split_layout.setContentsMargins(18, 14, 18, 14)
+        self.tabs = QTabWidget()
+        outer.addWidget(self.tabs, 1)
+
+        # ---- Tab 0: 14-Stage Core Course with Target-Key Preview Keyboard ----
+        stages_page = QWidget()
+        self.split_layout = QBoxLayout(QBoxLayout.LeftToRight, stages_page)
+        self.split_layout.setContentsMargins(6, 10, 6, 6)
         self.split_layout.setSpacing(14)
 
         left_card = QFrame()
@@ -237,6 +253,7 @@ class CurriculumScreen(QWidget):
         right_card = QFrame()
         right_card.setObjectName("Card")
         r_layout = QVBoxLayout(right_card)
+        r_layout.setSpacing(8)
         self.r_title = QLabel()
         self.r_title.setWordWrap(True)
         self.r_title.setStyleSheet("font-size: 17px; font-weight: bold;")
@@ -249,6 +266,18 @@ class CurriculumScreen(QWidget):
         self.r_criteria.setWordWrap(True)
         self.r_criteria.setStyleSheet("font-size: 12px;")
 
+        # Stage Target-Key Preview Keyboard (uniform accent color, NO accuracy heatmap)
+        self.lbl_target_keys = QLabel()
+        self.lbl_target_keys.setStyleSheet("font-size: 12px; font-weight: 700; margin-top: 4px;")
+        self.stage_preview_kb = KeyboardWidget(self.app_mgr.kb_engine, self)
+        self.stage_preview_kb.setMinimumHeight(170)
+        self.stage_preview_kb.setMaximumHeight(225)
+        self.stage_preview_kb.configure(
+            color_mode="target_preview",
+            show_finger_guide=False,
+            dashboard_full_active=False,
+        )
+
         self.act_container = QVBoxLayout()
         self.act_container.setSpacing(8)
 
@@ -256,15 +285,146 @@ class CurriculumScreen(QWidget):
         r_layout.addWidget(self.r_desc)
         r_layout.addWidget(self.r_stats)
         r_layout.addWidget(self.r_criteria)
-        r_layout.addSpacing(6)
+        r_layout.addWidget(self.lbl_target_keys)
+        r_layout.addWidget(self.stage_preview_kb)
+        r_layout.addSpacing(4)
         r_layout.addLayout(self.act_container)
         r_layout.addStretch(1)
 
-        self.split_layout.addWidget(left_card, 5)
+        self.split_layout.addWidget(left_card, 4)
         self.split_layout.addWidget(right_card, 6)
-        outer.addWidget(wrap_in_scroll_area(content, self))
+        self.tabs.addTab(wrap_in_scroll_area(stages_page, self), "")
+
+        # ---- Tab 1: Accuracy-First & Rhythm Precision Tracks ----
+        prec_page = QWidget()
+        pl = QVBoxLayout(prec_page)
+        pl.setContentsMargins(14, 14, 14, 14)
+        pl.setSpacing(12)
+        prec_card = QFrame()
+        prec_card.setObjectName("Card")
+        pcl = QVBoxLayout(prec_card)
+        pcl.setSpacing(10)
+        self.lbl_prec_desc = QLabel()
+        self.lbl_prec_desc.setWordWrap(True)
+        pcl.addWidget(self.lbl_prec_desc)
+        self._prec_btns: list[tuple[QPushButton, str, str]] = []
+        for sub_k, i18n_k in [
+            ("prec_confusions", "aux_prec_conf"),
+            ("prec_suffixes", "aux_prec_suffix"),
+            ("prec_reach_return", "aux_prec_reach"),
+            ("prec_pinky_warmup", "aux_prec_pinky"),
+        ]:
+            b = QPushButton()
+            b.setMinimumHeight(40)
+            if sub_k == "prec_confusions":
+                b.setObjectName("PrimaryBtn")
+            b.clicked.connect(lambda _c=False, sk=sub_k, ik=i18n_k: self.launchAuxiliaryDrill.emit("precision", sk, self.app_mgr.i18n.t(ik)))
+            pcl.addWidget(b)
+            self._prec_btns.append((b, sub_k, i18n_k))
+        pl.addWidget(prec_card)
+        pl.addStretch(1)
+        self.tabs.addTab(wrap_in_scroll_area(prec_page, self), "")
+
+        # ---- Tab 2: Standalone Right-Hand Numeric Keypad (Numpad) ----
+        num_page = QWidget()
+        nl = QVBoxLayout(num_page)
+        nl.setContentsMargins(14, 14, 14, 14)
+        nl.setSpacing(12)
+        num_card = QFrame()
+        num_card.setObjectName("Card")
+        ncl = QVBoxLayout(num_card)
+        ncl.setSpacing(10)
+        self.lbl_num_desc = QLabel()
+        self.lbl_num_desc.setWordWrap(True)
+        ncl.addWidget(self.lbl_num_desc)
+
+        num_split = QHBoxLayout()
+        num_split.setSpacing(16)
+        self.numpad_preview = NumpadWidget(self)
+        self.numpad_preview.configure(color_mode="target_preview", show_finger_guide=False)
+        self.numpad_preview.set_state(active_chars=set("0123456789+-*/."), next_target_char="5")
+        num_split.addWidget(self.numpad_preview, 0, Qt.AlignTop)
+
+        num_btn_col = QVBoxLayout()
+        num_btn_col.setSpacing(8)
+        self._num_btns: list[tuple[QPushButton, str, str]] = []
+        for sub_k, i18n_k in [
+            ("numpad_home", "aux_num_home"),
+            ("numpad_rows", "aux_num_rows"),
+            ("numpad_all", "aux_num_all"),
+            ("numpad_calc", "aux_num_calc"),
+        ]:
+            b = QPushButton()
+            b.setMinimumHeight(40)
+            if sub_k == "numpad_home":
+                b.setObjectName("PrimaryBtn")
+            b.clicked.connect(lambda _c=False, sk=sub_k, ik=i18n_k: self.launchAuxiliaryDrill.emit("numpad", sk, self.app_mgr.i18n.t(ik)))
+            num_btn_col.addWidget(b)
+            self._num_btns.append((b, sub_k, i18n_k))
+        num_btn_col.addStretch(1)
+        num_split.addLayout(num_btn_col, 1)
+        ncl.addLayout(num_split)
+        nl.addWidget(num_card)
+        nl.addStretch(1)
+        self.tabs.addTab(wrap_in_scroll_area(num_page, self), "")
+
+        # ---- Tab 3: Standalone Special Characters & Symbols ----
+        spec_page = QWidget()
+        sl = QVBoxLayout(spec_page)
+        sl.setContentsMargins(14, 14, 14, 14)
+        sl.setSpacing(12)
+        spec_card = QFrame()
+        spec_card.setObjectName("Card")
+        scl = QVBoxLayout(spec_card)
+        scl.setSpacing(10)
+        self.lbl_spec_desc = QLabel()
+        self.lbl_spec_desc.setWordWrap(True)
+        scl.addWidget(self.lbl_spec_desc)
+
+        self.special_preview_kb = KeyboardWidget(self.app_mgr.kb_engine, self)
+        self.special_preview_kb.setMinimumHeight(175)
+        self.special_preview_kb.setMaximumHeight(230)
+        self.special_preview_kb.configure(color_mode="target_preview", show_finger_guide=False)
+        self.special_preview_kb.set_state(active_chars=set(".,;:?!'\"()[]{}<>+-*/=%@₺€$#&_1234567890"))
+        scl.addWidget(self.special_preview_kb)
+
+        self._spec_btns: list[tuple[QPushButton, str, str]] = []
+        for sub_k, i18n_k in [
+            ("spec_punct", "aux_spec_punct"),
+            ("spec_brackets", "aux_spec_brackets"),
+            ("spec_math_curr", "aux_spec_math"),
+            ("spec_real", "aux_spec_real"),
+        ]:
+            b = QPushButton()
+            b.setMinimumHeight(38)
+            if sub_k == "spec_punct":
+                b.setObjectName("PrimaryBtn")
+            b.clicked.connect(lambda _c=False, sk=sub_k, ik=i18n_k: self.launchAuxiliaryDrill.emit("special", sk, self.app_mgr.i18n.t(ik)))
+            scl.addWidget(b)
+            self._spec_btns.append((b, sub_k, i18n_k))
+        sl.addWidget(spec_card)
+        sl.addStretch(1)
+        self.tabs.addTab(wrap_in_scroll_area(spec_page, self), "")
 
         self.refresh()
+
+    @staticmethod
+    def _stage_target_chars(stage: CurriculumStage) -> set[str]:
+        if stage.stage_no == 1:
+            return {"f", "j", "d", "k", "s", "l", "a", "ş"}
+        if stage.stage_no in (2, 3):
+            return set(HOME_ROW_CHARS)
+        if stage.stage_no in (4, 5):
+            return set(TOP_ROW_CHARS)
+        if stage.stage_no == 6:
+            return set(HOME_ROW_CHARS | TOP_ROW_CHARS)
+        if stage.stage_no in (7, 8):
+            return set(BOTTOM_ROW_CHARS)
+        if stage.stage_no == 10:
+            return set(TURKISH_UNIQUE_CHARS)
+        if stage.stage_no == 11:
+            return set("1234567890*-.,\"'")
+        return set(ALL_TR_Q_LETTERS)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         self.split_layout.setDirection(
@@ -273,7 +433,7 @@ class CurriculumScreen(QWidget):
         super().resizeEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        if event.key() == Qt.Key_Space:
+        if event.key() == Qt.Key_Space and self.tabs.currentIndex() == 0:
             row = max(0, self.stage_list.currentRow())
             stage = self.app_mgr.curriculum.stages[row]
             self.launchStageActivity.emit(stage.stage_no, stage.activities[0].key)
@@ -285,6 +445,32 @@ class CurriculumScreen(QWidget):
 
     def refresh(self) -> None:
         t = self.app_mgr.i18n.t
+        s = self.app_mgr.settings
+        theme = s.get("theme", "light")
+        phys = s.get("physical_keyboard", "ansi")
+
+        self.tabs.setTabText(0, t("curr_tab_stages"))
+        self.tabs.setTabText(1, t("curr_tab_precision"))
+        self.tabs.setTabText(2, t("curr_tab_numpad"))
+        self.tabs.setTabText(3, t("curr_tab_special"))
+
+        self.lbl_target_keys.setText(t("curr_target_keys_hdr"))
+        self.stage_preview_kb.set_theme(theme)
+        self.stage_preview_kb.configure(physical_type=phys, color_mode="target_preview", show_finger_guide=False)
+        self.special_preview_kb.set_theme(theme)
+        self.special_preview_kb.configure(physical_type=phys, color_mode="target_preview", show_finger_guide=False)
+        self.numpad_preview.set_theme(theme)
+
+        self.lbl_prec_desc.setText(t("aux_prec_desc"))
+        for b, _, ik in self._prec_btns:
+            b.setText(f"▶ {t(ik)}")
+        self.lbl_num_desc.setText(t("aux_num_desc"))
+        for b, _, ik in self._num_btns:
+            b.setText(f"▶ {t(ik)}")
+        self.lbl_spec_desc.setText(t("aux_spec_desc"))
+        for b, _, ik in self._spec_btns:
+            b.setText(f"▶ {t(ik)}")
+
         self.l_hdr.setText(t("curr_header"))
         prog_map = self.app_mgr.repo.get_stage_progress_map(self.app_mgr.profile_id)
         prev_row = self.stage_list.currentRow()
@@ -301,7 +487,6 @@ class CurriculumScreen(QWidget):
             p = prog_map.get(st.stage_no)
             tot_acts = len(st.activities)
             done_n = len(p.get("completed_activities", [])) if p else 0
-            # Never show noisy '[Available]' ('시작 가능') on every unstarted stage!
             if p and p.get("graduated"):
                 line = f"★ {t(st.title_i18n)}   [{t('stage_badge_grad')} · {done_n}/{tot_acts}]"
             elif p or st.stage_no == cur_stage:
@@ -334,12 +519,16 @@ class CurriculumScreen(QWidget):
             done_acts = set(prog.get("completed_activities", []))
             status_txt = f"{t('stage_badge_grad') if prog['graduated'] else t('stage_badge_inprog')} ({len(done_acts)}/{tot_acts})"
             self.r_stats.setText(
-                t("stage_stats_fmt", wpm=f"{prog['best_wpm']:.1f}", acc=f"{prog['best_accuracy']:.1f}", status=status_txt)
+                t("stage_stats_fmt", wpm=f"{prog['best_wpm']:.1f}", acc=f"{prog['best_accuracy']:.2f}", status=status_txt)
             )
         else:
             done_acts = set()
             self.r_stats.setText(t("stage_stats_empty"))
         self.r_criteria.setText(t("stage_grad_criteria_fmt", acc=req_acc, streak=req_streak))
+
+        # Highlight ONLY this stage's target keys in ONE uniform accent color (no accuracy coloring)
+        target_chars = self._stage_target_chars(stage)
+        self.stage_preview_kb.set_state(active_chars=target_chars, char_stats_map={})
 
         while self.act_container.count():
             child = self.act_container.takeAt(0)

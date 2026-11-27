@@ -308,11 +308,11 @@ def test_tc43_v13_realtime_metrics_profile_gate_natural_hand_game_kb_and_space_e
         s = win.session_screen
         assert len(s.engine.target_text) == 14
         qtbot.wait(25)
-        # Verify Natural Hand guide & opacity slider + beginner-friendly WPM/CPM labels
+        # Verify Natural Hand guide & transparency slider (0=opaque .. 90=faint) + 95% accuracy speed gate
         assert s.keyboard_widget.finger_guide_style == "natural"
-        s.fg_opacity_slider.setValue(75)
-        assert s.keyboard_widget.finger_guide_opacity == 75
-        assert "(CPM)" in s.lbl_cpm.text() and "(WPM)" in s.lbl_wpm.text()
+        s.fg_opacity_slider.setValue(45)
+        assert s.keyboard_widget.finger_guide_transparency == 45
+        assert "95%" in s.lbl_cpm.text()
         win.grab().save(str(shots / "gaze_natural_hand_ko_1280x760.png"))
 
         # Test all 4 finger guide styles render without error
@@ -321,14 +321,16 @@ def test_tc43_v13_realtime_metrics_profile_gate_natural_hand_game_kb_and_space_e
             s.keyboard_widget.repaint()
         s.fg_style_combo.setCurrentIndex(0)
 
-        # Make 1 correct keystroke + 1 intentional typo in accuracy_first -> accuracy & error rate MUST update immediately!
+        # Make 1 correct keystroke (100.00% -> unlocks speed!) + 1 intentional typo (50.00% -> locks speed again!)
         first_ch = s.engine.current_expected_char
         s.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, 0, Qt.NoModifier, first_ch))
-        assert "100.0%" in s.lbl_acc.text()
+        assert "100.00%" in s.lbl_acc.text()
+        assert "(CPM)" in s.lbl_cpm.text() and "(WPM)" in s.lbl_wpm.text()
         wrong_ch = "z" if s.engine.current_expected_char != "z" else "v"
         s.engine.process_char(wrong_ch)
         s._update_metrics_bar()
-        assert "50.0%" in s.lbl_acc.text() and "1 (50.0%)" in s.lbl_err.text()
+        assert "50.00%" in s.lbl_acc.text() and "1 (50.00%)" in s.lbl_err.text()
+        assert "95%" in s.lbl_cpm.text()
 
         # Finish the remaining characters of s2_single
         while not s.engine.is_completed:
@@ -390,6 +392,79 @@ def test_tc43_v13_realtime_metrics_profile_gate_natural_hand_game_kb_and_space_e
         sents = mgr.repo.query_sentences(mgr.profile_id)
         cert_3m = mgr.lesson_gen.generate_sentence_lesson(sents, length_type="paragraph", count=12)
         assert cert_3m.ok and len(cert_3m.target_text) > 800
+
+        win.close()
+    finally:
+        mgr.shutdown()
+
+
+def test_tc44_v14_apple_ui_live_preview_stage_preview_numpad_special_and_precision(qtbot, tmp_path):
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": "ko", "theme": "light"})
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        win.resize(1280, 760)
+        win.show()
+        qtbot.wait(30)
+
+        # 1. Apple Light Home + no "(시선 고정형)" anywhere in Korean catalog
+        assert "(시선 고정형)" not in mgr.i18n.t("act_key_drill")
+        assert "(시선 고정형)" not in mgr.i18n.t("ptype_key_drill")
+        win.grab().save(str(shots / "apple_home_light_1280x760.png"))
+
+        # 2. Settings Live Interactive Preview (Top / Home / Bottom / Shift posture + transparency)
+        win.switch_screen("settings")
+        qtbot.wait(30)
+        ss = win.settings_screen
+        ss.fg_op_spin.setValue(35)
+        ss.m_trans_spin.setValue(20)
+        ss._set_preview_target("ğ")
+        qtbot.wait(25)
+        assert ss.preview_kb.finger_guide_transparency == 35
+        assert ss.preview_kb.mastery_color_transparency == 20
+        assert ss.preview_kb.next_target_char == "ğ"
+        win.grab().save(str(shots / "settings_preview_ko_1280x760.png"))
+
+        # 3. Curriculum Stage Target-Key Preview (uniform accent color) + 4 tabs
+        win.switch_screen("curriculum")
+        cs = win.curriculum_screen
+        assert cs.tabs.count() == 4
+        cs.stage_list.setCurrentRow(3)  # Stage 4: Top Row
+        qtbot.wait(25)
+        assert cs.stage_preview_kb.color_mode == "target_preview"
+        assert "ğ" in cs.stage_preview_kb.active_chars and "a" not in cs.stage_preview_kb.active_chars
+        win.grab().save(str(shots / "curriculum_preview_ko_1280x760.png"))
+
+        # 4. Standalone Right-Hand Numpad drill with NumpadWidget + Numpad Enter advance
+        win.launch_auxiliary_drill("numpad", "numpad_all", mgr.i18n.t("aux_num_all"))
+        sess = win.session_screen
+        qtbot.wait(25)
+        assert sess.kb_stack.currentWidget() is sess.numpad_widget
+        win.grab().save(str(shots / "numpad_drill_ko_1280x760.png"))
+
+        # Type first group digits then advance space using Numpad Enter (Qt.Key_Enter)
+        first_word = sess.engine.target_text.split(" ")[0]
+        for ch in first_word:
+            sess.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, 0, Qt.NoModifier, ch))
+        assert sess.engine.current_expected_char == " "
+        sess.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Enter, Qt.KeypadModifier))
+        assert sess.engine.cursor == len(first_word) + 1
+
+        # 5. Standalone Special Chars & Precision tracks launch cleanly
+        win.launch_auxiliary_drill("special", "spec_real", mgr.i18n.t("aux_spec_real"))
+        assert sess.kb_stack.currentWidget() is sess.keyboard_widget
+        win.launch_auxiliary_drill("precision", "prec_confusions", mgr.i18n.t("aux_prec_conf"))
+        assert sess.engine.target_text
+
+        # 6. Apple Dark Theme Gaze Drill screenshot (top-row target to inspect dynamic hand shift)
+        mgr.update_settings({"theme": "dark"})
+        win.apply_theme_and_locale()
+        win.launch_curriculum_activity(4, "s4_single")
+        qtbot.wait(30)
+        win.grab().save(str(shots / "apple_dark_gaze_1280x760.png"))
 
         win.close()
     finally:

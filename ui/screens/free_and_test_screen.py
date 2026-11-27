@@ -692,7 +692,7 @@ class TypingTestScreen(QWidget):
         best_wpm = max((s["wpm"] for s in dur_tests), default=0.0)
         best_cpm = int(round(best_wpm * 5.0))
         best_acc = max((s["final_accuracy"] for s in dur_tests), default=0.0)
-        self.best_lbl.setText(f"{t('test_best_fmt', wpm=f'{best_wpm:.1f}', acc=f'{best_acc:.1f}')}  ({t('metric_cpm_fmt', val=best_cpm)})")
+        self.best_lbl.setText(f"{t('test_best_fmt', wpm=f'{best_wpm:.1f}', acc=f'{best_acc:.2f}')}  ({t('metric_cpm_fmt', val=best_cpm)})")
 
     def refresh(self) -> None:
         self.retranslate_ui()

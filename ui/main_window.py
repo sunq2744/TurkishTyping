@@ -48,19 +48,19 @@ class MainWindow(QMainWindow):
         main_row.setContentsMargins(0, 0, 0, 0)
         main_row.setSpacing(0)
 
-        # --- Responsive Sidebar Navigation (never clips long German/Russian/Arabic labels) ---
+        # --- Apple macOS-style Borderless Sidebar Navigation ---
         self.sidebar = QFrame()
-        self.sidebar.setObjectName("Card")
-        self.sidebar.setMinimumWidth(170)
+        self.sidebar.setObjectName("Sidebar")
+        self.sidebar.setMinimumWidth(180)
         self.sidebar.setMaximumWidth(320)
         self.sidebar.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         sb_layout = QVBoxLayout(self.sidebar)
-        sb_layout.setContentsMargins(10, 14, 10, 14)
-        sb_layout.setSpacing(6)
+        sb_layout.setContentsMargins(12, 16, 12, 16)
+        sb_layout.setSpacing(4)
 
         self.brand_lbl = QLabel("Turkish Q Trainer")
         self.brand_lbl.setWordWrap(True)
-        self.brand_lbl.setStyleSheet("font-size: 15px; font-weight: bold; padding: 4px 6px;")
+        self.brand_lbl.setStyleSheet("font-size: 15px; font-weight: 700; padding: 4px 8px 10px 8px;")
         sb_layout.addWidget(self.brand_lbl)
 
         self.nav_buttons: dict[str, QPushButton] = {}
@@ -75,9 +75,9 @@ class MainWindow(QMainWindow):
         ]
         for key, i18n_key in nav_items:
             btn = QPushButton()
+            btn.setObjectName("NavBtn")
             btn.setCheckable(True)
             btn.setMinimumHeight(34)
-            btn.setStyleSheet("text-align: left; padding-left: 10px; padding-right: 10px;")
             btn.clicked.connect(lambda _c=False, k=key: self.switch_screen(k))
             btn._i18n_key = i18n_key  # type: ignore[attr-defined]
             self.nav_buttons[key] = btn
@@ -87,11 +87,13 @@ class MainWindow(QMainWindow):
 
         # Clickable Local User Profile Switcher Button
         self.btn_profile_switch = QPushButton()
-        self.btn_profile_switch.setMinimumHeight(34)
+        self.btn_profile_switch.setObjectName("ProfileBtn")
+        self.btn_profile_switch.setMinimumHeight(36)
         self.btn_profile_switch.clicked.connect(self.open_profile_manager)
         sb_layout.addWidget(self.btn_profile_switch)
 
         self.btn_settings = QPushButton()
+        self.btn_settings.setObjectName("NavBtn")
         self.btn_settings.setCheckable(True)
         self.btn_settings.setMinimumHeight(34)
         self.btn_settings._i18n_key = "nav_settings"  # type: ignore[attr-defined]
@@ -192,6 +194,7 @@ class MainWindow(QMainWindow):
 
         self.curriculum_screen.launchStageActivity.connect(self.launch_curriculum_activity)
         self.curriculum_screen.launchRecommendedGame.connect(self._launch_recommended_game)
+        self.curriculum_screen.launchAuxiliaryDrill.connect(self.launch_auxiliary_drill)
 
         self.free_screen.startGeneratedSession.connect(self._launch_free_session)
         self.test_screen.startCertification.connect(self._launch_cert_session)
@@ -223,6 +226,11 @@ class MainWindow(QMainWindow):
         self.session_screen.display_widget.setLayoutDirection(Qt.LeftToRight)
         self.session_screen.gaze_widget.canvas.setLayoutDirection(Qt.LeftToRight)
         self.session_screen.keyboard_widget.setLayoutDirection(Qt.LeftToRight)
+        self.session_screen.numpad_widget.setLayoutDirection(Qt.LeftToRight)
+        self.curriculum_screen.stage_preview_kb.setLayoutDirection(Qt.LeftToRight)
+        self.curriculum_screen.numpad_preview.setLayoutDirection(Qt.LeftToRight)
+        self.curriculum_screen.special_preview_kb.setLayoutDirection(Qt.LeftToRight)
+        self.settings_screen.preview_kb.setLayoutDirection(Qt.LeftToRight)
         self.analytics_screen.heatmap_kb.setLayoutDirection(Qt.LeftToRight)
         self.free_screen.picker_kb.setLayoutDirection(Qt.LeftToRight)
         self.games_screen.game_keyboard.setLayoutDirection(Qt.LeftToRight)
@@ -370,6 +378,30 @@ class MainWindow(QMainWindow):
     def _launch_recommended_game(self, game_type: str, scope: str, length_filter: str) -> None:
         self.switch_screen("games")
         self.games_screen.preset_and_start(game_type, scope, length_filter)
+
+    def launch_auxiliary_drill(self, category: str, sub_kind: str, title: str) -> None:
+        """Launch standalone Numpad, Special Characters, or Accuracy-First Precision drills."""
+        def make_lesson() -> GeneratedLesson:
+            cnt = int(self.app_mgr.settings.get("drill_char_count", 32))
+            if category == "numpad":
+                return self.app_mgr.lesson_gen.generate_numpad_drill(sub_kind=sub_kind, item_count=cnt)
+            if category == "special":
+                return self.app_mgr.lesson_gen.generate_special_chars_drill(sub_kind=sub_kind, item_count=cnt)
+            return self.app_mgr.lesson_gen.generate_precision_drill(sub_kind=sub_kind, item_count=cnt)
+
+        lesson = make_lesson()
+        if not lesson.ok:
+            return
+        self._return_screen_key = "curriculum"
+        self.stack.setCurrentWidget(self.session_screen)
+        self.session_screen.start_session(
+            title=title,
+            lesson=lesson,
+            mode="curriculum_aux",
+            sub_mode=f"{category}:{sub_kind}",
+            typing_mode="accuracy_first",
+            next_generator_cb=make_lesson,
+        )
 
     def _launch_free_session(self, title: str, lesson: GeneratedLesson, sub_mode: str, typing_mode: str, t_limit: object) -> None:
         self._return_screen_key = "free"

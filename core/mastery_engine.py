@@ -31,6 +31,28 @@ MASTERY_BADGES: Dict[str, str] = {
 }
 
 
+def evaluate_accuracy_color_level(attempts: int, correct: int) -> str:
+    """
+    Pure accuracy-only key color visualization (v1.4):
+    - Never practiced (`attempts == 0`) -> 'unlearned' (gray)
+    - Practiced (`attempts >= 1`) -> colored strictly by accuracy %, so 100.00% immediately lights up 'mastered' (blue)!
+    """
+    if attempts <= 0:
+        return "unlearned"
+    acc = (correct / max(1, attempts)) * 100.0
+    if acc >= 98.0:
+        return "mastered"
+    if acc >= 95.0:
+        return "proficient"
+    if acc >= 90.0:
+        return "normal"
+    if acc >= 85.0:
+        return "improving"
+    if acc >= 75.0:
+        return "weak"
+    return "very_weak"
+
+
 def compute_reaction_summary(samples: List[float]) -> Dict[str, float]:
     """Compute mean and median reaction times (ms) safely."""
     clean = [float(x) for x in samples if 20.0 <= float(x) <= 5000.0]

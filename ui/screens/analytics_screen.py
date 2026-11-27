@@ -219,7 +219,7 @@ class AnalyticsScreen(QWidget):
 
         kpis = [
             t("kpi_speed", wpm=summary["avg_wpm"], cpm=summary["avg_cpm"]),
-            t("kpi_acc", acc=summary["avg_accuracy"]),
+            t("kpi_acc", acc=f"{summary['avg_accuracy']:.2f}"),
             t("kpi_today", done=summary["today_minutes"], goal=summary["daily_goal_minutes"]),
             t("kpi_total", total=summary["total_minutes"], days=summary["streak_days"]),
             t("kpi_best", wpm=summary["best_wpm"]),
@@ -276,6 +276,7 @@ class AnalyticsScreen(QWidget):
             dashboard_full_active=full_active,
             layer_preview=layer,
             show_finger_guide=False,
+            mastery_color_transparency=int(s.get("mastery_color_transparency", 15)),
         )
         self.heatmap_kb.set_state(char_stats_map=cmap, active_chars=active_chars, next_target_char=None)
 

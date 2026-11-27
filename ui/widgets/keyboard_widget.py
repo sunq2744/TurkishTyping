@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QP
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from core.keyboard_engine import KeyboardEngine, KeyRequirement
-from core.mastery_engine import MASTERY_BADGES
+from core.mastery_engine import MASTERY_BADGES, evaluate_accuracy_color_level
 from core.turkish_text import tr_lower
 from ui.themes.theme_manager import FINGER_PALETTE, ThemeManager, ThemeTokens
 
@@ -42,7 +42,8 @@ class KeyboardWidget(QWidget):
         self.layer_preview: str = "normal"
         self.show_finger_guide: bool = True
         self.finger_guide_style: str = "natural"  # 'natural', 'minimal', 'classic', 'off'
-        self.finger_guide_opacity: int = 55       # 15 .. 100 (%)
+        self.finger_guide_transparency: int = 45  # 0% = solid opaque, 45% = translucent, 90% = very faint
+        self.mastery_color_transparency: int = 15 # 0% = vivid accuracy colors, 85% = subtle tint
 
         self.char_stats_map: Dict[str, Dict[str, Any]] = {}
         self.active_chars: Set[str] = set()
@@ -75,7 +76,8 @@ class KeyboardWidget(QWidget):
         layer_preview: Optional[str] = None,
         show_finger_guide: Optional[bool] = None,
         finger_guide_style: Optional[str] = None,
-        finger_guide_opacity: Optional[int] = None,
+        finger_guide_transparency: Optional[int] = None,
+        mastery_color_transparency: Optional[int] = None,
     ) -> None:
         if physical_type is not None:
             self.physical_type = physical_type
@@ -89,8 +91,10 @@ class KeyboardWidget(QWidget):
             self.layer_preview = layer_preview
         if finger_guide_style is not None and finger_guide_style in ("natural", "minimal", "classic", "off"):
             self.finger_guide_style = finger_guide_style
-        if finger_guide_opacity is not None:
-            self.finger_guide_opacity = max(15, min(100, int(finger_guide_opacity)))
+        if finger_guide_transparency is not None:
+            self.finger_guide_transparency = max(0, min(90, int(finger_guide_transparency)))
+        if mastery_color_transparency is not None:
+            self.mastery_color_transparency = max(0, min(85, int(mastery_color_transparency)))
         if show_finger_guide is not None:
             self.show_finger_guide = bool(show_finger_guide)
             if self.show_finger_guide and self.finger_guide_style == "off":
@@ -140,11 +144,15 @@ class KeyboardWidget(QWidget):
                 kid in active_key_ids
                 or (kid in ("LFSH", "RTSH") and need_shift)
                 or (kid == "ALGR" and need_altgr)
-                or kid == "SPCE"
+                or (kid == "SPCE" and self.color_mode != "target_preview")
             )
 
         st = self.char_stats_map.get(lookup_ch) if lookup_ch else None
-        mastery_level = st["mastery_level"] if st else "unlearned"
+        # v1.4 Pure accuracy-only color visualization: 0 attempts -> gray; >=1 attempts -> accuracy % color (100% = blue!)
+        if st and int(st.get("attempts", 0)) > 0:
+            mastery_level = evaluate_accuracy_color_level(int(st.get("attempts", 0)), int(st.get("correct", 0)))
+        else:
+            mastery_level = "unlearned"
         text_opacity = 1.0 if is_in_scope else 0.30
 
         next_req: Optional[KeyRequirement] = (
@@ -224,6 +232,16 @@ class KeyboardWidget(QWidget):
             else:
                 self._draw_natural_hands_overlay(painter, start_y + total_kb_h, unit_w, row_h)
 
+    def _blend_key_color(self, hex_color: str, transparency_pct: int) -> QColor:
+        c = QColor(hex_color)
+        s = QColor(self.tokens.bg_surface)
+        t = max(0.0, min(0.85, transparency_pct / 100.0))
+        return QColor(
+            int(c.red() * (1.0 - t) + s.red() * t),
+            int(c.green() * (1.0 - t) + s.green() * t),
+            int(c.blue() * (1.0 - t) + s.blue() * t),
+        )
+
     def _draw_single_key(self, painter: QPainter, rect: QRectF, k: Dict[str, Any], row_h: float) -> None:
         vstate = self.get_key_visual_state(k)
         kid = k["id"]
@@ -232,34 +250,47 @@ class KeyboardWidget(QWidget):
         is_next = vstate["is_next_target"]
         base_ch = k.get("normal", "")
 
-        if not is_in_scope:
+        if self.color_mode == "target_preview":
+            if is_in_scope and not k.get("is_modifier"):
+                bg_color = self._blend_key_color(self.tokens.accent, 74 if self.tokens.name == "light" else 62)
+            elif is_in_scope and k.get("is_modifier") and kid in ("LFSH", "RTSH", "ALGR"):
+                bg_color = self._blend_key_color(self.tokens.accent, 80 if self.tokens.name == "light" else 70)
+            else:
+                bg_color = QColor(self.tokens.key_inactive_bg)
+        elif not is_in_scope:
             bg_color = QColor(self.tokens.key_inactive_bg)
         elif k.get("is_modifier"):
             bg_color = QColor(self.tokens.bg_elevated)
         elif base_ch and tr_lower(base_ch) in self.selected_custom_chars:
-            bg_color = QColor(self.tokens.accent_soft)
+            bg_color = self._blend_key_color(self.tokens.accent, 72)
         elif self.color_mode == "finger":
-            bg_color = QColor(FINGER_PALETTE.get(k.get("finger", ""), self.tokens.bg_surface))
+            bg_color = self._blend_key_color(FINGER_PALETTE.get(k.get("finger", ""), self.tokens.bg_surface), self.mastery_color_transparency)
         elif self.color_mode == "scope":
-            bg_color = QColor(self.tokens.accent_soft if is_in_scope else self.tokens.key_inactive_bg)
+            bg_color = self._blend_key_color(self.tokens.accent, 75) if is_in_scope else QColor(self.tokens.key_inactive_bg)
         elif self.color_mode == "mono":
             bg_color = QColor(self.tokens.bg_surface)
         else:
             bg_hex = self.tokens.mastery_colors.get(mastery_lvl, self.tokens.mastery_colors["unlearned"])
-            bg_color = QColor(bg_hex)
+            if mastery_lvl == "unlearned":
+                bg_color = QColor(bg_hex)
+            else:
+                bg_color = self._blend_key_color(bg_hex, self.mastery_color_transparency)
 
         border_color = QColor(self.tokens.border)
-        border_w = 1.1
+        border_w = 1.0
         if self._flash_key_id == kid:
-            border_color = QColor("#10B981" if self._flash_is_correct else "#EF4444")
-            border_w = 3.0
+            border_color = QColor(self.tokens.correct_fg if self._flash_is_correct else self.tokens.error_fg)
+            border_w = 2.6
         elif is_next:
             border_color = QColor(self.tokens.accent)
-            border_w = 2.8
+            border_w = 2.6
+        elif self.color_mode == "target_preview" and is_in_scope and (not k.get("is_modifier") or kid in ("LFSH", "RTSH", "ALGR")):
+            border_color = QColor(self.tokens.accent)
+            border_w = 1.8
 
         painter.setPen(QPen(border_color, border_w))
         painter.setBrush(bg_color)
-        radius = max(4.0, min(8.0, row_h * 0.18))
+        radius = max(5.0, min(9.0, row_h * 0.20))
         painter.drawRoundedRect(rect, radius, radius)
 
         if k.get("home_bump"):
@@ -274,10 +305,17 @@ class KeyboardWidget(QWidget):
         if self.blind_level == 2 and not is_next:
             return
 
-        dark_fills = {"very_weak", "proficient", "mastered"} if self.tokens.name != "dark" else {
-            "unlearned", "very_weak", "weak", "improving", "normal", "proficient", "mastered"
-        }
-        if is_in_scope and self.color_mode == "mastery" and not k.get("is_modifier") and mastery_lvl in dark_fills:
+        solid_mastery = (
+            is_in_scope
+            and self.color_mode == "mastery"
+            and not k.get("is_modifier")
+            and mastery_lvl != "unlearned"
+            and self.mastery_color_transparency < 48
+            and (mastery_lvl in ("very_weak", "proficient", "mastered") or self.tokens.name == "dark")
+        )
+        if self.color_mode == "target_preview" and is_in_scope and not k.get("is_modifier"):
+            fg = QColor(self.tokens.accent if self.tokens.name == "light" else "#FFFFFF")
+        elif solid_mastery:
             fg = QColor("#FFFFFF")
         else:
             fg = QColor(self.tokens.text_primary)
@@ -372,8 +410,12 @@ class KeyboardWidget(QWidget):
         return next_req, active_set, dest_by_finger
 
     def _op(self, base_alpha: float) -> float:
-        """Scale guide alpha smoothly according to user's finger_guide_opacity (15..100%, baseline 55%)."""
-        scale = float(self.finger_guide_opacity) / 55.0
+        """
+        Convert true Transparency (0% = fully opaque/vivid, 45% = default translucent, 90% = very faint)
+        into painter alpha so higher transparency ALWAYS makes the hand guide lighter!
+        """
+        opaque_ratio = max(0.08, (100.0 - float(self.finger_guide_transparency)) / 100.0)
+        scale = opaque_ratio / 0.55
         return max(0.03, min(0.95, base_alpha * scale))
 
     def _draw_minimal_finger_dots(self, painter: QPainter, row_h: float) -> None:
@@ -409,21 +451,21 @@ class KeyboardWidget(QWidget):
         self, painter: QPainter, kb_bottom_y: float, unit_w: float, row_h: float
     ) -> None:
         """
-        Draws an organic, angle-invariant Left & Right hand silhouette using QPainterPathStroker CSG union:
-        - Smooth rounded palm cushion + 42-degree natural thumb + 4 curved anatomical fingers merged via `.united()`,
-          so reaching ANY key (including sideways bottom-row reaches like B, V, N, Ö, Ç) stays plump and natural!
-        - Never obscures keycap legends (fingertips rest gently near the lower rim of target keys).
+        Draws a bright, warm skin-tone ergonomic Left & Right hand silhouette with dynamic posture:
+        - Hand palm & knuckles subtly shift upward when reaching Top/Number rows and relax downward on Bottom row,
+          while resting fingers stay softly poised near Home Row and the active finger curves naturally to target.
+        - Bright peach skin palette (`#FADAC3`) + warm coral-peach active highlight (`#FF7A59`) — never robotic blue!
         """
-        _, active_set, dest_by_finger = self._resolve_active_fingers()
+        next_req, active_set, dest_by_finger = self._resolve_active_fingers()
         sp = self._rect_by_id.get("SPCE")
         if not sp:
             return
 
         anat_scale = {
-            "PINKY": (0.58, 0.08),
-            "RING": (0.64, -0.02),
-            "MIDDLE": (0.68, -0.09),
-            "INDEX": (0.66, -0.01),
+            "PINKY": (0.48, 0.10),
+            "RING": (0.54, -0.02),
+            "MIDDLE": (0.58, -0.10),
+            "INDEX": (0.56, -0.01),
         }
 
         def make_capsule(p0: QPointF, ctrl: QPointF, p1: QPointF, width: float) -> QPainterPath:
@@ -435,8 +477,17 @@ class KeyboardWidget(QWidget):
             stroker.setJoinStyle(Qt.RoundJoin)
             return stroker.createStroke(spine)
 
-        wrist_y = min(float(self.height()) - 3.0, kb_bottom_y + 12.0)
-        knuckle_y = kb_bottom_y - row_h * 0.56
+        base_wrist_y = min(float(self.height()) - 3.0, kb_bottom_y + 12.0)
+        base_knuckle_y = kb_bottom_y - row_h * 0.56
+
+        # Determine active target row per hand so the palm shifts naturally with Top / Home / Bottom reaches!
+        target_row_by_hand = {"L": 2, "R": 2}
+        if next_req:
+            kdef = self.kb.key_by_id.get(next_req.key_id)
+            if kdef:
+                h_side = "L" if next_req.hand == "L" else ("R" if next_req.hand == "R" else "")
+                if h_side:
+                    target_row_by_hand[h_side] = int(kdef.get("row", 2))
 
         for hand_side in ("L", "R"):
             ordered = (
@@ -451,13 +502,19 @@ class KeyboardWidget(QWidget):
             if not ref_outer or not ref_inner:
                 continue
 
-            palm_left = min(ref_outer.center().x(), ref_inner.center().x()) - unit_w * 0.34
-            palm_right = max(ref_outer.center().x(), ref_inner.center().x()) + unit_w * 0.34
+            # Subtle organic palm shift based on target row (0=number, 1=top, 2=home, 3=bottom)
+            t_row = target_row_by_hand[hand_side]
+            row_shift_y = {0: -row_h * 0.44, 1: -row_h * 0.24, 2: 0.0, 3: row_h * 0.14, 4: row_h * 0.06}.get(t_row, 0.0)
+            knuckle_y = base_knuckle_y + row_shift_y
+            wrist_y = min(float(self.height()) - 2.0, base_wrist_y + row_shift_y * 0.55)
+
+            palm_left = min(ref_outer.center().x(), ref_inner.center().x()) - unit_w * 0.30
+            palm_right = max(ref_outer.center().x(), ref_inner.center().x()) + unit_w * 0.30
             palm_cx = (palm_left + palm_right) * 0.5 + (unit_w * 0.14 if hand_side == "L" else -unit_w * 0.14)
-            palm_rect = QRectF(palm_left, knuckle_y - row_h * 0.12, palm_right - palm_left, max(24.0, wrist_y - knuckle_y + row_h * 0.10))
+            palm_rect = QRectF(palm_left, knuckle_y - row_h * 0.08, palm_right - palm_left, max(22.0, wrist_y - knuckle_y + row_h * 0.06))
 
             silhouette = QPainterPath()
-            silhouette.addRoundedRect(palm_rect, unit_w * 0.72, row_h * 0.58)
+            silhouette.addRoundedRect(palm_rect, unit_w * 0.78, row_h * 0.62)
 
             finger_capsules: List[Tuple[QPainterPath, QPointF, float, bool]] = []
             for f_name, aid, kind in ordered:
@@ -466,84 +523,83 @@ class KeyboardWidget(QWidget):
                 if not arect or not drect:
                     continue
                 w_mul, y_nudge = anat_scale[kind]
-                fw = max(13.0, unit_w * w_mul)
+                fw = max(11.5, unit_w * w_mul)
                 is_act = f_name in active_set
 
                 r_tip = fw * 0.50
                 tx = drect.center().x()
-                ty = drect.bottom() - max(5.0, r_tip * 0.52) + (0.0 if is_act else row_h * y_nudge)
-                kx = arect.center().x() * 0.78 + palm_cx * 0.22
-                ky = knuckle_y + (row_h * 0.10 if kind == "PINKY" else 0.0)
-                ctrl = QPointF(arect.center().x() * 0.62 + tx * 0.38, (ky + ty) * 0.5)
+                ty = drect.bottom() - max(4.5, r_tip * 0.50) + (0.0 if is_act else (row_h * y_nudge + row_shift_y * 0.25))
+                kx = arect.center().x() * 0.74 + palm_cx * 0.26
+                ky = knuckle_y + (row_h * 0.12 if kind == "PINKY" else (row_h * 0.03 if kind in ("RING", "INDEX") else 0.0))
+                # Natural slight outward/inward bend at mid-knuckle depending on target offset
+                bend_x = (tx - kx) * 0.22
+                ctrl = QPointF(kx + bend_x + (tx - kx) * 0.28, (ky + ty) * 0.5 - (row_h * 0.05 if is_act else 0.0))
 
                 cap = make_capsule(QPointF(kx, ky), ctrl, QPointF(tx, ty), fw)
                 silhouette = silhouette.united(cap)
                 finger_capsules.append((cap, QPointF(tx, ty), fw, is_act))
 
-            # Natural 42-degree Thumb capsule extending diagonally from lower inner palm onto Space / AltGr
+            # Natural angled Thumb extending smoothly onto Space / AltGr
             t_dest = dest_by_finger.get(thumb_name, sp)
             t_is_act = thumb_name in active_set
-            th_w = max(14.0, unit_w * 0.66)
+            th_w = max(12.5, unit_w * 0.56)
             if hand_side == "L":
-                t_base = QPointF(palm_right - unit_w * 0.25, wrist_y - row_h * 0.32)
-                t_tip = QPointF(sp.left() + sp.width() * 0.30, sp.center().y() + row_h * 0.06)
-                t_ctrl = QPointF((t_base.x() + t_tip.x()) * 0.5 + unit_w * 0.12, (t_base.y() + t_tip.y()) * 0.5 - row_h * 0.08)
+                t_base = QPointF(palm_right - unit_w * 0.22, wrist_y - row_h * 0.30)
+                t_tip = QPointF(sp.left() + sp.width() * 0.30, sp.center().y() + row_h * 0.06 + row_shift_y * 0.2)
+                t_ctrl = QPointF((t_base.x() + t_tip.x()) * 0.5 + unit_w * 0.12, (t_base.y() + t_tip.y()) * 0.5 - row_h * 0.06)
             else:
-                t_base = QPointF(palm_left + unit_w * 0.25, wrist_y - row_h * 0.32)
+                t_base = QPointF(palm_left + unit_w * 0.22, wrist_y - row_h * 0.30)
                 tx_r = t_dest.center().x() if (t_is_act and t_dest is not sp) else (sp.left() + sp.width() * 0.70)
-                ty_r = (t_dest.center().y() + row_h * 0.06) if (t_is_act and t_dest is not sp) else (sp.center().y() + row_h * 0.06)
+                ty_r = (t_dest.center().y() + row_h * 0.06) if (t_is_act and t_dest is not sp) else (sp.center().y() + row_h * 0.06 + row_shift_y * 0.2)
                 t_tip = QPointF(tx_r, ty_r)
-                t_ctrl = QPointF((t_base.x() + t_tip.x()) * 0.5 - unit_w * 0.12, (t_base.y() + t_tip.y()) * 0.5 - row_h * 0.08)
+                t_ctrl = QPointF((t_base.x() + t_tip.x()) * 0.5 - unit_w * 0.12, (t_base.y() + t_tip.y()) * 0.5 - row_h * 0.06)
 
             thumb_cap = make_capsule(t_base, t_ctrl, t_tip, th_w)
             silhouette = silhouette.united(thumb_cap).simplified()
 
             hand_has_active = t_is_act or any(fc[3] for fc in finger_capsules)
-            skin_tint = QColor("#64748B" if self.tokens.name == "light" else "#94A3B8")
-            fill_col = QColor(skin_tint)
-            fill_col.setAlphaF(self._op(0.14 if hand_has_active else 0.09))
-            stroke_col = QColor(self.tokens.accent if hand_has_active else skin_tint)
-            stroke_col.setAlphaF(self._op(0.44 if hand_has_active else 0.25))
+            # Warm, bright skin-tone palette (never cold slate/blue!)
+            skin_fill = QColor("#FADAC3" if self.tokens.name == "light" else "#EBC3A6")
+            skin_fill.setAlphaF(self._op(0.38 if hand_has_active else 0.26))
+            skin_edge = QColor("#D49772" if self.tokens.name == "light" else "#D9A483")
+            skin_edge.setAlphaF(self._op(0.68 if hand_has_active else 0.44))
 
-            painter.setPen(QPen(stroke_col, 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            painter.setBrush(fill_col)
+            painter.setPen(QPen(skin_edge, 1.35, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.setBrush(skin_fill)
             painter.drawPath(silhouette)
 
-            # Subtle fingernail crescents on resting fingers
-            rest_nail = QColor(skin_tint)
-            rest_nail.setAlphaF(self._op(0.26))
-            painter.setPen(QPen(rest_nail, 1.0))
-            painter.setBrush(Qt.NoBrush)
+            # Delicate pale-peach fingernails on resting fingers
+            rest_nail = QColor("#FFF4EC" if self.tokens.name == "light" else "#FDE8D8")
+            rest_nail.setAlphaF(self._op(0.55))
+            painter.setPen(QPen(skin_edge, 0.9))
+            painter.setBrush(rest_nail)
             for _, tip_pt, fw, is_act in finger_capsules:
                 if not is_act:
-                    rn = fw * 0.28
-                    painter.drawArc(QRectF(tip_pt.x() - rn, tip_pt.y() - rn * 1.15, rn * 2.0, rn * 1.6), 28 * 16, 124 * 16)
+                    rn = fw * 0.26
+                    painter.drawRoundedRect(QRectF(tip_pt.x() - rn, tip_pt.y() - rn * 1.1, rn * 2.0, rn * 1.4), rn * 0.7, rn * 0.7)
 
-            # Smooth active finger highlight capsule (never pinches regardless of target angle!)
+            # Warm coral-peach glow on ONLY the active finger
             for cap, tip_pt, fw, is_act in finger_capsules:
                 if is_act:
-                    af = QColor(self.tokens.accent)
-                    af.setAlphaF(self._op(0.25))
-                    ap = QColor(self.tokens.accent)
-                    ap.setAlphaF(self._op(0.78))
-                    painter.setPen(QPen(ap, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                    af = QColor("#FF9E7D")
+                    af.setAlphaF(self._op(0.42))
+                    ap = QColor("#EA580C")
+                    ap.setAlphaF(self._op(0.84))
+                    painter.setPen(QPen(ap, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
                     painter.setBrush(af)
                     painter.drawPath(cap)
 
-                    nail_pen = QColor("#FFFFFF" if self.tokens.name == "dark" else self.tokens.accent)
-                    nail_pen.setAlphaF(self._op(0.84))
-                    painter.setPen(QPen(nail_pen, 1.3))
-                    painter.setBrush(Qt.NoBrush)
                     rn = fw * 0.28
-                    painter.drawArc(QRectF(tip_pt.x() - rn, tip_pt.y() - rn * 1.15, rn * 2.0, rn * 1.6), 25 * 16, 130 * 16)
-                    painter.drawEllipse(tip_pt, 3.0, 3.0)
+                    painter.setPen(QPen(QColor("#FFFFFF"), 1.2))
+                    painter.setBrush(QColor(255, 245, 238, int(255 * self._op(0.75))))
+                    painter.drawRoundedRect(QRectF(tip_pt.x() - rn, tip_pt.y() - rn * 1.15, rn * 2.0, rn * 1.45), rn * 0.7, rn * 0.7)
 
             if t_is_act:
-                af = QColor(self.tokens.accent)
-                af.setAlphaF(self._op(0.26))
-                ap = QColor(self.tokens.accent)
-                ap.setAlphaF(self._op(0.80))
-                painter.setPen(QPen(ap, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                af = QColor("#FF9E7D")
+                af.setAlphaF(self._op(0.42))
+                ap = QColor("#EA580C")
+                ap.setAlphaF(self._op(0.84))
+                painter.setPen(QPen(ap, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
                 painter.setBrush(af)
                 painter.drawPath(thumb_cap)
 

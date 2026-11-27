@@ -23,21 +23,25 @@ def test_tc22_tc23_keyboard_active_dimming_vs_dashboard_full_clarity(qtbot, tmp_
         # Pretend 'q' (top row) is already mastered in DB, while practicing home row ONLY
         cmap = {
             "q": {"mastery_level": "mastered", "attempts": 50, "correct": 50},
-            "a": {"mastery_level": "unlearned", "attempts": 2, "correct": 2},
+            "a": {"mastery_level": "unlearned", "attempts": 0, "correct": 0},
+            "s": {"mastery_level": "unlearned", "attempts": 2, "correct": 2},
         }
         kb = win.session_screen.keyboard_widget
         kb.configure(dashboard_full_active=False)
         kb.set_state(char_stats_map=cmap, active_chars=set("asdfghjklşi"), next_target_char="f")
 
-        key_a = kb.kb.key_by_id["AC01"]  # 'a' -> in home scope, unlearned -> crisp text!
+        key_a = kb.kb.key_by_id["AC01"]  # 'a' -> 0 attempts -> unlearned gray, crisp text!
+        key_s = kb.kb.key_by_id["AC02"]  # 's' -> 2/2 (100% accuracy) -> pure accuracy blue ('mastered')!
         key_q = kb.kb.key_by_id["AD01"]  # 'q' -> out of home scope -> dimmed text, DB mastery preserved!
         key_f = kb.kb.key_by_id["AC04"]  # 'f' -> next target highlight!
 
         va = kb.get_key_visual_state(key_a)
+        vs = kb.get_key_visual_state(key_s)
         vq = kb.get_key_visual_state(key_q)
         vf = kb.get_key_visual_state(key_f)
 
         assert va["is_in_scope"] is True and va["mastery_level"] == "unlearned" and va["text_opacity"] == 1.0
+        assert vs["is_in_scope"] is True and vs["mastery_level"] == "mastered"
         assert vq["is_in_scope"] is False and vq["text_opacity"] < 0.5 and vq["mastery_level"] == "mastered"
         assert vf["is_next_target"] is True
 

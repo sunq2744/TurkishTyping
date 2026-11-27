@@ -44,7 +44,10 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "animations": True,
     "show_finger_guide": True,
     "finger_guide_style": "natural",      # 'natural', 'minimal', 'classic', 'off'
-    "finger_guide_opacity": 55,           # 15 .. 100 (%) translucency scale for hand guide
+    "finger_guide_transparency": 45,      # 0% = solid opaque, 45% = natural translucent, 90% = very faint
+    "mastery_color_transparency": 15,     # 0% = vivid accuracy colors, 85% = subtle tint
+    "hide_speed_below_acc": True,         # Hide live speed when live accuracy < 95.00% (Default ON)
+    "speed_unlock_accuracy": 95.0,
     "game_show_keyboard": True,           # Default ON per user request
     "game_show_hand": True,               # Default ON per user request
     "skip_profile_selector": False,       # Default False so User Selection Screen shows on launch
@@ -202,6 +205,12 @@ class RepositoryBundle:
         # v1.2 Theme consolidation: migrate legacy 'friendly' theme safely to 'light'
         if merged.get("theme") not in ("light", "dark"):
             merged["theme"] = "light"
+        # v1.4 Migrate legacy finger_guide_opacity -> finger_guide_transparency cleanly
+        if "finger_guide_opacity" in saved and "finger_guide_transparency" not in saved:
+            try:
+                merged["finger_guide_transparency"] = max(0, min(90, 100 - int(saved["finger_guide_opacity"])))
+            except Exception:
+                pass
         row["settings"] = merged
         return row
 

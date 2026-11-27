@@ -28,6 +28,7 @@ from core.turkish_text import tr_lower
 from core.typing_engine import SessionMetrics, TypingEngine
 from ui.widgets.gaze_drill_widget import GazeKeyDrillWidget
 from ui.widgets.keyboard_widget import KeyboardWidget
+from ui.widgets.numpad_widget import NumpadWidget
 from ui.widgets.typing_display import TypingDisplayWidget
 from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width
 
@@ -125,10 +126,10 @@ class TypingSessionScreen(QWidget):
         self.fg_style_combo.currentIndexChanged.connect(self._on_fg_style_changed)
 
         self.fg_opacity_slider = QSlider(Qt.Horizontal)
-        self.fg_opacity_slider.setRange(15, 100)
-        self.fg_opacity_slider.setFixedWidth(74)
+        self.fg_opacity_slider.setRange(0, 90)
+        self.fg_opacity_slider.setFixedWidth(78)
         self.fg_opacity_slider.setFocusPolicy(Qt.NoFocus)
-        self.fg_opacity_slider.valueChanged.connect(self._on_fg_opacity_changed)
+        self.fg_opacity_slider.valueChanged.connect(self._on_fg_transparency_changed)
 
         self.meaning_wrap = QWidget()
         mw_row = QHBoxLayout(self.meaning_wrap)
@@ -192,10 +193,14 @@ class TypingSessionScreen(QWidget):
         self.prompt_stack.addWidget(self.gaze_widget)
         self.prompt_stack.addWidget(self.display_widget)
 
+        self.kb_stack = QStackedWidget(self)
         self.keyboard_widget = KeyboardWidget(self.app_mgr.kb_engine, self)
+        self.numpad_widget = NumpadWidget(self)
+        self.kb_stack.addWidget(self.keyboard_widget)
+        self.kb_stack.addWidget(self.numpad_widget)
 
         root.addWidget(self.prompt_stack, 3)
-        root.addWidget(self.keyboard_widget, 4)
+        root.addWidget(self.kb_stack, 4)
 
         # --- Post-Session Result Card ---
         self.result_card = QFrame()
@@ -305,7 +310,7 @@ class TypingSessionScreen(QWidget):
         self.btn_same_new.setText(t("btn_keep_practicing_space"))
         self.btn_next.setText(t("btn_next_step_enter") if self.session_mode == "curriculum" else t("btn_finish_to_menu_enter"))
         self.res_choice_lbl.setText(t("res_ask_continue_or_next") if self.session_mode == "curriculum" else t("res_ask_free_continue"))
-        self.fg_opacity_slider.setToolTip(t("set_fg_opacity"))
+        self.fg_opacity_slider.setToolTip(t("set_fg_transparency"))
 
         speed_tip = t("metric_speed_tooltip")
         self.lbl_cpm.setToolTip(speed_tip)
@@ -385,7 +390,8 @@ class TypingSessionScreen(QWidget):
             self.meaning_btns[m_mode].setChecked(True)
 
         fg_style = str(s.get("finger_guide_style", "natural"))
-        fg_op = int(s.get("finger_guide_opacity", 55))
+        fg_trans = int(s.get("finger_guide_transparency", 45))
+        m_trans = int(s.get("mastery_color_transparency", 15))
         fg_on = bool(s.get("show_finger_guide", True)) and fg_style != "off"
         if not fg_on:
             fg_style = "off"
@@ -396,7 +402,7 @@ class TypingSessionScreen(QWidget):
             self.fg_style_combo.setCurrentIndex(s_idx)
         self.fg_style_combo.blockSignals(False)
         self.fg_opacity_slider.blockSignals(True)
-        self.fg_opacity_slider.setValue(fg_op)
+        self.fg_opacity_slider.setValue(fg_trans)
         self.fg_opacity_slider.setEnabled(fg_on)
         self.fg_opacity_slider.blockSignals(False)
 
@@ -439,12 +445,27 @@ class TypingSessionScreen(QWidget):
             dashboard_full_active=False,
             show_finger_guide=fg_on,
             finger_guide_style=fg_style,
-            finger_guide_opacity=fg_op,
+            finger_guide_transparency=fg_trans,
+            mastery_color_transparency=m_trans,
         )
         self.keyboard_widget.set_state(
             char_stats_map=cmap,
             active_chars=self.current_lesson.active_chars if self.current_lesson else set(),
         )
+        self.numpad_widget.set_theme(theme_code)
+        self.numpad_widget.configure(
+            color_mode=s.get("keyboard_color_mode", "mastery"),
+            show_finger_guide=fg_on,
+            finger_guide_style=fg_style,
+            finger_guide_transparency=fg_trans,
+            mastery_color_transparency=m_trans,
+        )
+        self.numpad_widget.set_state(
+            char_stats_map=cmap,
+            active_chars=self.current_lesson.active_chars if self.current_lesson else set(),
+        )
+        is_numpad = self.session_sub_mode.startswith("numpad:")
+        self.kb_stack.setCurrentWidget(self.numpad_widget if is_numpad else self.keyboard_widget)
 
     def _toggle_finger_guide(self) -> None:
         on = self.btn_finger_guide.isChecked()
@@ -461,11 +482,13 @@ class TypingSessionScreen(QWidget):
         self.btn_finger_guide.setChecked(on)
         self.fg_opacity_slider.setEnabled(on)
         self.keyboard_widget.configure(show_finger_guide=on, finger_guide_style=style)
+        self.numpad_widget.configure(show_finger_guide=on, finger_guide_style=style)
         self.setFocus()
 
-    def _on_fg_opacity_changed(self, val: int) -> None:
-        self.app_mgr.update_settings({"finger_guide_opacity": int(val)})
-        self.keyboard_widget.configure(finger_guide_opacity=int(val))
+    def _on_fg_transparency_changed(self, val: int) -> None:
+        self.app_mgr.update_settings({"finger_guide_transparency": int(val)})
+        self.keyboard_widget.configure(finger_guide_transparency=int(val))
+        self.numpad_widget.configure(finger_guide_transparency=int(val))
         self.setFocus()
 
     def _set_meaning_mode(self, code: str) -> None:
@@ -564,9 +587,15 @@ class TypingSessionScreen(QWidget):
             return
 
         # Post-completion shortcuts:
-        # - Space: Continue practicing THIS current position/stage with a fresh bundle!
-        # - Enter/Return: Advance to the NEXT curriculum stage/activity (or return to setup in Free mode)!
+        # - In Numpad mode: bottom-right Numpad Enter (`Qt.Key_Enter`) repeats/advances cleanly!
+        # - In normal mode: Space = keep practicing THIS position; Enter = advance to NEXT course step!
         if self.engine.is_completed:
+            if self.session_sub_mode.startswith("numpad:") and event.key() in (Qt.Key_Enter, Qt.Key_Return):
+                if self._next_generator_cb is not None:
+                    self._start_same_activity_new_bundle()
+                else:
+                    self._start_next_lesson()
+                return
             if event.key() == Qt.Key_Space:
                 if self._next_generator_cb is not None:
                     self._start_same_activity_new_bundle()
@@ -582,6 +611,21 @@ class TypingSessionScreen(QWidget):
             if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
                 self.toggle_pause()
             return
+
+        # In Numpad practice mode, bottom-right Numpad Enter acts as the separator/submit key instead of Space!
+        if self.session_sub_mode.startswith("numpad:") and event.key() in (Qt.Key_Enter, Qt.Key_Return):
+            if self.engine.current_expected_char == " ":
+                mapped_ch = " "
+                self.app_mgr.sound.play_key(self.app_mgr.settings.get("key_sound_theme", "silent"))
+                ev = self.engine.process_char(mapped_ch)
+                if ev is not None:
+                    self.numpad_widget.trigger_feedback(" ", ev.is_correct)
+                    self.display_widget.refresh()
+                    self._update_keyboard_target()
+                    self._update_metrics_bar()
+                    if self.engine.is_completed:
+                        self._finalize_session()
+                return
 
         # Smart Space before session start: if Space is NOT the target character, pressing Space starts the session timer!
         if event.key() == Qt.Key_Space and self.engine.current_expected_char != " ":
@@ -624,17 +668,21 @@ class TypingSessionScreen(QWidget):
             caps_on = False
 
         s = self.app_mgr.settings
-        mapped_ch, warn = self.app_mgr.input_mapper.map_key_press(
-            raw_text=event.text(),
-            qt_key=int(event.key()),
-            shift_pressed=shift,
-            altgr_pressed=altgr,
-            caps_lock_on=caps_on,
-            input_mode=s.get("input_mode", "internal_tr_q"),
-            physical_type=s.get("physical_keyboard", "ansi"),
-            native_virtual_key=int(event.nativeVirtualKey()),
-            native_scan_code=int(event.nativeScanCode()),
-        )
+        is_keypad = bool(mods & Qt.KeypadModifier) or self.session_sub_mode.startswith("numpad:")
+        if is_keypad and event.text() in ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ",", "+", "-", "*", "/"):
+            mapped_ch, warn = event.text(), None
+        else:
+            mapped_ch, warn = self.app_mgr.input_mapper.map_key_press(
+                raw_text=event.text(),
+                qt_key=int(event.key()),
+                shift_pressed=shift,
+                altgr_pressed=altgr,
+                caps_lock_on=caps_on,
+                input_mode=s.get("input_mode", "internal_tr_q"),
+                physical_type=s.get("physical_keyboard", "ansi"),
+                native_virtual_key=int(event.nativeVirtualKey()),
+                native_scan_code=int(event.nativeScanCode()),
+            )
 
         if warn == "ime_hangul_detected":
             self.banner_lbl.setText(self.app_mgr.i18n.t("ime_hangul_warn"))
@@ -651,6 +699,7 @@ class TypingSessionScreen(QWidget):
         ev = self.engine.process_char(mapped_ch)
         if ev is not None:
             self.keyboard_widget.trigger_feedback(ev.expected_char, ev.is_correct)
+            self.numpad_widget.trigger_feedback(ev.expected_char, ev.is_correct)
             if not ev.is_correct:
                 self.app_mgr.sound.play_sfx("error", bool(s.get("sfx_error", True)))
                 if s.get("instant_error_repeat", True):
@@ -673,6 +722,7 @@ class TypingSessionScreen(QWidget):
     def _update_keyboard_target(self) -> None:
         nxt = " " if self._waiting_manual_space else (self.engine.current_expected_char if self.engine else None)
         self.keyboard_widget.set_state(next_target_char=nxt)
+        self.numpad_widget.set_state(next_target_char=nxt)
 
     def _on_tick(self) -> None:
         if not self.engine:
@@ -686,24 +736,42 @@ class TypingSessionScreen(QWidget):
 
     def _update_metrics_bar(self) -> None:
         t = self.app_mgr.i18n.t
+        s = self.app_mgr.settings
+        hide_below = bool(s.get("hide_speed_below_acc", True))
+        unlock_acc = float(s.get("speed_unlock_accuracy", 95.0))
+
         if not self.engine:
-            self.lbl_prog.setText(t("metric_progress_fmt", pct=0))
-            self.lbl_acc.setText(t("metric_acc_fmt", val="100.0"))
-            self.lbl_cpm.setText(t("metric_cpm_fmt", val=0))
-            self.lbl_wpm.setText(t("metric_wpm_fmt", val="0.0"))
-            self.lbl_err.setText(t("metric_err_rate_fmt", err=0, rate="0.0"))
+            self.lbl_prog.setText(t("metric_progress_fmt", pct="0.00"))
+            self.lbl_acc.setText(t("metric_acc_fmt", val="100.00"))
+            if hide_below:
+                self.lbl_cpm.setText(t("speed_locked_95_msg"))
+                self.lbl_wpm.setVisible(False)
+            else:
+                self.lbl_cpm.setText(t("metric_cpm_fmt", val=0))
+                self.lbl_wpm.setVisible(True)
+                self.lbl_wpm.setText(t("metric_wpm_fmt", val="0.0"))
+            self.lbl_err.setText(t("metric_err_rate_fmt", err=0, rate="0.00"))
             self.lbl_time.setText("00:00")
             return
 
         m = self.engine.get_metrics()
         tot_len = max(1, len(self.engine.target_text))
-        pct = int((self.engine.cursor / tot_len) * 100)
-        self.lbl_prog.setText(f"{t('metric_progress_fmt', pct=pct)} ({self.engine.cursor}/{tot_len})")
-        # Live accuracy uses real-time keystroke accuracy so every typo reflects instantaneously!
-        self.lbl_acc.setText(t("metric_acc_fmt", val=f"{m.keystroke_accuracy:.1f}"))
-        self.lbl_cpm.setText(t("metric_cpm_fmt", val=int(round(m.cpm))))
-        self.lbl_wpm.setText(t("metric_wpm_fmt", val=f"{m.wpm:.1f}"))
-        self.lbl_err.setText(t("metric_err_rate_fmt", err=m.error_keystrokes, rate=f"{m.error_rate:.1f}"))
+        pct = (self.engine.cursor / tot_len) * 100.0
+        self.lbl_prog.setText(f"{t('metric_progress_fmt', pct=f'{pct:.2f}')} ({self.engine.cursor}/{tot_len})")
+        self.lbl_acc.setText(t("metric_acc_fmt", val=f"{m.keystroke_accuracy:.2f}"))
+
+        # Accuracy-gated live speed: hide live speed while accuracy < 95.00% (or before first keystroke),
+        # showing '정확도 95% 이상부터 표시됨' instead! Always revealed on completion!
+        speed_unlocked = (not hide_below) or m.is_completed or (m.total_keystrokes > 0 and m.keystroke_accuracy >= unlock_acc)
+        if speed_unlocked:
+            self.lbl_cpm.setText(t("metric_cpm_fmt", val=int(round(m.cpm))))
+            self.lbl_wpm.setVisible(True)
+            self.lbl_wpm.setText(t("metric_wpm_fmt", val=f"{m.wpm:.1f}"))
+        else:
+            self.lbl_cpm.setText(t("speed_locked_95_msg"))
+            self.lbl_wpm.setVisible(False)
+
+        self.lbl_err.setText(t("metric_err_rate_fmt", err=m.error_keystrokes, rate=f"{m.error_rate:.2f}"))
         sec = int(m.active_ms / 1000.0)
         if self.time_limit_sec:
             rem = max(0, self.time_limit_sec - sec)
@@ -756,7 +824,8 @@ class TypingSessionScreen(QWidget):
         req_acc = float(self.app_mgr.settings.get("graduation_accuracy", 98.0))
         req_wpm = float(self.app_mgr.settings.get("graduation_word_wpm", 20.0))
         if self.stage_no is not None:
-            passed_attempt = metrics.final_accuracy >= req_acc and (metrics.wpm >= req_wpm or self.stage_no in (1, 2, 4, 7))
+            # Stages 1-10 prioritize pure high accuracy (no WPM pressure); Stages 11-14 include gentle WPM check
+            passed_attempt = metrics.final_accuracy >= req_acc and (self.stage_no <= 10 or metrics.wpm >= req_wpm)
             st_res = self.app_mgr.repo.record_stage_attempt(
                 self.app_mgr.profile_id,
                 self.stage_no,
@@ -807,7 +876,7 @@ class TypingSessionScreen(QWidget):
         ach_names = [t(f"ach_{code}") for code in payload["unlocked"]]
         ach = t("res_new_ach_fmt", items=", ".join(ach_names)) if ach_names else ""
         self.res_summary_lbl.setText(
-            t("res_summary_fmt", wpm=f"{m.wpm:.1f}", cpm=int(round(m.cpm)), acc1=f"{m.first_accuracy:.1f}", acc2=f"{m.final_accuracy:.1f}", extra=extra)
+            t("res_summary_fmt", wpm=f"{m.wpm:.1f}", cpm=int(round(m.cpm)), acc1=f"{m.first_accuracy:.2f}", acc2=f"{m.final_accuracy:.2f}", extra=extra)
         )
         self.res_detail_lbl.setText(
             t("res_detail_fmt", keys=m.total_keystrokes, err=m.error_keystrokes, corr=m.correction_count, sec=f"{m.active_ms / 1000.0:.1f}", ach=ach)
@@ -815,13 +884,13 @@ class TypingSessionScreen(QWidget):
         if self.stage_no is not None:
             self.res_pass_lbl.setVisible(True)
             if payload.get("passed_attempt"):
-                self.res_pass_lbl.setStyleSheet("color: #10B981; font-weight: 600;")
-                self.res_pass_lbl.setText(t("res_pass_ok_fmt", acc=f"{m.final_accuracy:.1f}", req_acc=f"{payload['req_acc']:.0f}"))
+                self.res_pass_lbl.setStyleSheet("color: #28CD41; font-weight: 600;")
+                self.res_pass_lbl.setText(t("res_pass_ok_fmt", acc=f"{m.final_accuracy:.2f}", req_acc=f"{payload['req_acc']:.2f}"))
             else:
-                gap = max(0.1, payload["req_acc"] - m.final_accuracy)
-                self.res_pass_lbl.setStyleSheet("color: #D97706; font-weight: 600;")
+                gap = max(0.01, payload["req_acc"] - m.final_accuracy)
+                self.res_pass_lbl.setStyleSheet("color: #FF9500; font-weight: 600;")
                 self.res_pass_lbl.setText(
-                    t("res_pass_need_fmt", acc=f"{m.final_accuracy:.1f}", req_acc=f"{payload['req_acc']:.0f}", gap=f"{gap:.1f}", req_wpm=f"{payload['req_wpm']:.0f}")
+                    t("res_pass_need_fmt", acc=f"{m.final_accuracy:.2f}", req_acc=f"{payload['req_acc']:.2f}", gap=f"{gap:.2f}", req_wpm=f"{payload['req_wpm']:.0f}")
                 )
         else:
             self.res_pass_lbl.setVisible(False)
