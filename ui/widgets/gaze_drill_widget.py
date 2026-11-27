@@ -12,7 +12,7 @@ from core.i18n import I18nManager
 from core.keyboard_engine import KeyboardEngine
 from core.turkish_text import tr_upper
 from core.typing_engine import TypingEngine
-from ui.themes.theme_manager import ThemeManager, ThemeTokens
+from ui.themes.theme_manager import ThemeManager, ThemeTokens, resolve_typing_font_family
 
 
 class _GazeCarouselCanvas(QWidget):
@@ -30,6 +30,8 @@ class _GazeCarouselCanvas(QWidget):
 
         self.tokens: ThemeTokens = ThemeManager.get_tokens("light")
         self.engine: Optional[TypingEngine] = None
+        self.font_family: str = resolve_typing_font_family("auto_mono")
+        self.font_bold: bool = False
         self.animations_enabled: bool = True
         self._slide_offset: float = 0.0   # 1.0 -> 0.0 as next card glides from right into center
 
@@ -138,7 +140,7 @@ class _GazeCarouselCanvas(QWidget):
                 p.drawRoundedRect(rect, 18, 18)
 
                 font_px = max(24, int(box_s * 0.48))
-                f = QFont("Segoe UI", 10, QFont.Bold)
+                f = QFont(self.font_family, 10, QFont.Bold if self.font_bold else QFont.DemiBold)
                 f.setPixelSize(font_px)
                 p.setFont(f)
                 p.setPen(QColor(self.tokens.error_fg if self.engine.blocked_on_error else self.tokens.text_primary))
@@ -174,7 +176,7 @@ class _GazeCarouselCanvas(QWidget):
                 p.setBrush(bg_col)
                 p.drawRoundedRect(rect, 10, 10)
 
-                f = QFont("Segoe UI", 10, QFont.DemiBold)
+                f = QFont(self.font_family, 10, QFont.Bold if self.font_bold else QFont.Medium)
                 f.setPixelSize(max(16, int(box_s * 0.44)))
                 p.setFont(f)
                 if rel < 0 and idx < len(typed_buf):
@@ -230,9 +232,18 @@ class GazeKeyDrillWidget(QFrame):
         self.refresh_labels()
         self.canvas.update()
 
-    def apply_theme(self, theme_code: str, animations: bool = True, physical_type: str = "ansi") -> None:
+    def apply_theme(
+        self,
+        theme_code: str,
+        animations: bool = True,
+        physical_type: str = "ansi",
+        font_family: str = "auto_mono",
+        font_bold: bool = False,
+    ) -> None:
         self.canvas.tokens = ThemeManager.get_tokens(theme_code)
         self.canvas.animations_enabled = animations
+        self.canvas.font_family = resolve_typing_font_family(font_family)
+        self.canvas.font_bold = bool(font_bold)
         self._physical_type = physical_type
         self.refresh_labels()
         self.canvas.update()

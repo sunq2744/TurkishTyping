@@ -10,7 +10,14 @@ from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from core.turkish_text import tr_lower
 from core.typing_engine import TypingEngine
-from ui.themes.theme_manager import ANIM_CARET_MS, ANIM_WORD_SLIDE_MS, ThemeManager, ThemeTokens, resolve_mono_font_family
+from ui.themes.theme_manager import (
+    ANIM_CARET_MS,
+    ANIM_WORD_SLIDE_MS,
+    ThemeManager,
+    ThemeTokens,
+    resolve_mono_font_family,
+    resolve_typing_font_family,
+)
 
 
 class _WordCarouselCanvas(QWidget):
@@ -32,6 +39,7 @@ class _WordCarouselCanvas(QWidget):
         self.engine: Optional[TypingEngine] = None
         self.font_family: str = resolve_mono_font_family()
         self.font_size: int = 24
+        self.font_bold: bool = False
         self.animations_enabled: bool = True
 
         self._word_spans: List[Tuple[int, int, str]] = []
@@ -117,8 +125,10 @@ class _WordCarouselCanvas(QWidget):
         typed_buf = self.engine.typed_buffer
         blocked_err = self.engine.blocked_on_error
 
-        focal_font = QFont(self.font_family, max(20, min(32, self.font_size + 2)), QFont.DemiBold)
-        side_font = QFont(self.font_family, max(13, min(18, self.font_size - 5)), QFont.Medium)
+        focal_weight = QFont.Bold if self.font_bold else QFont.Medium
+        side_weight = QFont.DemiBold if self.font_bold else QFont.Normal
+        focal_font = QFont(self.font_family, max(20, min(32, self.font_size + 2)), focal_weight)
+        side_font = QFont(self.font_family, max(13, min(18, self.font_size - 5)), side_weight)
         p.setFont(focal_font)
         fm = p.fontMetrics()
 
@@ -280,14 +290,15 @@ class WordCarouselWidget(QFrame):
         self,
         theme_code: str,
         meaning_mode: str = "en",
-        font_family: str = "",
+        font_family: str = "auto_mono",
         font_size: int = 24,
+        font_bold: bool = False,
         animations: bool = True,
     ) -> None:
         self.canvas.tokens = ThemeManager.get_tokens(theme_code)
-        # Always prefer crisp monospace typography in typing practice area
-        self.canvas.font_family = resolve_mono_font_family() if (not font_family or font_family == "Segoe UI") else font_family
+        self.canvas.font_family = resolve_typing_font_family(font_family)
         self.canvas.font_size = font_size
+        self.canvas.font_bold = bool(font_bold)
         self.canvas.animations_enabled = animations
         self.meaning_mode = meaning_mode
         self._update_meaning()

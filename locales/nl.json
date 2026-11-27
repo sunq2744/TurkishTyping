@@ -553,5 +553,14 @@
   "anim_full": "Volledig (Vloeiend 60FPS)",
   "anim_lightweight": "Lichtgewicht (Lichte pc)",
   "anim_off": "Uit (Direct)",
-  "theme_toggle_tip": "Licht / donker thema wisselen"
+  "theme_toggle_tip": "Licht / donker thema wisselen",
+  "set_font_card_title": "Lettertypen & live voorbeeld (Geverifieerde lettertypen)",
+  "set_ui_font": "Interface-lettertype",
+  "set_typing_font": "Typeoefening-lettertype",
+  "font_auto_ui": "Systeemaanbeveling (Auto)",
+  "font_auto_mono": "Monospace aanbevolen (Auto)",
+  "chk_ui_bold": "Interface-lettertype vet",
+  "chk_typing_bold": "Type-lettertype vet",
+  "font_preview_ui_lbl": "UI-voorbeeld · Fase 1 · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "Typevoorbeeld: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

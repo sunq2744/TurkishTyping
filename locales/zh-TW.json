@@ -553,5 +553,14 @@
   "anim_full": "完整 (流暢 60FPS)",
   "anim_lightweight": "輕量 (低配備最佳化)",
   "anim_off": "關閉 (即時切換)",
-  "theme_toggle_tip": "切換淺色 / 深色主題"
+  "theme_toggle_tip": "切換淺色 / 深色主題",
+  "set_font_card_title": "字體設定與即時預覽（防亂碼驗證字體）",
+  "set_ui_font": "介面字體",
+  "set_typing_font": "打字練習字體",
+  "font_auto_ui": "系統推薦（自動）",
+  "font_auto_mono": "等寬推薦（自動）",
+  "chk_ui_bold": "介面字體加粗",
+  "chk_typing_bold": "打字字體加粗",
+  "font_preview_ui_lbl": "介面預覽 · 第1階段基準鍵位 · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "打字預覽：ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

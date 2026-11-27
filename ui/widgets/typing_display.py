@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from core.turkish_text import tr_lower
 from core.typing_engine import TypingEngine
-from ui.themes.theme_manager import ThemeManager, ThemeTokens
+from ui.themes.theme_manager import ThemeManager, ThemeTokens, resolve_typing_font_family
 
 
 class _PromptCanvas(QWidget):
@@ -25,8 +25,9 @@ class _PromptCanvas(QWidget):
 
         self.tokens: ThemeTokens = ThemeManager.get_tokens("light")
         self.engine: Optional[TypingEngine] = None
-        self.font_family: str = "Segoe UI"
+        self.font_family: str = resolve_typing_font_family("auto_mono")
         self.font_size: int = 22
+        self.font_bold: bool = False
         self.meaning_mode: str = "en"          # 'off', 'en', 'ko', 'en_ko'
         self.meaning_position: str = "beside"  # 'off', 'beside', 'below', 'current_only', 'after_done', 'hover'
         self.meaning_font_size: int = 12
@@ -65,8 +66,8 @@ class _PromptCanvas(QWidget):
         typed_buf = self.engine.typed_buffer
         blocked_err = self.engine.blocked_on_error
 
-        main_font = QFont(self.font_family, self.font_size, QFont.Medium)
-        gloss_font = QFont(self.font_family, max(9, self.meaning_font_size))
+        main_font = QFont(self.font_family, self.font_size, QFont.Bold if self.font_bold else QFont.Normal)
+        gloss_font = QFont("Segoe UI", max(9, self.meaning_font_size))
         painter.setFont(main_font)
         fm = painter.fontMetrics()
         painter.setFont(gloss_font)
@@ -262,16 +263,18 @@ class TypingDisplayWidget(QFrame):
         meaning_font_size: int = 13,
         meaning_opacity: int = 85,
         sentence_translation: str = "off",
-        font_family: str = "Segoe UI",
+        font_family: str = "auto_mono",
         font_size: int = 22,
+        font_bold: bool = False,
     ) -> None:
         self.canvas.tokens = ThemeManager.get_tokens(theme_code)
         self.canvas.meaning_mode = meaning_mode
         self.canvas.meaning_position = meaning_position
         self.canvas.meaning_font_size = meaning_font_size
         self.canvas.meaning_opacity = meaning_opacity
-        self.canvas.font_family = font_family
+        self.canvas.font_family = resolve_typing_font_family(font_family)
         self.canvas.font_size = font_size
+        self.canvas.font_bold = bool(font_bold)
         self._sentence_mode = sentence_translation
         self._refresh_sentence_banner()
         self.canvas.update()

@@ -553,5 +553,14 @@
   "anim_full": "Completa (Fluida 60FPS)",
   "anim_lightweight": "Leggera (Basso consumo)",
   "anim_off": "Disattivata (Istantanea)",
-  "theme_toggle_tip": "Cambia tema chiaro / scuro"
+  "theme_toggle_tip": "Cambia tema chiaro / scuro",
+  "set_font_card_title": "Caratteri e anteprima dal vivo (Font verificati)",
+  "set_ui_font": "Carattere interfaccia",
+  "set_typing_font": "Carattere digitazione",
+  "font_auto_ui": "Consigliato di sistema (Auto)",
+  "font_auto_mono": "Monospace consigliato (Auto)",
+  "chk_ui_bold": "Carattere interfaccia in grassetto",
+  "chk_typing_bold": "Carattere digitazione in grassetto",
+  "font_preview_ui_lbl": "Anteprima UI · Fase 1 · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "Anteprima: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

@@ -553,5 +553,14 @@
   "anim_full": "Полный (Плавные 60FPS)",
   "anim_lightweight": "Лёгкий (Для слабых ПК)",
   "anim_off": "Выкл (Мгновенно)",
-  "theme_toggle_tip": "Переключить светлую / тёмную тему"
+  "theme_toggle_tip": "Переключить светлую / тёмную тему",
+  "set_font_card_title": "Шрифты и живой предпросмотр (Проверенные шрифты)",
+  "set_ui_font": "Шрифт интерфейса",
+  "set_typing_font": "Шрифт для печати",
+  "font_auto_ui": "Системный (Авто)",
+  "font_auto_mono": "Моноширинный (Авто)",
+  "chk_ui_bold": "Жирный шрифт интерфейса",
+  "chk_typing_bold": "Жирный шрифт печати",
+  "font_preview_ui_lbl": "Предпросмотр · Этап 1 · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "Печать: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

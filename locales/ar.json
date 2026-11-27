@@ -553,5 +553,14 @@
   "anim_full": "كامل (سلس 60FPS)",
   "anim_lightweight": "خفيف (للمواصفات المحدودة)",
   "anim_off": "إيقاف (فوري)",
-  "theme_toggle_tip": "تبديل المظهر الفاتح / الداكن"
+  "theme_toggle_tip": "تبديل المظهر الفاتح / الداكن",
+  "set_font_card_title": "إعدادات الخط والمعاينة الحية (خطوط معتمدة بلا تقطيع)",
+  "set_ui_font": "خط الواجهة",
+  "set_typing_font": "خط تمرين الكتابة",
+  "font_auto_ui": "موصى به للنظام (تلقائي)",
+  "font_auto_mono": "خط ثابت العرض (تلقائي)",
+  "chk_ui_bold": "خط الواجهة عريض",
+  "chk_typing_bold": "خط الكتابة عريض",
+  "font_preview_ui_lbl": "معاينة الواجهة · المرحلة 1 · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "معاينة الكتابة: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

@@ -805,3 +805,58 @@ def test_tc47_v20_linear_redesign_sidebar_focus_anim_and_burst_typing(qtbot, tmp
         win.close()
     finally:
         mgr.shutdown()
+
+
+def test_tc48_v21_verified_fonts_ui_vs_typing_bold_and_preview(qtbot, tmp_path):
+    """v2.1 Verified zero-tofu fonts: separated UI vs Typing fonts, bold toggles, and live preview."""
+    from ui.themes.theme_manager import list_safe_typing_fonts, list_safe_ui_fonts
+
+    safe_ui = list_safe_ui_fonts()
+    safe_tp = list_safe_typing_fonts()
+    assert len(safe_ui) >= 1 and len(safe_tp) >= 1
+
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": "ko", "theme": "dark"})
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        win.resize(1280, 760)
+        win.show()
+
+        win.switch_screen("settings")
+        ss = win.settings_screen
+        assert ss.ui_font_combo.count() >= 2
+        assert ss.typing_font_combo.count() >= 2
+
+        # Select specific verified UI font & Typing font + enable Bold on both
+        ss.ui_font_combo.setCurrentIndex(1)
+        ss.typing_font_combo.setCurrentIndex(1)
+        ss.chk_ui_bold.setChecked(True)
+        ss.chk_typing_bold.setChecked(True)
+        qtbot.wait(30)
+
+        assert mgr.settings["ui_font_family"] == safe_ui[0]
+        assert mgr.settings["font_family"] == safe_tp[0]
+        assert mgr.settings["ui_font_bold"] is True
+        assert mgr.settings["typing_font_bold"] is True
+        assert "font-weight: 600" in win.styleSheet()
+        assert "700" in ss.ui_font_preview_lbl.styleSheet()
+        assert "700" in ss.typing_font_preview_lbl.styleSheet()
+
+        win.grab().save(str(shots / "settings_fonts_preview_1280x760.png"))
+
+        # Verify typing session receives exact Typing Font + Bold setting independently of UI Font
+        win.launch_curriculum_activity(2, "s2_short")
+        sess = win.session_screen
+        assert sess.word_carousel.canvas.font_family == safe_tp[0]
+        assert sess.word_carousel.canvas.font_bold is True
+        assert sess.display_widget.canvas.font_family == safe_tp[0]
+        assert sess.display_widget.canvas.font_bold is True
+        assert sess.gaze_widget.canvas.font_family == safe_tp[0]
+        assert sess.gaze_widget.canvas.font_bold is True
+
+        win.close()
+    finally:
+        mgr.shutdown()

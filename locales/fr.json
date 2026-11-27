@@ -553,5 +553,14 @@
   "anim_full": "Complet (Fluide 60FPS)",
   "anim_lightweight": "Léger (Économique)",
   "anim_off": "Désactivé (Instantané)",
-  "theme_toggle_tip": "Basculer thème clair / sombre"
+  "theme_toggle_tip": "Basculer thème clair / sombre",
+  "set_font_card_title": "Polices et aperçu en direct (Polices vérifiées)",
+  "set_ui_font": "Police d’interface",
+  "set_typing_font": "Police de saisie",
+  "font_auto_ui": "Recommandée système (Auto)",
+  "font_auto_mono": "Chasse fixe recommandée (Auto)",
+  "chk_ui_bold": "Police d’interface en gras",
+  "chk_typing_bold": "Police de saisie en gras",
+  "font_preview_ui_lbl": "Aperçu interface · Étape 1 · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "Aperçu saisie : ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

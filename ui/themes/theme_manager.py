@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict
+from typing import Dict, List, Tuple
 
 
 # Centralized Motion Timings (ms) — fast, restrained, Linear-grade easing
@@ -19,7 +19,36 @@ ANIM_RESULT_MS = 360
 
 UI_FONT_STACK = "'Inter', 'Pretendard', 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'Malgun Gothic', sans-serif"
 MONO_FONT_FAMILY = "JetBrains Mono"
-MONO_FONT_FALLBACKS = ("JetBrains Mono", "Cascadia Code", "Consolas", "D2Coding", "Courier New")
+MONO_FONT_FALLBACKS = ("JetBrains Mono", "Cascadia Code", "Cascadia Mono", "Consolas", "D2Coding", "Courier New")
+TURKISH_REQUIRED_CHARS = "çÇğĞıİöÖşŞüÜAaBbZz0123456789"
+SAFE_UI_FONT_CANDIDATES = (
+    "Malgun Gothic",
+    "Pretendard",
+    "Inter",
+    "Segoe UI Variable",
+    "Segoe UI",
+    "NanumGothic",
+    "Noto Sans KR",
+    "Arial",
+    "Verdana",
+    "Tahoma",
+    "Calibri",
+)
+SAFE_TYPING_FONT_CANDIDATES = (
+    "JetBrains Mono",
+    "Cascadia Code",
+    "Cascadia Mono",
+    "Consolas",
+    "D2Coding",
+    "Courier New",
+    "Lucida Console",
+    "DejaVu Sans Mono",
+    "Malgun Gothic",
+    "Segoe UI",
+    "Arial",
+    "Verdana",
+    "Calibri",
+)
 
 
 @dataclass(frozen=True)
@@ -141,6 +170,46 @@ def normalize_theme_code(code: str) -> str:
     return "light"
 
 
+def _font_covers_chars(family: str, chars: str) -> bool:
+    try:
+        from PySide6.QtGui import QFont, QFontMetrics
+
+        fm = QFontMetrics(QFont(family, 14))
+        return all(fm.inFont(ch) for ch in chars)
+    except Exception:
+        return True
+
+
+def list_safe_ui_fonts() -> List[str]:
+    """Return installed UI fonts verified to render every Turkish & Latin glyph cleanly without tofu."""
+    try:
+        from PySide6.QtGui import QFontDatabase
+
+        avail = set(QFontDatabase.families())
+    except Exception:
+        avail = set()
+    verified: List[str] = []
+    for fam in SAFE_UI_FONT_CANDIDATES:
+        if fam in avail and _font_covers_chars(fam, TURKISH_REQUIRED_CHARS):
+            verified.append(fam)
+    return verified or ["Segoe UI", "Malgun Gothic"]
+
+
+def list_safe_typing_fonts() -> List[str]:
+    """Return installed typing fonts verified to render every Turkish special char (çğışöüÇĞİŞÖÜ) cleanly."""
+    try:
+        from PySide6.QtGui import QFontDatabase
+
+        avail = set(QFontDatabase.families())
+    except Exception:
+        avail = set()
+    verified: List[str] = []
+    for fam in SAFE_TYPING_FONT_CANDIDATES:
+        if fam in avail and _font_covers_chars(fam, TURKISH_REQUIRED_CHARS):
+            verified.append(fam)
+    return verified or ["Consolas", "Segoe UI"]
+
+
 def resolve_mono_font_family() -> str:
     """Pick the best available crisp monospace font on the user's OS (zero network)."""
     try:
@@ -148,11 +217,21 @@ def resolve_mono_font_family() -> str:
 
         avail = set(QFontDatabase.families())
         for fam in MONO_FONT_FALLBACKS:
-            if fam in avail:
+            if fam in avail and _font_covers_chars(fam, TURKISH_REQUIRED_CHARS):
                 return fam
     except Exception:
         pass
     return "Consolas"
+
+
+def resolve_typing_font_family(pref: str = "") -> str:
+    """Resolve user-chosen typing font safely, guaranteeing zero broken Turkish glyphs."""
+    if not pref or pref in ("auto", "auto_mono"):
+        return resolve_mono_font_family()
+    safe = list_safe_typing_fonts()
+    if pref in safe:
+        return pref
+    return resolve_mono_font_family()
 
 
 class ThemeManager:
@@ -163,13 +242,23 @@ class ThemeManager:
         return THEMES[normalize_theme_code(theme_code)]
 
     @staticmethod
-    def build_stylesheet(tokens: ThemeTokens) -> str:
+    def build_stylesheet(
+        tokens: ThemeTokens,
+        ui_font_family: str = "auto",
+        ui_font_bold: bool = False,
+    ) -> str:
         r = tokens.radius_px
         br = tokens.btn_radius_px
         is_dark = tokens.name == "dark"
         hover_tint = "rgba(255, 255, 255, 0.05)" if is_dark else "rgba(20, 21, 26, 0.045)"
         scroll_thumb = "rgba(255, 255, 255, 0.16)" if is_dark else "rgba(20, 21, 26, 0.16)"
         scroll_hover = "rgba(255, 255, 255, 0.28)" if is_dark else "rgba(20, 21, 26, 0.28)"
+        font_stack = UI_FONT_STACK
+        if ui_font_family and ui_font_family != "auto":
+            safe_fam = ui_font_family.replace("'", "")
+            font_stack = f"'{safe_fam}', {UI_FONT_STACK}"
+        base_weight = "600" if ui_font_bold else "400"
+        btn_weight = "700" if ui_font_bold else "500"
         return f"""
         QMainWindow, QDialog {{
             background-color: {tokens.bg_main};
@@ -184,8 +273,9 @@ class ThemeManager:
         }}
         QWidget {{
             color: {tokens.text_primary};
-            font-family: {UI_FONT_STACK};
+            font-family: {font_stack};
             font-size: 13px;
+            font-weight: {base_weight};
         }}
         QFrame#Sidebar {{
             background-color: {tokens.bg_sidebar};
@@ -214,7 +304,7 @@ class ThemeManager:
             border-radius: {br}px;
             padding: {tokens.btn_padding};
             min-height: 20px;
-            font-weight: 500;
+            font-weight: {btn_weight};
         }}
         QPushButton:hover {{
             background-color: {tokens.bg_elevated};

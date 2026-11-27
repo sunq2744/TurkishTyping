@@ -553,5 +553,14 @@
   "anim_full": "Tam (Akıcı 60FPS)",
   "anim_lightweight": "Hafif (Düşük Sistem)",
   "anim_off": "Kapalı (Anında)",
-  "theme_toggle_tip": "Açık / Koyu Tema Değiştir"
+  "theme_toggle_tip": "Açık / Koyu Tema Değiştir",
+  "set_font_card_title": "Yazı Tipi ve Canlı Önizleme (Türkçe Karakter Doğrulamalı)",
+  "set_ui_font": "Arayüz Yazı Tipi",
+  "set_typing_font": "Yazma Alıştırması Yazı Tipi",
+  "font_auto_ui": "Sistem Önerilen (Otomatik)",
+  "font_auto_mono": "Sabit Genişlikli Önerilen (Otomatik)",
+  "chk_ui_bold": "Kalın Arayüz Yazı Tipi",
+  "chk_typing_bold": "Kalın Yazma Yazı Tipi",
+  "font_preview_ui_lbl": "Arayüz Önizleme · 1. Aşama Temel Sıra · Türkçe Q · %100.00",
+  "font_preview_typing_lbl": "Yazma Önizleme: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

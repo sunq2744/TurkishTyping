@@ -553,5 +553,14 @@
   "anim_full": "フル (滑らか 60FPS)",
   "anim_lightweight": "軽量 (低スペック向け)",
   "anim_off": "オフ (即時切替)",
-  "theme_toggle_tip": "ライト / ダークテーマ切替"
+  "theme_toggle_tip": "ライト / ダークテーマ切替",
+  "set_font_card_title": "フォント設定とリアルタイムプレビュー (文字化け防止検証済み)",
+  "set_ui_font": "インターフェースフォント",
+  "set_typing_font": "タイピング練習用フォント",
+  "font_auto_ui": "システム推奨 (自動)",
+  "font_auto_mono": "等幅フォント推奨 (自動)",
+  "chk_ui_bold": "インターフェースを太字にする",
+  "chk_typing_bold": "タイピング文字を太字にする",
+  "font_preview_ui_lbl": "UIプレビュー · ステージ1 ホームポジション · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "タイピング: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

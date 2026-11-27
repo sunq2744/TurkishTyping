@@ -553,5 +553,14 @@
   "anim_full": "전체 (부드러운 60FPS)",
   "anim_lightweight": "경량 (저사양 최적화)",
   "anim_off": "끄기 (즉시 전환)",
-  "theme_toggle_tip": "라이트 / 다크 테마 전환"
+  "theme_toggle_tip": "라이트 / 다크 테마 전환",
+  "set_font_card_title": "글꼴 설정 & 실시간 미리보기 (깨짐 방지 검증 글꼴)",
+  "set_ui_font": "인터페이스 글꼴",
+  "set_typing_font": "타자연습용 글꼴",
+  "font_auto_ui": "시스템 추천 (자동)",
+  "font_auto_mono": "고정폭 추천 (자동)",
+  "chk_ui_bold": "인터페이스 글꼴 굵게",
+  "chk_typing_bold": "타자연습 글꼴 굵게",
+  "font_preview_ui_lbl": "인터페이스 미리보기 · 1단계 기본열 · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "타자 미리보기: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

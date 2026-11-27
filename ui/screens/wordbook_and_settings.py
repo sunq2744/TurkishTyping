@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtGui import QFont, QResizeEvent
 from PySide6.QtWidgets import (
     QBoxLayout,
     QCheckBox,
@@ -30,6 +30,12 @@ from PySide6.QtWidgets import (
 from core.i18n import SUPPORTED_LANGUAGES
 from core.session_manager import AppSessionManager
 from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog, ProfileManagerDialog
+from ui.themes.theme_manager import (
+    ThemeManager,
+    list_safe_typing_fonts,
+    list_safe_ui_fonts,
+    resolve_typing_font_family,
+)
 from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width, wrap_in_scroll_area
 
@@ -486,6 +492,63 @@ class SettingsScreen(QWidget):
 
         root.addWidget(c1)
 
+        # Card 1.5: Verified Zero-Tofu Typography (UI Font vs Typing Font + Bold + Live Preview)
+        font_card = QFrame()
+        font_card.setObjectName("Card")
+        fc_layout = QVBoxLayout(font_card)
+        fc_layout.setContentsMargins(16, 12, 16, 12)
+        fc_layout.setSpacing(8)
+
+        self.font_card_title_lbl = QLabel()
+        self.font_card_title_lbl.setStyleSheet("font-weight: 700;")
+        fc_layout.addWidget(self.font_card_title_lbl)
+
+        self.g_font = QGridLayout()
+        self.g_font.setSpacing(8)
+
+        self.lbl_ui_font = QLabel()
+        self.ui_font_combo = make_adaptive_combo(self, 18)
+        self.ui_font_combo.addItem("", "auto")
+        for fam in list_safe_ui_fonts():
+            self.ui_font_combo.addItem(fam, fam)
+        self.ui_font_combo.currentIndexChanged.connect(self._apply_changes)
+
+        self.chk_ui_bold = QCheckBox()
+        self.chk_ui_bold.toggled.connect(self._apply_changes)
+
+        self.lbl_typing_font = QLabel()
+        self.typing_font_combo = make_adaptive_combo(self, 18)
+        self.typing_font_combo.addItem("", "auto_mono")
+        for fam in list_safe_typing_fonts():
+            self.typing_font_combo.addItem(fam, fam)
+        self.typing_font_combo.currentIndexChanged.connect(self._apply_changes)
+
+        self.chk_typing_bold = QCheckBox()
+        self.chk_typing_bold.toggled.connect(self._apply_changes)
+
+        self.g_font.addWidget(self.lbl_ui_font, 0, 0)
+        self.g_font.addWidget(self.ui_font_combo, 0, 1)
+        self.g_font.addWidget(self.chk_ui_bold, 0, 2)
+        self.g_font.addWidget(self.lbl_typing_font, 1, 0)
+        self.g_font.addWidget(self.typing_font_combo, 1, 1)
+        self.g_font.addWidget(self.chk_typing_bold, 1, 2)
+        fc_layout.addLayout(self.g_font)
+
+        self.font_preview_box = QFrame()
+        self.font_preview_box.setObjectName("Card")
+        fp_lay = QVBoxLayout(self.font_preview_box)
+        fp_lay.setContentsMargins(14, 10, 14, 10)
+        fp_lay.setSpacing(6)
+        self.ui_font_preview_lbl = QLabel()
+        self.ui_font_preview_lbl.setWordWrap(True)
+        self.typing_font_preview_lbl = QLabel()
+        self.typing_font_preview_lbl.setWordWrap(True)
+        self.typing_font_preview_lbl.setLayoutDirection(Qt.LeftToRight)
+        fp_lay.addWidget(self.ui_font_preview_lbl)
+        fp_lay.addWidget(self.typing_font_preview_lbl)
+        fc_layout.addWidget(self.font_preview_box)
+        root.addWidget(font_card)
+
         # Card 2: Goal, Adaptive Ratio, Sound & UX Toggles
         c2 = QFrame()
         c2.setObjectName("Card")
@@ -742,6 +805,21 @@ class SettingsScreen(QWidget):
         self.lbl_mpos.setText(t("set_mpos"))
         self.lbl_sent_tr.setText(t("set_sent_trans"))
         self.lbl_font.setText(t("set_font_size"))
+        self.font_card_title_lbl.setText(t("set_font_card_title"))
+        self.lbl_ui_font.setText(t("set_ui_font"))
+        self.lbl_typing_font.setText(t("set_typing_font"))
+        self.chk_ui_bold.setText(t("chk_ui_bold"))
+        self.chk_typing_bold.setText(t("chk_typing_bold"))
+        self.ui_font_combo.blockSignals(True)
+        self.ui_font_combo.setItemText(0, t("font_auto_ui"))
+        self.ui_font_combo.blockSignals(False)
+        refresh_combo_popup_width(self.ui_font_combo)
+        self.typing_font_combo.blockSignals(True)
+        self.typing_font_combo.setItemText(0, t("font_auto_mono"))
+        self.typing_font_combo.blockSignals(False)
+        refresh_combo_popup_width(self.typing_font_combo)
+        self.ui_font_preview_lbl.setText(t("font_preview_ui_lbl"))
+        self.typing_font_preview_lbl.setText(t("font_preview_typing_lbl"))
         self.lbl_goal.setText(t("set_goal"))
         self.lbl_weak.setText(t("set_weak_ratio"))
         self.lbl_drill_cnt.setText(t("set_drill_count"))
@@ -806,11 +884,15 @@ class SettingsScreen(QWidget):
             (self.fg_style_combo, s.get("finger_guide_style", "natural")),
             (self.key_snd_combo, s.get("key_sound_theme", "silent")),
             (self.anim_mode_combo, s.get("animation_mode", "full" if s.get("animations", True) else "off")),
+            (self.ui_font_combo, s.get("ui_font_family", "auto")),
+            (self.typing_font_combo, s.get("font_family", "auto_mono")),
         ]:
             idx = combo.findData(val)
             if idx >= 0:
                 combo.setCurrentIndex(idx)
 
+        self.chk_ui_bold.setChecked(bool(s.get("ui_font_bold", False)))
+        self.chk_typing_bold.setChecked(bool(s.get("typing_font_bold", False)))
         self.font_spin.setValue(int(s.get("font_size", 22)))
         self.goal_spin.setValue(int(self.app_mgr.active_profile.get("daily_goal_minutes", 15)))
         w_cfg = s.get("adaptive_weights", {"weak": 60, "normal": 30, "strong": 10})
@@ -834,7 +916,30 @@ class SettingsScreen(QWidget):
         auto_flag = self.app_mgr.repo.get_dataset_metadata("skip_profile_selector") == "1" or bool(s.get("skip_profile_selector", False))
         self.chk_solo_start.setChecked(auto_flag)
         self._loading = False
+        self._update_font_preview()
         self._update_preview_keyboard()
+
+    def _update_font_preview(self) -> None:
+        s = self.app_mgr.settings
+        tokens = ThemeManager.get_tokens(s.get("theme", "light"))
+        ui_fam = str(s.get("ui_font_family", "auto"))
+        ui_bold = bool(s.get("ui_font_bold", False))
+        tp_fam = resolve_typing_font_family(str(s.get("font_family", "auto_mono")))
+        tp_bold = bool(s.get("typing_font_bold", False))
+        tp_sz = int(s.get("font_size", 22))
+
+        self.font_preview_box.setStyleSheet(
+            f"background-color: {tokens.bg_elevated}; border: 1px solid {tokens.border}; border-radius: 8px;"
+        )
+        ui_css_fam = f"'{ui_fam}', 'Malgun Gothic', 'Segoe UI', sans-serif" if ui_fam != "auto" else "'Inter', 'Pretendard', 'Segoe UI', 'Malgun Gothic', sans-serif"
+        self.ui_font_preview_lbl.setStyleSheet(
+            f"font-family: {ui_css_fam}; font-size: 13px; font-weight: {'700' if ui_bold else '400'}; "
+            f"color: {tokens.text_secondary}; background: transparent; border: none;"
+        )
+        self.typing_font_preview_lbl.setStyleSheet(
+            f"font-family: '{tp_fam}', 'Consolas', monospace; font-size: {min(26, max(15, tp_sz))}px; "
+            f"font-weight: {'700' if tp_bold else '400'}; color: {tokens.text_primary}; background: transparent; border: none;"
+        )
 
     def _set_preview_target(self, ch: str) -> None:
         self._pv_target_char = ch
@@ -894,6 +999,10 @@ class SettingsScreen(QWidget):
             "keyboard_color_mode": self.kb_color_combo.currentData(),
             "meaning_position": self.mpos_combo.currentData(),
             "sentence_translation": self.sent_trans_combo.currentData(),
+            "ui_font_family": self.ui_font_combo.currentData() or "auto",
+            "ui_font_bold": self.chk_ui_bold.isChecked(),
+            "font_family": self.typing_font_combo.currentData() or "auto_mono",
+            "typing_font_bold": self.chk_typing_bold.isChecked(),
             "font_size": int(self.font_spin.value()),
             "adaptive_weights": {"weak": weak_v, "normal": int(rem * 0.75), "strong": rem - int(rem * 0.75)},
             "drill_char_count": int(self.drill_cnt_spin.value()),
@@ -916,6 +1025,7 @@ class SettingsScreen(QWidget):
             "game_show_hand": self.chk_game_hand.isChecked(),
             "game_resume_countdown": self.chk_cd.isChecked(),
         })
+        self._update_font_preview()
         self._update_preview_keyboard()
         self.settingsUpdated.emit()
 

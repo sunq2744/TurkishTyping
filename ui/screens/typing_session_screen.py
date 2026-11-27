@@ -491,10 +491,14 @@ class TypingSessionScreen(QWidget):
         anim_mode = str(s.get("animation_mode", "full"))
         anim_on = bool(s.get("animations", True)) and anim_mode != "off"
         anim_full = anim_on and anim_mode == "full"
+        typing_font = str(s.get("font_family", "auto_mono"))
+        typing_bold = bool(s.get("typing_font_bold", False))
         self.gaze_widget.apply_theme(
             theme_code=theme_code,
             animations=anim_on,
             physical_type=s.get("physical_keyboard", "ansi"),
+            font_family=typing_font,
+            font_bold=typing_bold,
         )
         self.display_widget.apply_preferences(
             theme_code=theme_code,
@@ -503,14 +507,16 @@ class TypingSessionScreen(QWidget):
             meaning_font_size=int(s.get("meaning_font_size", 13)),
             meaning_opacity=int(s.get("meaning_opacity", 85)),
             sentence_translation=s.get("sentence_translation", "off"),
-            font_family=s.get("font_family", "Segoe UI"),
+            font_family=typing_font,
             font_size=int(s.get("font_size", 22)),
+            font_bold=typing_bold,
         )
         self.word_carousel.apply_preferences(
             theme_code=theme_code,
             meaning_mode=m_mode,
-            font_family=s.get("font_family", "Segoe UI"),
+            font_family=typing_font,
             font_size=int(s.get("font_size", 22)),
+            font_bold=typing_bold,
             animations=anim_on,
         )
         cmap = self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id)

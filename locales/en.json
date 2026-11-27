@@ -553,5 +553,14 @@
   "anim_full": "Full (Smooth 60FPS)",
   "anim_lightweight": "Lightweight (Low-Spec)",
   "anim_off": "Off (Instant)",
-  "theme_toggle_tip": "Toggle Light / Dark Theme"
+  "theme_toggle_tip": "Toggle Light / Dark Theme",
+  "set_font_card_title": "Typography & Live Preview (Verified Zero-Tofu Fonts)",
+  "set_ui_font": "Interface Font",
+  "set_typing_font": "Typing Practice Font",
+  "font_auto_ui": "System Recommended (Auto)",
+  "font_auto_mono": "Monospace Recommended (Auto)",
+  "chk_ui_bold": "Bold Interface Font",
+  "chk_typing_bold": "Bold Typing Font",
+  "font_preview_ui_lbl": "UI Preview · Stage 1 Home Row · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "Typing Preview: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

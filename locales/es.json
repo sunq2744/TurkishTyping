@@ -553,5 +553,14 @@
   "anim_full": "Completo (Fluido 60FPS)",
   "anim_lightweight": "Ligero (Bajo consumo)",
   "anim_off": "Desactivado (Instantáneo)",
-  "theme_toggle_tip": "Cambiar tema claro / oscuro"
+  "theme_toggle_tip": "Cambiar tema claro / oscuro",
+  "set_font_card_title": "Tipografía y vista previa en vivo (Fuentes verificadas)",
+  "set_ui_font": "Fuente de interfaz",
+  "set_typing_font": "Fuente de mecanografía",
+  "font_auto_ui": "Recomendada del sistema (Auto)",
+  "font_auto_mono": "Monoespaciada recomendada (Auto)",
+  "chk_ui_bold": "Fuente de interfaz en negrita",
+  "chk_typing_bold": "Fuente de práctica en negrita",
+  "font_preview_ui_lbl": "Vista previa · Nivel 1 Fila guía · Türkçe Q · 100.00%",
+  "font_preview_typing_lbl": "Vista previa: ğüşiöç ĞÜŞİÖÇ · arkadaşlık 12345"
 }

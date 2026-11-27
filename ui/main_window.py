@@ -368,8 +368,10 @@ class MainWindow(QMainWindow):
 
     def apply_theme_and_locale(self) -> None:
         theme_code = self.app_mgr.settings.get("theme", "light")
+        ui_font = str(self.app_mgr.settings.get("ui_font_family", "auto"))
+        ui_bold = bool(self.app_mgr.settings.get("ui_font_bold", False))
         tokens = ThemeManager.get_tokens(theme_code)
-        self.setStyleSheet(ThemeManager.build_stylesheet(tokens))
+        self.setStyleSheet(ThemeManager.build_stylesheet(tokens, ui_font_family=ui_font, ui_font_bold=ui_bold))
 
         # Apply RTL for Arabic on outer UI while keeping Turkish typing & keyboards strictly LTR!
         is_rtl = self.app_mgr.i18n.is_rtl()

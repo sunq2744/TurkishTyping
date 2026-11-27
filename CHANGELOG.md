@@ -1,5 +1,13 @@
 # CHANGELOG.md — 변경 이력
 
+## [2.1.0] - 2026-11-27
+
+### Added
+- **깨짐 방지 검증 글꼴 선택 (인터페이스 / 타자연습 분리) & 굵게 효과 & 실시간 미리보기 (`ui/themes/theme_manager.py`, `ui/screens/wordbook_and_settings.py`, `database/repositories.py`)**:
+  - 실행 중인 시스템에 실제 설치된 글꼴 중 터키어 특수문자(`ç Ç ğ Ğ ı İ ö Ö ş Ş ü Ü`)와 기본 문자의 글리프 존재 여부를 `QFontMetrics.inFont()`로 사전 검증하여 깨짐(두부 문자 `□`)이 절대 발생하지 않는 글꼴만 드롭다운에 제공.
+  - **인터페이스 글꼴(`ui_font_family`) + 굵게(`ui_font_bold`)**와 **타자연습용 글꼴(`font_family`) + 굵게(`typing_font_bold`)**를 완전히 분리 적용(`WordCarouselWidget`, `TypingDisplayWidget`, `GazeKeyDrillWidget` 전역 반영).
+  - 환경 설정 화면에 인터페이스 미리보기와 타자연습 미리보기(`ğüşiöç ĞÜŞİÖÇ · arkadaşlık · merhaba 12345`)를 즉시 확인할 수 있는 실시간 미리보기 카드 추가 및 14개 전 언어 번역 완비.
+
 ## [2.0.0] - 2026-11-27
 
 ### Added & Redesigned (Linear-Inspired Premium UI/UX Redesign)

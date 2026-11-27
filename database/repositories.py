@@ -60,7 +60,10 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "manual_space_advance": False,
     "game_resume_countdown": True,
     "window_geometry": None,
-    "font_family": "Segoe UI",
+    "ui_font_family": "auto",             # 'auto' or verified system UI font
+    "ui_font_bold": False,
+    "font_family": "auto_mono",           # 'auto_mono' or verified zero-tofu typing font
+    "typing_font_bold": False,
     "font_size": 22,
 }
 
