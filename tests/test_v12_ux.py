@@ -931,12 +931,23 @@ def test_tc50_v23_granular_game_scopes_sound_default_guide_and_tabbed_settings(q
         assert mgr.settings["key_sound_theme"] == "mechanical"
         assert mgr.settings["sound_muted"] is False
 
-        # 2. Granular 8-key & center-6 game scopes supply valid targets without dead-ends
+        # 2. Granular 8-key & all strict scopes MUST only emit in-scope characters (ZERO leaks!)
+        from core.turkish_text import tr_lower
         pool = mgr.repo.query_words_pool(mgr.profile_id)
         meanings = {w["word"]: {"en": w.get("meaning_en", ""), "ko": w.get("meaning_ko", "")} for w in pool}
-        for sc in ("home_base8", "top_base8", "bottom_base8", "center_reach"):
+        strict_scopes = ("home_base8", "home", "top_base8", "top", "bottom_base8", "home_top", "home_bottom", "left_hand", "right_hand")
+        for sc in strict_scopes:
+            allowed = set(mgr.kb_engine.get_scope_chars(sc))
             g = FallingWordsGame(mgr.lesson_gen, pool, meanings, scope=sc, length_mode="mixed")
             assert g.has_valid_supply, f"Game scope {sc} failed to supply targets!"
+            for w in g._candidate_words:
+                bad = [ch for ch in tr_lower(w) if ch not in allowed]
+                assert not bad, f"Scope {sc} leaked out-of-scope chars {bad} in word '{w}'!"
+        # Also verify center_reach supplies valid targets and numbers_symbols/altgr never leak plain words
+        g_c6 = FallingWordsGame(mgr.lesson_gen, pool, meanings, scope="center_reach", length_mode="mixed")
+        assert g_c6.has_valid_supply
+        assert len(mgr.lesson_gen.filter_words(pool, scope="numbers_symbols")) == 0
+        assert len(mgr.lesson_gen.filter_words(pool, scope="altgr")) == 0
 
         mgr.update_settings({"ui_language": "ko", "theme": "dark"})
         win = MainWindow(mgr, show_onboarding_if_new=False)

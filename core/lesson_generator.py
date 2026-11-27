@@ -166,10 +166,16 @@ class LessonGenerator:
         weak_chars_focus: Optional[Set[str]] = None,
     ) -> List[Dict[str, Any]]:
         allowed_set: Optional[Set[str]] = None
-        if scope == "home":
+        if scope == "home_base8":
+            allowed_set = set(self.kb.get_scope_chars("home_base8"))
+        elif scope == "home":
             allowed_set = set(HOME_ROW_CHARS)
+        elif scope == "top_base8":
+            allowed_set = set(self.kb.get_scope_chars("top_base8"))
         elif scope == "top":
             allowed_set = set(TOP_ROW_CHARS)
+        elif scope == "bottom_base8":
+            allowed_set = set(self.kb.get_scope_chars("bottom_base8"))
         elif scope == "home_top":
             allowed_set = set(HOME_ROW_CHARS | TOP_ROW_CHARS)
         elif scope == "home_bottom":
@@ -178,6 +184,8 @@ class LessonGenerator:
             allowed_set = set(self.kb.get_scope_chars("left_hand"))
         elif scope == "right_hand":
             allowed_set = set(self.kb.get_scope_chars("right_hand"))
+        elif scope in ("numbers_symbols", "altgr"):
+            allowed_set = set(self.kb.get_scope_chars(scope))
         elif scope.startswith("finger:"):
             allowed_set = set(self.kb.get_scope_chars(scope))
         elif scope == "custom" and custom_chars:
