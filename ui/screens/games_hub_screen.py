@@ -501,13 +501,18 @@ class GamesHubScreen(QWidget):
         self.len_combo.currentIndexChanged.connect(self._update_best_score_label)
 
         self.lbl_scope = QLabel()
-        self.scope_combo = make_adaptive_combo(self, 12)
+        self.scope_combo = make_adaptive_combo(self, 16)
         self._scope_items = [
             ("scope_full", "full"),
+            ("scope_home_base8", "home_base8"),
             ("scope_home", "home"),
+            ("scope_top_base8", "top_base8"),
             ("scope_top", "top"),
-            ("scope_home_top", "home_top"),
+            ("scope_bottom_base8", "bottom_base8"),
             ("scope_bottom", "bottom"),
+            ("scope_center6", "center_reach"),
+            ("scope_home_top", "home_top"),
+            ("scope_home_bottom", "home_bottom"),
             ("scope_special", "turkish_special"),
             ("scope_weak", "weak_focus"),
             ("scope_left", "left_hand"),
@@ -544,6 +549,14 @@ class GamesHubScreen(QWidget):
         self.btn_start.setObjectName("PrimaryBtn")
         self.btn_start.setFocusPolicy(Qt.NoFocus)
         self.btn_start.clicked.connect(self.start_game)
+
+        # Inline Game-Specific Quick Options (Countdown & Game SFX directly inside Games menu)
+        self.chk_g_cd = QCheckBox()
+        self.chk_g_cd.setFocusPolicy(Qt.NoFocus)
+        self.chk_g_cd.toggled.connect(self._on_inline_game_opt_changed)
+        self.chk_g_sfx = QCheckBox()
+        self.chk_g_sfx.setFocusPolicy(Qt.NoFocus)
+        self.chk_g_sfx.toggled.connect(self._on_inline_game_opt_changed)
 
         root.addWidget(self.cfg_card)
 
@@ -740,6 +753,8 @@ class GamesHubScreen(QWidget):
                 self.cfg_grid.addWidget(l, idx // 2, (idx % 2) * 2)
                 self.cfg_grid.addWidget(w, idx // 2, (idx % 2) * 2 + 1)
             self.cfg_grid.addWidget(self.btn_start, 2, 2, 1, 2)
+            self.cfg_grid.addWidget(self.chk_g_cd, 3, 0, 1, 2)
+            self.cfg_grid.addWidget(self.chk_g_sfx, 3, 2, 1, 2)
         else:
             self.cfg_grid.addWidget(self.lbl_game, 0, 0)
             self.cfg_grid.addWidget(self.game_combo, 0, 1)
@@ -752,6 +767,8 @@ class GamesHubScreen(QWidget):
             self.cfg_grid.addWidget(self.lbl_time, 1, 2)
             self.cfg_grid.addWidget(self.dur_combo, 1, 3)
             self.cfg_grid.addWidget(self.btn_start, 1, 4, 1, 2)
+            self.cfg_grid.addWidget(self.chk_g_cd, 2, 0, 1, 3)
+            self.cfg_grid.addWidget(self.chk_g_sfx, 2, 3, 1, 3)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         self._reflow_cfg(compact=(event.size().width() < 920))
@@ -802,6 +819,8 @@ class GamesHubScreen(QWidget):
         self.qs_chk_hand.setText(t("chk_game_hand"))
         self.qs_chk_sfx.setText(t("chk_sfx"))
         self.qs_chk_cd.setText(t("chk_resume_cd"))
+        self.chk_g_cd.setText(t("chk_resume_cd"))
+        self.chk_g_sfx.setText(t("chk_sfx"))
         self.btn_qs_apply.setText(t("game_qs_apply"))
 
         self._update_hud_labels()
@@ -848,9 +867,25 @@ class GamesHubScreen(QWidget):
         self._sync_game_keyboard_prefs()
         self.setFocus()
 
+    def _on_inline_game_opt_changed(self) -> None:
+        sfx_on = self.chk_g_sfx.isChecked()
+        self.app_mgr.update_settings({
+            "game_resume_countdown": self.chk_g_cd.isChecked(),
+            "sfx_game": sfx_on,
+            "sfx_correct": sfx_on,
+            "sfx_error": sfx_on,
+            "sfx_record": sfx_on,
+        })
+
     def refresh(self) -> None:
         s = self.app_mgr.settings
         self.canvas.tokens = ThemeManager.get_tokens(s.get("theme", "light"))
+        self.chk_g_cd.blockSignals(True)
+        self.chk_g_sfx.blockSignals(True)
+        self.chk_g_cd.setChecked(bool(s.get("game_resume_countdown", True)))
+        self.chk_g_sfx.setChecked(bool(s.get("sfx_game", True)))
+        self.chk_g_cd.blockSignals(False)
+        self.chk_g_sfx.blockSignals(False)
         gm = s.get("game_meaning_mode", "en")
         if gm in self.g_meaning_btns:
             self.g_meaning_btns[gm].setChecked(True)

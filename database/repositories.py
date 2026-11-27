@@ -36,7 +36,7 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "graduation_min_samples": 30,
     "graduation_streak": 3,
     "graduation_word_wpm": 20.0,
-    "key_sound_theme": "silent",          # 'silent', 'mechanical', 'typewriter', 'electronic' (default off)
+    "key_sound_theme": "mechanical",      # 'silent', 'mechanical', 'typewriter', 'electronic' (default ON)
     "sound_muted": False,                 # Global quick-mute toggle synced across sidebar/session/games
     "sfx_correct": True,
     "sfx_error": True,

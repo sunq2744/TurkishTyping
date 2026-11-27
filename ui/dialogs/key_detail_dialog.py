@@ -660,6 +660,126 @@ class KeyboardSetupWizardDialog(QDialog):
         self.accept()
 
 
+class UserGuideDialog(QDialog):
+    """
+    4-Step First-Run Quick-Start User Guide shown right after KeyboardSetupWizardDialog
+    (and re-openable anytime from Settings).
+    """
+
+    def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.app_mgr = app_mgr
+        self.setMinimumSize(620, 440)
+        self._step_idx: int = 0
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 18, 22, 18)
+        root.setSpacing(12)
+
+        step_bar = QHBoxLayout()
+        step_bar.setSpacing(8)
+        self._pills: list[QLabel] = []
+        for _ in range(4):
+            lbl = QLabel()
+            lbl.setAlignment(Qt.AlignCenter)
+            lbl.setMinimumHeight(28)
+            self._pills.append(lbl)
+            step_bar.addWidget(lbl, 1)
+        root.addLayout(step_bar)
+
+        self.pages = QStackedWidget(self)
+        self._page_widgets: list[tuple[QLabel, QLabel, QLabel]] = []
+        for _ in range(4):
+            card = QFrame()
+            card.setObjectName("Card")
+            cl = QVBoxLayout(card)
+            cl.setContentsMargins(22, 20, 22, 20)
+            cl.setSpacing(12)
+            t_lbl = QLabel()
+            t_lbl.setWordWrap(True)
+            t_lbl.setStyleSheet("font-size: 17px; font-weight: 700;")
+            b_lbl = QLabel()
+            b_lbl.setWordWrap(True)
+            b_lbl.setStyleSheet("font-size: 13px; line-height: 1.5;")
+            tip_lbl = QLabel()
+            tip_lbl.setWordWrap(True)
+            tip_lbl.setStyleSheet("font-size: 12px; font-weight: 600; padding: 10px 12px; border-radius: 8px;")
+            cl.addWidget(t_lbl)
+            cl.addWidget(b_lbl)
+            cl.addWidget(tip_lbl)
+            cl.addStretch(1)
+            self._page_widgets.append((t_lbl, b_lbl, tip_lbl))
+            self.pages.addWidget(card)
+        root.addWidget(self.pages, 1)
+
+        bot = QHBoxLayout()
+        self.btn_prev = QPushButton()
+        self.btn_prev.clicked.connect(lambda: self._go(self._step_idx - 1))
+        self.btn_next = QPushButton()
+        self.btn_next.setObjectName("PrimaryBtn")
+        self.btn_next.clicked.connect(lambda: self._go(self._step_idx + 1))
+        self.btn_done = QPushButton()
+        self.btn_done.setObjectName("PrimaryBtn")
+        self.btn_done.clicked.connect(self.accept)
+        bot.addStretch(1)
+        bot.addWidget(self.btn_prev)
+        bot.addWidget(self.btn_next)
+        bot.addWidget(self.btn_done)
+        root.addLayout(bot)
+
+        self.retranslate_ui()
+        self._go(0)
+
+    def retranslate_ui(self) -> None:
+        t = self.app_mgr.i18n.t
+        self.setWindowTitle(t("guide_title"))
+        self.btn_prev.setText(t("wiz_btn_prev"))
+        self.btn_next.setText(t("wiz_btn_next"))
+        self.btn_done.setText(t("guide_btn_start"))
+        for idx, (tl, bl, tipl) in enumerate(self._page_widgets, start=1):
+            tl.setText(t(f"guide_s{idx}_title"))
+            bl.setText(t(f"guide_s{idx}_body"))
+            tipl.setText(t(f"guide_s{idx}_tip"))
+        self._refresh_ui()
+
+    def _go(self, idx: int) -> None:
+        self._step_idx = max(0, min(3, idx))
+        self.pages.setCurrentIndex(self._step_idx)
+        self._refresh_ui()
+
+    def _refresh_ui(self) -> None:
+        t = self.app_mgr.i18n.t
+        tokens = ThemeManager.get_tokens(self.app_mgr.settings.get("theme", "light"))
+        for i, pill in enumerate(self._pills):
+            name = t(f"guide_pill_{i + 1}")
+            if i == self._step_idx:
+                pill.setText(f"● {name}")
+                pill.setStyleSheet(
+                    f"background-color: {tokens.accent_soft}; color: {tokens.accent}; "
+                    f"border: 1px solid {tokens.accent}; border-radius: 7px; font-weight: 700; font-size: 12px;"
+                )
+            elif i < self._step_idx:
+                pill.setText(f"✓ {name}")
+                pill.setStyleSheet(
+                    f"background-color: {tokens.bg_elevated}; color: {tokens.correct_fg}; "
+                    f"border: 1px solid {tokens.border}; border-radius: 7px; font-weight: 600; font-size: 12px;"
+                )
+            else:
+                pill.setText(name)
+                pill.setStyleSheet(
+                    f"background-color: {tokens.bg_surface}; color: {tokens.text_muted}; "
+                    f"border: 1px solid {tokens.border}; border-radius: 7px; font-size: 12px;"
+                )
+        for _, _, tipl in self._page_widgets:
+            tipl.setStyleSheet(
+                f"background-color: {tokens.bg_elevated}; color: {tokens.accent}; "
+                f"border: 1px solid {tokens.border}; border-radius: 8px; padding: 10px 12px; font-weight: 600;"
+            )
+        self.btn_prev.setVisible(self._step_idx > 0)
+        self.btn_next.setVisible(self._step_idx < 3)
+        self.btn_done.setVisible(self._step_idx == 3)
+
+
 class OnboardingDialog(QDialog):
     """
     Minimal First-Run Local Profile Setup -> optionally chains into KeyboardSetupWizardDialog.

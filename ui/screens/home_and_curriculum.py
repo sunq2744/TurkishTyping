@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QCheckBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QProgressBar,
     QPushButton,
+    QSpinBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -283,6 +285,45 @@ class CurriculumScreen(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(14, 12, 14, 12)
         outer.setSpacing(8)
+
+        # Inline Curriculum-Specific Options Bar (directly inside Recommended Course!)
+        self._opt_syncing = False
+        opt_card = QFrame()
+        opt_card.setObjectName("Card")
+        opt_row = QHBoxLayout(opt_card)
+        opt_row.setContentsMargins(12, 6, 12, 6)
+        opt_row.setSpacing(10)
+
+        self.lbl_c_drill = QLabel()
+        self.curr_drill_spin = QSpinBox()
+        self.curr_drill_spin.setRange(30, 100)
+        self.curr_drill_spin.setSingleStep(10)
+        self.curr_drill_spin.valueChanged.connect(self._on_curr_opt_changed)
+
+        self.lbl_c_word = QLabel()
+        self.curr_word_spin = QSpinBox()
+        self.curr_word_spin.setRange(5, 80)
+        self.curr_word_spin.setSingleStep(3)
+        self.curr_word_spin.valueChanged.connect(self._on_curr_opt_changed)
+
+        self.lbl_c_weak = QLabel()
+        self.curr_weak_spin = QSpinBox()
+        self.curr_weak_spin.setRange(20, 85)
+        self.curr_weak_spin.setSuffix("%")
+        self.curr_weak_spin.valueChanged.connect(self._on_curr_opt_changed)
+
+        self.curr_chk_spd95 = QCheckBox()
+        self.curr_chk_spd95.toggled.connect(self._on_curr_opt_changed)
+
+        opt_row.addWidget(self.lbl_c_drill)
+        opt_row.addWidget(self.curr_drill_spin)
+        opt_row.addWidget(self.lbl_c_word)
+        opt_row.addWidget(self.curr_word_spin)
+        opt_row.addWidget(self.lbl_c_weak)
+        opt_row.addWidget(self.curr_weak_spin)
+        opt_row.addWidget(self.curr_chk_spd95)
+        opt_row.addStretch(1)
+        outer.addWidget(opt_card)
 
         self.tabs = QTabWidget()
         outer.addWidget(self.tabs, 1)
@@ -568,6 +609,18 @@ class CurriculumScreen(QWidget):
                 return
         super().keyPressEvent(event)
 
+    def _on_curr_opt_changed(self) -> None:
+        if self._opt_syncing:
+            return
+        weak_v = int(self.curr_weak_spin.value())
+        rem = max(0, 100 - weak_v)
+        self.app_mgr.update_settings({
+            "drill_char_count": int(self.curr_drill_spin.value()),
+            "lesson_word_count": int(self.curr_word_spin.value()),
+            "adaptive_weights": {"weak": weak_v, "normal": int(rem * 0.75), "strong": rem - int(rem * 0.75)},
+            "hide_speed_below_acc": self.curr_chk_spd95.isChecked(),
+        })
+
     def retranslate_ui(self) -> None:
         self.refresh()
 
@@ -576,6 +629,20 @@ class CurriculumScreen(QWidget):
         s = self.app_mgr.settings
         theme = s.get("theme", "light")
         phys = s.get("physical_keyboard", "ansi")
+
+        self._opt_syncing = True
+        self.lbl_c_drill.setText(t("set_drill_count"))
+        self.lbl_c_word.setText(t("set_word_count"))
+        self.lbl_c_weak.setText(t("set_weak_ratio"))
+        self.curr_chk_spd95.setText(t("chk_hide_speed_95"))
+        self.curr_drill_spin.setSuffix(f" {t('unit_keystrokes')}")
+        self.curr_word_spin.setSuffix(f" {t('unit_words')}")
+        self.curr_drill_spin.setValue(int(s.get("drill_char_count", 60)))
+        self.curr_word_spin.setValue(int(s.get("lesson_word_count", 18)))
+        w_cfg = s.get("adaptive_weights", {"weak": 60, "normal": 30, "strong": 10})
+        self.curr_weak_spin.setValue(int(w_cfg.get("weak", 60)))
+        self.curr_chk_spd95.setChecked(bool(s.get("hide_speed_below_acc", True)))
+        self._opt_syncing = False
 
         self.tabs.setTabText(0, t("curr_tab_stages"))
         self.tabs.setTabText(1, t("curr_tab_precision"))

@@ -99,11 +99,14 @@ class FreePracticeScreen(QWidget):
         self.scope_combo = make_adaptive_combo(self, 14)
         self._scope_items = [
             ("scope_full", "full"),
+            ("scope_home_base8", "home_base8"),
             ("scope_home", "home"),
+            ("scope_top_base8", "top_base8"),
             ("scope_top", "top"),
+            ("scope_bottom_base8", "bottom_base8"),
+            ("scope_bottom", "bottom"),
             ("scope_home_top", "home_top"),
             ("scope_home_bottom", "home_bottom"),
-            ("scope_bottom", "bottom"),
             ("scope_center6", "center_reach"),
             ("scope_special", "turkish_special"),
             ("scope_weak", "weak_focus"),

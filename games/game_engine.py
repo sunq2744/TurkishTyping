@@ -181,7 +181,12 @@ class BaseGameController:
         )
         if res.ok and res.words:
             return res.words
-        # If ultra-narrow filter has 0 real words, do NOT invent fake strings; fall back only if single_char
+        # For narrow granular key-position scopes (e.g. 8-key rows or center 6-key), fall back to single-char targets
+        if self.scope in ("home_base8", "top_base8", "bottom_base8", "center_reach", "right_pinky_ext"):
+            chars = self.lesson_gen.kb.get_scope_chars(self.scope, self.custom_chars)
+            if chars:
+                return chars
+        # Otherwise do NOT invent fake strings
         return []
 
     @property

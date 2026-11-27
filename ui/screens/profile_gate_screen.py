@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 
 from core.i18n import SUPPORTED_LANGUAGES
 from core.session_manager import AppSessionManager
-from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog
+from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog, UserGuideDialog
 from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width, wrap_in_scroll_area
 
 
@@ -269,6 +269,8 @@ class ProfileGateScreen(QWidget):
             self.app_mgr.reload_profile()
             wiz = KeyboardSetupWizardDialog(self.app_mgr, self)
             wiz.exec()
+            guide = UserGuideDialog(self.app_mgr, self)
+            guide.exec()
         self.preferencesChanged.emit()
         self.enterWorkspace.emit()
 
@@ -288,6 +290,8 @@ class ProfileGateScreen(QWidget):
             self.new_name_edit.clear()
             wiz = KeyboardSetupWizardDialog(self.app_mgr, self)
             wiz.exec()
+            guide = UserGuideDialog(self.app_mgr, self)
+            guide.exec()
             self.preferencesChanged.emit()
             self.enterWorkspace.emit()
         except Exception as e:

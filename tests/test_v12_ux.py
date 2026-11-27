@@ -918,3 +918,68 @@ def test_tc49_v22_home_analytics_integration_and_step_wizard(qtbot, tmp_path):
         win.close()
     finally:
         mgr.shutdown()
+
+
+def test_tc50_v23_granular_game_scopes_sound_default_guide_and_tabbed_settings(qtbot, tmp_path):
+    """v2.3 Granular 8-key game scopes, Sound default ON, 4-Step User Guide, per-menu options & 4-tab Settings."""
+    from games.falling_letters import FallingWordsGame
+    from ui.dialogs.key_detail_dialog import UserGuideDialog
+
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        # 1. Sound ON by default (mechanical key sound + not muted)
+        assert mgr.settings["key_sound_theme"] == "mechanical"
+        assert mgr.settings["sound_muted"] is False
+
+        # 2. Granular 8-key & center-6 game scopes supply valid targets without dead-ends
+        pool = mgr.repo.query_words_pool(mgr.profile_id)
+        meanings = {w["word"]: {"en": w.get("meaning_en", ""), "ko": w.get("meaning_ko", "")} for w in pool}
+        for sc in ("home_base8", "top_base8", "bottom_base8", "center_reach"):
+            g = FallingWordsGame(mgr.lesson_gen, pool, meanings, scope=sc, length_mode="mixed")
+            assert g.has_valid_supply, f"Game scope {sc} failed to supply targets!"
+
+        mgr.update_settings({"ui_language": "ko", "theme": "dark"})
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        win.resize(1280, 760)
+        win.show()
+
+        # 3. Games Hub exposes home_base8 / top_base8 / bottom_base8 + inline game options
+        win.switch_screen("games")
+        gs = win.games_screen
+        assert gs.scope_combo.findData("home_base8") >= 0
+        assert gs.scope_combo.findData("top_base8") >= 0
+        assert gs.scope_combo.findData("bottom_base8") >= 0
+
+        # 4. Curriculum screen has inline curriculum options synced to settings
+        win.switch_screen("curriculum")
+        cs = win.curriculum_screen
+        cs.curr_drill_spin.setValue(70)
+        assert mgr.settings["drill_char_count"] == 70
+
+        # 5. Settings screen is reorganized into 4 intuitive tabs + captures screenshot
+        win.switch_screen("settings")
+        ss = win.settings_screen
+        assert ss.settings_tabs.count() == 4
+        qtbot.wait(25)
+        win.grab().save(str(shots / "settings_tabbed_v23_1280x760.png"))
+
+        # 6. 4-Step User Guide Dialog navigates cleanly across all 4 steps
+        guide = UserGuideDialog(mgr, win)
+        qtbot.addWidget(guide)
+        guide.setStyleSheet(win.styleSheet())
+        guide.show()
+        qtbot.wait(25)
+        assert guide.pages.currentIndex() == 0
+        guide.grab().save(str(shots / "user_guide_step1_ko.png"))
+        guide.btn_next.click()
+        guide.btn_next.click()
+        guide.btn_next.click()
+        assert guide.pages.currentIndex() == 3 and guide.btn_done.isVisible()
+        guide.btn_done.click()
+
+        win.close()
+    finally:
+        mgr.shutdown()

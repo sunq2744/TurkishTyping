@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 
 from core.i18n import SUPPORTED_LANGUAGES
 from core.session_manager import AppSessionManager
-from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog, ProfileManagerDialog
+from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog, ProfileManagerDialog, UserGuideDialog
 from ui.themes.theme_manager import (
     ThemeManager,
     list_safe_typing_fonts,
@@ -417,12 +417,48 @@ class SettingsScreen(QWidget):
         self.hdr_lbl.setStyleSheet("font-size: 18px; font-weight: bold;")
         root.addWidget(self.hdr_lbl)
 
-        # Card 1: Language, Light/Dark Theme, Keyboard & Meaning Display
+        # Intuitive 4-Tab Categorized Settings Layout
+        self.settings_tabs = QTabWidget()
+        root.addWidget(self.settings_tabs, 1)
+
+        tab_display = QWidget()
+        td_lay = QVBoxLayout(tab_display)
+        td_lay.setContentsMargins(10, 10, 10, 10)
+        td_lay.setSpacing(12)
+
+        tab_kb = QWidget()
+        tk_lay = QVBoxLayout(tab_kb)
+        tk_lay.setContentsMargins(10, 10, 10, 10)
+        tk_lay.setSpacing(12)
+
+        tab_prac = QWidget()
+        tp_lay = QVBoxLayout(tab_prac)
+        tp_lay.setContentsMargins(10, 10, 10, 10)
+        tp_lay.setSpacing(12)
+
+        tab_prof = QWidget()
+        tpr_lay = QVBoxLayout(tab_prof)
+        tpr_lay.setContentsMargins(10, 10, 10, 10)
+        tpr_lay.setSpacing(12)
+
+        self.settings_tabs.addTab(tab_display, "")
+        self.settings_tabs.addTab(tab_kb, "")
+        self.settings_tabs.addTab(tab_prac, "")
+        self.settings_tabs.addTab(tab_prof, "")
+
+        # Card 1 (Tab 0: Display & Language)
         c1 = QFrame()
         c1.setObjectName("Card")
         self.g1 = QGridLayout(c1)
         self.g1.setContentsMargins(16, 12, 16, 12)
         self.g1.setSpacing(10)
+
+        # Card KB (Tab 1: Keyboard & Input)
+        c_kb = QFrame()
+        c_kb.setObjectName("Card")
+        self.g_kb = QGridLayout(c_kb)
+        self.g_kb.setContentsMargins(16, 12, 16, 12)
+        self.g_kb.setSpacing(10)
 
         self.lbl_lang = QLabel()
         self.lang_combo = make_adaptive_combo(self, 12)
@@ -490,7 +526,7 @@ class SettingsScreen(QWidget):
         self.font_spin.setRange(16, 36)
         self.font_spin.valueChanged.connect(self._apply_changes)
 
-        root.addWidget(c1)
+        td_lay.addWidget(c1)
 
         # Card 1.5: Verified Zero-Tofu Typography (UI Font vs Typing Font + Bold + Live Preview)
         font_card = QFrame()
@@ -547,7 +583,8 @@ class SettingsScreen(QWidget):
         fp_lay.addWidget(self.ui_font_preview_lbl)
         fp_lay.addWidget(self.typing_font_preview_lbl)
         fc_layout.addWidget(self.font_preview_box)
-        root.addWidget(font_card)
+        td_lay.addWidget(font_card)
+        td_lay.addStretch(1)
 
         # Card 2: Goal, Adaptive Ratio, Sound & UX Toggles
         c2 = QFrame()
@@ -662,7 +699,8 @@ class SettingsScreen(QWidget):
         self.chk_solo_start = QCheckBox()
         self.chk_solo_start.toggled.connect(self._on_solo_toggled)
 
-        root.addWidget(c2)
+        tp_lay.addWidget(c2)
+        tp_lay.addStretch(1)
 
         # Live Interactive Preview Card for Keyboard Colors, Transparency, Physical Layout & Hand Guide!
         preview_card = QFrame()
@@ -705,9 +743,10 @@ class SettingsScreen(QWidget):
             "ö": {"attempts": 20, "correct": 14},
         }
         pv_layout.addWidget(self.preview_kb)
-        root.addWidget(preview_card)
+        tk_lay.addWidget(c_kb)
+        tk_lay.addWidget(preview_card)
 
-        # Card 3: Keyboard Setup Wizard, Profile Manager & Data Backup
+        # Card 3 (Tab 3: Profile, Data Backup & Quick-Start Guide)
         c3 = QFrame()
         c3.setObjectName("Card")
         self.g3 = QGridLayout(c3)
@@ -717,6 +756,12 @@ class SettingsScreen(QWidget):
         self.btn_wiz = QPushButton()
         self.btn_wiz.setObjectName("PrimaryBtn")
         self.btn_wiz.clicked.connect(self._open_keyboard_wizard)
+        tk_lay.addWidget(self.btn_wiz)
+        tk_lay.addStretch(1)
+
+        self.btn_open_guide = QPushButton()
+        self.btn_open_guide.setObjectName("PrimaryBtn")
+        self.btn_open_guide.clicked.connect(self._open_user_guide)
 
         self.btn_profiles = QPushButton()
         self.btn_profiles.clicked.connect(self._open_profile_manager)
@@ -730,8 +775,9 @@ class SettingsScreen(QWidget):
         self.btn_csv = QPushButton()
         self.btn_csv.clicked.connect(self._export_stats_csv)
 
-        root.addWidget(c3)
-        root.addStretch(1)
+        tpr_lay.addWidget(self.chk_solo_start)
+        tpr_lay.addWidget(c3)
+        tpr_lay.addStretch(1)
 
         outer.addWidget(wrap_in_scroll_area(content, self))
         self._compact: Optional[bool] = None
@@ -742,51 +788,59 @@ class SettingsScreen(QWidget):
         if self._compact is compact:
             return
         self._compact = compact
-        for g in (self.g1, self.g2, self.g3):
+        for g in (self.g1, self.g_kb, self.g2, self.g3):
             while g.count():
                 g.takeAt(0)
 
+        cols = 1 if compact else 2
+        # Tab 0 (Display & Fonts): Language, Theme, Typing Font Size
         c1_pairs = [
             (self.lbl_lang, self.lang_combo),
             (self.lbl_theme, self.theme_combo),
+            (self.lbl_font, self.font_spin),
+        ]
+        for idx, (l, w) in enumerate(c1_pairs):
+            self.g1.addWidget(l, idx // cols, (idx % cols) * 2)
+            self.g1.addWidget(w, idx // cols, (idx % cols) * 2 + 1)
+
+        # Tab 1 (Keyboard & Input): Physical Layout, Input Mode, Color Mode, Guide Transparency, Pastel Sliders
+        kb_pairs = [
             (self.lbl_phys, self.phys_combo),
             (self.lbl_imode, self.imode_combo),
             (self.lbl_kb_mode, self.kb_color_combo),
-            (self.lbl_mpos, self.mpos_combo),
-            (self.lbl_sent_tr, self.sent_trans_combo),
-            (self.lbl_font, self.font_spin),
+            (self.lbl_fg_op, self.fg_op_spin),
+            (self.lbl_m_op, self.m_op_wrap),
+            (self.lbl_m_sat, self.m_sat_wrap),
         ]
-        cols = 1 if compact else 2
-        for idx, (l, w) in enumerate(c1_pairs):
-            r = idx // cols
-            c = (idx % cols) * 2
-            self.g1.addWidget(l, r, c)
-            self.g1.addWidget(w, r, c + 1)
+        for idx, (l, w) in enumerate(kb_pairs):
+            self.g_kb.addWidget(l, idx // cols, (idx % cols) * 2)
+            self.g_kb.addWidget(w, idx // cols, (idx % cols) * 2 + 1)
+        kb_base_r = (len(kb_pairs) + cols - 1) // cols
+        self.g_kb.addWidget(self.chk_fg, kb_base_r, 0, 1, 2)
 
+        # Tab 2 (Audio, Practice & Animation)
         c2_pairs = [
+            (self.lbl_snd, self.key_snd_combo),
+            (self.lbl_anim_mode, self.anim_mode_combo),
             (self.lbl_goal, self.goal_spin),
             (self.lbl_weak, self.weak_ratio_spin),
             (self.lbl_drill_cnt, self.drill_cnt_spin),
             (self.lbl_word_cnt, self.word_cnt_spin),
-            (self.lbl_fg_op, self.fg_op_spin),
-            (self.lbl_snd, self.key_snd_combo),
-            (self.lbl_anim_mode, self.anim_mode_combo),
-            (self.lbl_m_op, self.m_op_wrap),
-            (self.lbl_m_sat, self.m_sat_wrap),
+            (self.lbl_mpos, self.mpos_combo),
+            (self.lbl_sent_tr, self.sent_trans_combo),
         ]
         for idx, (l, w) in enumerate(c2_pairs):
-            r = idx // cols
-            c = (idx % cols) * 2
-            self.g2.addWidget(l, r, c)
-            self.g2.addWidget(w, r, c + 1)
+            self.g2.addWidget(l, idx // cols, (idx % cols) * 2)
+            self.g2.addWidget(w, idx // cols, (idx % cols) * 2 + 1)
 
         base_r = (len(c2_pairs) + cols - 1) // cols
-        all_chks = (self.chk_hide_spd_95, self.chk_sfx, self.chk_anim, self.chk_fg, self.chk_game_kb, self.chk_game_hand, self.chk_cd, self.chk_solo_start)
+        all_chks = (self.chk_hide_spd_95, self.chk_sfx, self.chk_anim, self.chk_game_kb, self.chk_game_hand, self.chk_cd)
         for idx, chk in enumerate(all_chks):
             self.g2.addWidget(chk, base_r + (idx // cols), (idx % cols) * 2, 1, 2)
 
-        btns = [self.btn_wiz, self.btn_profiles, self.btn_backup, self.btn_restore, self.btn_csv]
-        b_cols = 2 if compact else 5
+        # Tab 3 (Profile, Data & Guide)
+        btns = [self.btn_open_guide, self.btn_profiles, self.btn_backup, self.btn_restore, self.btn_csv]
+        b_cols = 2 if compact else 3
         for idx, b in enumerate(btns):
             self.g3.addWidget(b, idx // b_cols, idx % b_cols)
 
@@ -797,6 +851,11 @@ class SettingsScreen(QWidget):
     def retranslate_ui(self) -> None:
         t = self.app_mgr.i18n.t
         self.hdr_lbl.setText(t("set_title"))
+        self.settings_tabs.setTabText(0, t("set_tab_display"))
+        self.settings_tabs.setTabText(1, t("set_tab_keyboard"))
+        self.settings_tabs.setTabText(2, t("set_tab_practice"))
+        self.settings_tabs.setTabText(3, t("set_tab_profile"))
+        self.btn_open_guide.setText(t("btn_open_guide"))
         self.lbl_lang.setText(t("set_lang"))
         self.lbl_theme.setText(t("set_theme"))
         self.lbl_phys.setText(t("set_phys_kb"))
@@ -1035,6 +1094,10 @@ class SettingsScreen(QWidget):
         self.app_mgr.repo.update_profile_progress(self.app_mgr.profile_id, daily_goal_minutes=val)
         self.app_mgr.reload_profile()
         self.settingsUpdated.emit()
+
+    def _open_user_guide(self) -> None:
+        dlg = UserGuideDialog(self.app_mgr, self)
+        dlg.exec()
 
     def _open_keyboard_wizard(self) -> None:
         dlg = KeyboardSetupWizardDialog(self.app_mgr, self)
