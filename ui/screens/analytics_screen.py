@@ -37,17 +37,18 @@ class AnalyticsScreen(QWidget):
     startKeyFocusPractice = Signal(str)
     startFingerFocusPractice = Signal(str)
 
-    def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None, embedded: bool = False) -> None:
         super().__init__(parent)
         self.app_mgr = app_mgr
+        self._embedded = embedded
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
 
         content = QWidget()
         root = QVBoxLayout(content)
-        root.setContentsMargins(18, 14, 18, 14)
-        root.setSpacing(10)
+        root.setContentsMargins(0, 4, 0, 0) if embedded else root.setContentsMargins(18, 14, 18, 14)
+        root.setSpacing(12)
 
         top_row = QBoxLayout(QBoxLayout.LeftToRight)
         self.top_row = top_row
@@ -222,7 +223,7 @@ class AnalyticsScreen(QWidget):
         self.insights_box.addWidget(finger_card, 1)
         root.addLayout(self.insights_box)
 
-        outer.addWidget(wrap_in_scroll_area(content, self))
+        outer.addWidget(content if self._embedded else wrap_in_scroll_area(content, self))
         self._kpi_cols = 0
         self._reflow_kpis(4)
         self.retranslate_ui()

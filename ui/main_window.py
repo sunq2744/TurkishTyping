@@ -100,7 +100,6 @@ class MainWindow(QMainWindow):
             ("proverbs", "nav_proverbs"),
             ("games", "nav_games"),
             ("test", "nav_test"),
-            ("analytics", "nav_analytics"),
             ("wordbook", "nav_wordbook"),
         ]
         for key, i18n_key in nav_items:
@@ -186,7 +185,7 @@ class MainWindow(QMainWindow):
         self.free_screen = FreePracticeScreen(app_mgr, self)
         self.games_screen = GamesHubScreen(app_mgr, self)
         self.test_screen = TypingTestScreen(app_mgr, self)
-        self.analytics_screen = AnalyticsScreen(app_mgr, self)
+        self.analytics_screen = self.home_screen.analytics_view
         self.wordbook_screen = WordbookScreen(app_mgr, self)
         self.settings_screen = SettingsScreen(app_mgr, self)
         self.session_screen = TypingSessionScreen(app_mgr, self)
@@ -199,7 +198,6 @@ class MainWindow(QMainWindow):
             "free": self.free_screen,
             "games": self.games_screen,
             "test": self.test_screen,
-            "analytics": self.analytics_screen,
             "wordbook": self.wordbook_screen,
             "settings": self.settings_screen,
             "session": self.session_screen,
@@ -449,6 +447,8 @@ class MainWindow(QMainWindow):
         self.apply_theme_and_locale()
 
     def switch_screen(self, key: str) -> None:
+        if key == "analytics":
+            key = "home"
         if key not in self._screen_map:
             return
         self._active_screen_key = key

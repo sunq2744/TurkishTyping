@@ -860,3 +860,61 @@ def test_tc48_v21_verified_fonts_ui_vs_typing_bold_and_preview(qtbot, tmp_path):
         win.close()
     finally:
         mgr.shutdown()
+
+
+def test_tc49_v22_home_analytics_integration_and_step_wizard(qtbot, tmp_path):
+    """v2.2 Unified Home+Analytics & 4-Step Interactive Keyboard Setup Wizard."""
+    from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog
+
+    mgr = AppSessionManager(data_dir=tmp_path)
+    try:
+        mgr.update_settings({"ui_language": "ko", "theme": "dark"})
+        win = MainWindow(mgr, show_onboarding_if_new=False)
+        qtbot.addWidget(win)
+        shots = ROOT / "docs" / "screenshots"
+        shots.mkdir(parents=True, exist_ok=True)
+        win.resize(1280, 760)
+        win.show()
+        qtbot.wait(30)
+
+        # 1. Analytics is integrated into HomeScreen (no separate 'analytics' sidebar nav button!)
+        assert "analytics" not in win.nav_buttons
+        assert win.analytics_screen is win.home_screen.analytics_view
+        win.switch_screen("analytics")  # Backward-compatible redirect to home
+        assert win.stack.currentWidget() is win.home_screen
+        qtbot.wait(25)
+        win.grab().save(str(shots / "home_integrated_analytics_1280x760.png"))
+
+        # 2. 4-Step Interactive Keyboard Setup Wizard (One step at a time, live key detection)
+        dlg = KeyboardSetupWizardDialog(mgr, win)
+        qtbot.addWidget(dlg)
+        dlg.setStyleSheet(win.styleSheet())
+        dlg.show()
+        qtbot.wait(25)
+        assert dlg.pages.currentIndex() == 0
+        dlg.grab().save(str(shots / "keyboard_wizard_step1_ko.png"))
+
+        # Press Left Shift then Right Shift -> marks both OK
+        dlg.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Shift, Qt.ShiftModifier))
+        dlg.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Shift, Qt.ShiftModifier))
+        assert dlg.lshift_ok and dlg.rshift_ok
+
+        # Step 2 (ANSI vs ISO): capture Step 2, choose ANSI -> auto-advances to Step 3!
+        dlg._go_to_step(1)
+        qtbot.wait(25)
+        dlg.grab().save(str(shots / "keyboard_wizard_step2_ko.png"))
+        dlg.btn_choose_ansi.click()
+        assert dlg.detected_phys == "ansi" and dlg.iso_step_done and dlg.pages.currentIndex() == 2
+
+        # Step 3 (Input mode): press ';' -> detects internal_tr_q & auto-advances to Step 4!
+        dlg.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Semicolon, Qt.NoModifier, ";"))
+        assert dlg.detected_imode == "internal_tr_q" and dlg.tr_verify_done and dlg.pages.currentIndex() == 3
+
+        # Step 4 (Save): saves settings cleanly
+        dlg.btn_finish.click()
+        assert mgr.settings["physical_keyboard"] == "ansi"
+        assert mgr.settings["input_mode"] == "internal_tr_q"
+
+        win.close()
+    finally:
+        mgr.shutdown()

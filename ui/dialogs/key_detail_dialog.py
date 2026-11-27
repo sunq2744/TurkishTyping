@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QDialog,
@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -27,6 +28,7 @@ from PySide6.QtWidgets import (
 from core.i18n import SUPPORTED_LANGUAGES
 from core.mastery_engine import MASTERY_BADGES
 from core.session_manager import AppSessionManager
+from ui.themes.theme_manager import ThemeManager
 from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.ui_helpers import make_adaptive_combo, refresh_combo_popup_width
 
@@ -263,20 +265,17 @@ class ProfileManagerDialog(QDialog):
 
 class KeyboardSetupWizardDialog(QDialog):
     """
-    Interactive Keyboard Setup Wizard (Section 9):
-    1. Left Shift check
-    2. Right Shift check
-    3. Extra ISO key (< > | between Left Shift & Z, scancode 0x56) check OR explicit ANSI choice
-       (never decides ISO/ANSI from Left/Right Shift alone!)
-    4. Representative Turkish key press (';' vs 'ş') to detect OS Turkish Q IME vs Internal Mapping
-       so double-mapping never occurs!
-    5. Final review & manual override combos + Skip anytime.
+    Interactive 4-Step Guided Keyboard Setup Wizard (One step at a time, zero wall of text):
+    - Step 1: Left & Right Shift key check (verifies live keyboard capture)
+    - Step 2: Physical ANSI (104) vs ISO (105, extra key right of Left Shift) check
+    - Step 3: Turkish Input Mode check (press ';' right of 'L' or pick directly)
+    - Step 4: Final review & Save
     """
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.app_mgr = app_mgr
-        self.setMinimumSize(580, 440)
+        self.setMinimumSize(640, 480)
         self.setFocusPolicy(Qt.StrongFocus)
 
         self.lshift_ok = False
@@ -286,105 +285,217 @@ class KeyboardSetupWizardDialog(QDialog):
 
         self.detected_phys: str = self.app_mgr.settings.get("physical_keyboard", "ansi")
         self.detected_imode: str = self.app_mgr.settings.get("input_mode", "internal_tr_q")
+        self._step_idx: int = 0
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 18, 22, 18)
-        root.setSpacing(10)
+        root.setSpacing(12)
 
-        self.intro_lbl = QLabel()
-        self.intro_lbl.setWordWrap(True)
-        root.addWidget(self.intro_lbl)
+        # --- Top Step Indicator Pills (1 -> 2 -> 3 -> 4) ---
+        step_bar = QHBoxLayout()
+        step_bar.setSpacing(8)
+        self._step_pills: list[QLabel] = []
+        for _ in range(4):
+            pill = QLabel()
+            pill.setAlignment(Qt.AlignCenter)
+            pill.setMinimumHeight(28)
+            self._step_pills.append(pill)
+            step_bar.addWidget(pill, 1)
+        root.addLayout(step_bar)
 
-        steps_card = QFrame()
-        steps_card.setObjectName("Card")
-        s_layout = QVBoxLayout(steps_card)
-        s_layout.setContentsMargins(16, 12, 16, 12)
-        s_layout.setSpacing(8)
+        # --- Stacked One-Step-at-a-Time Pages ---
+        self.pages = QStackedWidget(self)
+        root.addWidget(self.pages, 1)
 
-        self.lbl_s1 = QLabel()
-        self.lbl_s2 = QLabel()
-        self.lbl_s3 = QLabel()
-        self.lbl_s4 = QLabel()
-        for l in (self.lbl_s1, self.lbl_s2, self.lbl_s3, self.lbl_s4):
-            l.setWordWrap(True)
-            s_layout.addWidget(l)
+        # Page 0 (Step 1): Shift Key Detection Check
+        p1 = QFrame()
+        p1.setObjectName("Card")
+        p1_l = QVBoxLayout(p1)
+        p1_l.setContentsMargins(20, 18, 20, 18)
+        p1_l.setSpacing(14)
+        self.p1_title = QLabel()
+        self.p1_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        self.p1_desc = QLabel()
+        self.p1_desc.setWordWrap(True)
+        shift_row = QHBoxLayout()
+        shift_row.setSpacing(12)
+        self.lbl_lshift_pill = QLabel()
+        self.lbl_lshift_pill.setAlignment(Qt.AlignCenter)
+        self.lbl_lshift_pill.setMinimumHeight(54)
+        self.lbl_rshift_pill = QLabel()
+        self.lbl_rshift_pill.setAlignment(Qt.AlignCenter)
+        self.lbl_rshift_pill.setMinimumHeight(54)
+        shift_row.addWidget(self.lbl_lshift_pill, 1)
+        shift_row.addWidget(self.lbl_rshift_pill, 1)
+        self.p1_live_lbl = QLabel("")
+        self.p1_live_lbl.setAlignment(Qt.AlignCenter)
+        self.p1_live_lbl.setWordWrap(True)
+        p1_l.addWidget(self.p1_title)
+        p1_l.addWidget(self.p1_desc)
+        p1_l.addLayout(shift_row)
+        p1_l.addWidget(self.p1_live_lbl)
+        p1_l.addStretch(1)
+        self.pages.addWidget(p1)
 
+        # Page 1 (Step 2): ANSI vs ISO Physical Keyboard Check
+        p2 = QFrame()
+        p2.setObjectName("Card")
+        p2_l = QVBoxLayout(p2)
+        p2_l.setContentsMargins(20, 16, 20, 16)
+        p2_l.setSpacing(10)
+        self.p2_title = QLabel()
+        self.p2_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        self.p2_desc = QLabel()
+        self.p2_desc.setWordWrap(True)
         iso_btn_row = QHBoxLayout()
+        iso_btn_row.setSpacing(10)
         self.btn_choose_ansi = QPushButton()
-        self.btn_choose_ansi.setFocusPolicy(Qt.NoFocus)
-        self.btn_choose_ansi.clicked.connect(lambda: self._set_physical_choice("ansi"))
+        self.btn_choose_ansi.setMinimumHeight(42)
+        self.btn_choose_ansi.clicked.connect(lambda: self._set_physical_choice("ansi", auto_next=True))
         self.btn_choose_iso = QPushButton()
-        self.btn_choose_iso.setFocusPolicy(Qt.NoFocus)
-        self.btn_choose_iso.clicked.connect(lambda: self._set_physical_choice("iso"))
-        iso_btn_row.addWidget(self.btn_choose_ansi)
-        iso_btn_row.addWidget(self.btn_choose_iso)
-        s_layout.addLayout(iso_btn_row)
+        self.btn_choose_iso.setMinimumHeight(42)
+        self.btn_choose_iso.clicked.connect(lambda: self._set_physical_choice("iso", auto_next=True))
+        iso_btn_row.addWidget(self.btn_choose_ansi, 1)
+        iso_btn_row.addWidget(self.btn_choose_iso, 1)
+        self.p2_live_lbl = QLabel("")
+        self.p2_live_lbl.setWordWrap(True)
+        self.p2_live_lbl.setAlignment(Qt.AlignCenter)
+        p2_l.addWidget(self.p2_title)
+        p2_l.addWidget(self.p2_desc)
+        p2_l.addLayout(iso_btn_row)
+        p2_l.addWidget(self.p2_live_lbl)
+        p2_l.addStretch(1)
+        self.pages.addWidget(p2)
 
+        # Page 2 (Step 3): Turkish Input Mode Check
+        p3 = QFrame()
+        p3.setObjectName("Card")
+        p3_l = QVBoxLayout(p3)
+        p3_l.setContentsMargins(20, 16, 20, 16)
+        p3_l.setSpacing(10)
+        self.p3_title = QLabel()
+        self.p3_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        self.p3_desc = QLabel()
+        self.p3_desc.setWordWrap(True)
+        im_btn_row = QHBoxLayout()
+        im_btn_row.setSpacing(10)
+        self.btn_choose_internal = QPushButton()
+        self.btn_choose_internal.setMinimumHeight(40)
+        self.btn_choose_internal.clicked.connect(lambda: self._set_imode_choice("internal_tr_q", auto_next=True))
+        self.btn_choose_os = QPushButton()
+        self.btn_choose_os.setMinimumHeight(40)
+        self.btn_choose_os.clicked.connect(lambda: self._set_imode_choice("os_native", auto_next=True))
+        im_btn_row.addWidget(self.btn_choose_internal, 1)
+        im_btn_row.addWidget(self.btn_choose_os, 1)
         self.detect_feedback_lbl = QLabel("")
         self.detect_feedback_lbl.setWordWrap(True)
-        self.detect_feedback_lbl.setStyleSheet("font-weight: 600; color: #2563EB;")
-        s_layout.addWidget(self.detect_feedback_lbl)
-        root.addWidget(steps_card)
+        self.detect_feedback_lbl.setAlignment(Qt.AlignCenter)
+        p3_l.addWidget(self.p3_title)
+        p3_l.addWidget(self.p3_desc)
+        p3_l.addLayout(im_btn_row)
+        p3_l.addWidget(self.detect_feedback_lbl)
+        p3_l.addStretch(1)
+        self.pages.addWidget(p3)
 
-        self.wiz_kb = KeyboardWidget(self.app_mgr.kb_engine, self)
-        self.wiz_kb.setMaximumHeight(185)
-        self.wiz_kb.configure(
-            physical_type=self.detected_phys,
-            color_mode="mono",
-            dashboard_full_active=True,
-            show_finger_guide=False,
-        )
-        root.addWidget(self.wiz_kb)
-
-        # Final manual confirmation / override row
-        confirm_card = QFrame()
-        confirm_card.setObjectName("Card")
-        c_grid = QGridLayout(confirm_card)
-        c_grid.setContentsMargins(14, 10, 14, 10)
-
-        self.phys_combo = make_adaptive_combo(self, 16)
-        self.imode_combo = make_adaptive_combo(self, 18)
-        self.phys_combo.setFocusPolicy(Qt.NoFocus)
-        self.imode_combo.setFocusPolicy(Qt.NoFocus)
-
+        # Page 3 (Step 4): Review & Confirm
+        p4 = QFrame()
+        p4.setObjectName("Card")
+        p4_l = QVBoxLayout(p4)
+        p4_l.setContentsMargins(20, 16, 20, 16)
+        p4_l.setSpacing(10)
+        self.p4_title = QLabel()
+        self.p4_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        c_grid = QGridLayout()
+        c_grid.setSpacing(8)
         self.lbl_phys = QLabel()
+        self.phys_combo = make_adaptive_combo(self, 18)
         self.lbl_imode = QLabel()
+        self.imode_combo = make_adaptive_combo(self, 20)
         self.ansi_note_lbl = QLabel()
         self.ansi_note_lbl.setWordWrap(True)
-
         c_grid.addWidget(self.lbl_phys, 0, 0)
         c_grid.addWidget(self.phys_combo, 0, 1)
         c_grid.addWidget(self.lbl_imode, 1, 0)
         c_grid.addWidget(self.imode_combo, 1, 1)
-        c_grid.addWidget(self.ansi_note_lbl, 2, 0, 1, 2)
-        root.addWidget(confirm_card)
+        p4_l.addWidget(self.p4_title)
+        p4_l.addLayout(c_grid)
+        p4_l.addWidget(self.ansi_note_lbl)
+        p4_l.addStretch(1)
+        self.pages.addWidget(p4)
 
+        # Live Themed Visual Keyboard Preview (always synced to current step!)
+        self.wiz_kb = KeyboardWidget(self.app_mgr.kb_engine, self)
+        self.wiz_kb.setMaximumHeight(175)
+        self.wiz_kb.set_theme(self.app_mgr.settings.get("theme", "light"))
+        self.wiz_kb.configure(
+            physical_type=self.detected_phys,
+            color_mode="mono",
+            dashboard_full_active=False,
+            show_finger_guide=False,
+        )
+        root.addWidget(self.wiz_kb)
+
+        # --- Bottom Navigation Bar ---
         bot_row = QHBoxLayout()
         self.btn_skip = QPushButton()
-        self.btn_skip.setFocusPolicy(Qt.NoFocus)
         self.btn_skip.clicked.connect(self.reject)
+        self.btn_prev = QPushButton()
+        self.btn_prev.clicked.connect(self._go_prev)
+        self.btn_next = QPushButton()
+        self.btn_next.setObjectName("PrimaryBtn")
+        self.btn_next.clicked.connect(self._go_next)
         self.btn_finish = QPushButton()
         self.btn_finish.setObjectName("PrimaryBtn")
-        self.btn_finish.setFocusPolicy(Qt.NoFocus)
         self.btn_finish.clicked.connect(self._save_and_close)
+
+        for b in (
+            self.btn_choose_ansi,
+            self.btn_choose_iso,
+            self.btn_choose_internal,
+            self.btn_choose_os,
+            self.btn_skip,
+            self.btn_prev,
+            self.btn_next,
+            self.btn_finish,
+        ):
+            b.setAutoDefault(False)
+            b.setDefault(False)
+            b.setFocusPolicy(Qt.NoFocus)
+        self.phys_combo.setFocusPolicy(Qt.NoFocus)
+        self.imode_combo.setFocusPolicy(Qt.NoFocus)
+
         bot_row.addWidget(self.btn_skip)
         bot_row.addStretch(1)
+        bot_row.addWidget(self.btn_prev)
+        bot_row.addWidget(self.btn_next)
         bot_row.addWidget(self.btn_finish)
         root.addLayout(bot_row)
 
         self.retranslate_ui()
+        self._go_to_step(0)
         self.setFocus()
 
     def retranslate_ui(self) -> None:
         t = self.app_mgr.i18n.t
         self.setWindowTitle(t("wiz_title"))
-        self.intro_lbl.setText(t("wiz_intro"))
+        self.p1_title.setText(t("wiz_step1_title"))
+        self.p1_desc.setText(t("wiz_step1_desc"))
+        self.p2_title.setText(t("wiz_step2_title"))
+        self.p2_desc.setText(t("wiz_step2_desc"))
+        self.p3_title.setText(t("wiz_step3_title"))
+        self.p3_desc.setText(t("wiz_step3_desc"))
+        self.p4_title.setText(t("wiz_step4_title"))
+
         self.btn_choose_ansi.setText(t("wiz_btn_ansi"))
         self.btn_choose_iso.setText(t("wiz_btn_iso"))
+        self.btn_choose_internal.setText(t("imode_internal"))
+        self.btn_choose_os.setText(t("imode_os"))
         self.lbl_phys.setText(t("set_phys_kb"))
         self.lbl_imode.setText(t("set_imode"))
         self.ansi_note_lbl.setText(t("wiz_ansi_note"))
         self.btn_skip.setText(t("wiz_btn_skip"))
+        self.btn_prev.setText(t("wiz_btn_prev"))
+        self.btn_next.setText(t("wiz_btn_next"))
         self.btn_finish.setText(t("wiz_btn_finish"))
 
         self.phys_combo.clear()
@@ -398,82 +509,146 @@ class KeyboardSetupWizardDialog(QDialog):
         self.imode_combo.addItem(t("imode_os"), "os_native")
         self.imode_combo.setCurrentIndex(1 if self.detected_imode == "os_native" else 0)
         refresh_combo_popup_width(self.imode_combo)
-        self._refresh_step_marks()
+        self._refresh_step_ui()
 
-    def _refresh_step_marks(self) -> None:
+    def _go_to_step(self, idx: int) -> None:
+        self._step_idx = max(0, min(3, idx))
+        self.pages.setCurrentIndex(self._step_idx)
+        self._refresh_step_ui()
+        self.setFocus()
+
+    def _go_prev(self) -> None:
+        self._go_to_step(self._step_idx - 1)
+
+    def _go_next(self) -> None:
+        self._go_to_step(self._step_idx + 1)
+
+    def _refresh_step_ui(self) -> None:
         t = self.app_mgr.i18n.t
-        states = [self.lshift_ok, self.rshift_ok, self.iso_step_done, self.tr_verify_done]
-        active_idx = next((i for i, done in enumerate(states) if not done), 4)
-        labels = [
-            (self.lbl_s1, t("wiz_s1_lshift")),
-            (self.lbl_s2, t("wiz_s2_rshift")),
-            (self.lbl_s3, t("wiz_s3_iso")),
-            (self.lbl_s4, t("wiz_s4_verify")),
-        ]
-        for idx, (lbl, txt) in enumerate(labels):
-            if states[idx]:
-                lbl.setText(f"✓ {txt}")
-                lbl.setStyleSheet("color: #10B981; font-weight: 600;")
-            elif idx == active_idx:
-                lbl.setText(f"▶ {txt}")
-                lbl.setStyleSheet("color: #2563EB; font-weight: bold;")
-            else:
-                lbl.setText(f"○ {txt}")
-                lbl.setStyleSheet("")
+        tokens = ThemeManager.get_tokens(self.app_mgr.settings.get("theme", "light"))
+        done_flags = [self.lshift_ok and self.rshift_ok, self.iso_step_done, self.tr_verify_done, False]
+        step_names = [t("wiz_pill_1"), t("wiz_pill_2"), t("wiz_pill_3"), t("wiz_pill_4")]
 
-        self.wiz_kb.configure(physical_type=("iso" if active_idx == 2 else self.detected_phys))
-        if active_idx == 2:
+        for i, pill in enumerate(self._step_pills):
+            if i == self._step_idx:
+                pill.setText(f"● {step_names[i]}")
+                pill.setStyleSheet(
+                    f"background-color: {tokens.accent_soft}; color: {tokens.accent}; "
+                    f"border: 1px solid {tokens.accent}; border-radius: 7px; font-weight: 700; font-size: 12px;"
+                )
+            elif done_flags[i] or i < self._step_idx:
+                pill.setText(f"✓ {step_names[i]}")
+                pill.setStyleSheet(
+                    f"background-color: {tokens.bg_elevated}; color: {tokens.correct_fg}; "
+                    f"border: 1px solid {tokens.border}; border-radius: 7px; font-weight: 600; font-size: 12px;"
+                )
+            else:
+                pill.setText(step_names[i])
+                pill.setStyleSheet(
+                    f"background-color: {tokens.bg_surface}; color: {tokens.text_muted}; "
+                    f"border: 1px solid {tokens.border}; border-radius: 7px; font-size: 12px;"
+                )
+
+        # Update Step 1 Shift status cards
+        def _style_shift(lbl: QLabel, text: str, ok: bool) -> None:
+            if ok:
+                lbl.setText(f"✓ {text}")
+                lbl.setStyleSheet(
+                    f"background-color: {tokens.bg_elevated}; color: {tokens.correct_fg}; "
+                    f"border: 1.5px solid {tokens.correct_fg}; border-radius: 8px; font-size: 14px; font-weight: 700;"
+                )
+            else:
+                lbl.setText(text)
+                lbl.setStyleSheet(
+                    f"background-color: {tokens.bg_elevated}; color: {tokens.text_secondary}; "
+                    f"border: 1px solid {tokens.border}; border-radius: 8px; font-size: 14px; font-weight: 600;"
+                )
+
+        _style_shift(self.lbl_lshift_pill, t("wiz_lshift_box"), self.lshift_ok)
+        _style_shift(self.lbl_rshift_pill, t("wiz_rshift_box"), self.rshift_ok)
+
+        self.btn_prev.setVisible(self._step_idx > 0)
+        self.btn_next.setVisible(self._step_idx < 3)
+        self.btn_finish.setVisible(self._step_idx == 3)
+
+        # Sync live preview keyboard highlight to current step
+        self.wiz_kb.set_theme(self.app_mgr.settings.get("theme", "light"))
+        self.wiz_kb.configure(physical_type=("iso" if self._step_idx == 1 else self.detected_phys))
+        if self._step_idx == 1:
             self.wiz_kb.set_state(next_target_char="<")
-        elif active_idx == 3:
+        elif self._step_idx == 2:
             self.wiz_kb.set_state(next_target_char="ş")
         else:
             self.wiz_kb.set_state(next_target_char=None)
 
-    def _set_physical_choice(self, phys: str) -> None:
+    def _set_physical_choice(self, phys: str, auto_next: bool = False) -> None:
         self.detected_phys = phys
         self.iso_step_done = True
         self.phys_combo.setCurrentIndex(1 if phys == "iso" else 0)
-        self._refresh_step_marks()
+        self.p2_live_lbl.setText(
+            f"✓ {self.app_mgr.i18n.t('phys_iso' if phys == 'iso' else 'phys_ansi')}"
+        )
+        if auto_next and self._step_idx == 1:
+            self._go_to_step(2)
+        else:
+            self._refresh_step_ui()
+        self.setFocus()
+
+    def _set_imode_choice(self, imode: str, auto_next: bool = False) -> None:
+        self.detected_imode = imode
+        self.tr_verify_done = True
+        self.imode_combo.setCurrentIndex(1 if imode == "os_native" else 0)
+        self.detect_feedback_lbl.setText(
+            self.app_mgr.i18n.t("wiz_detected_os_tr" if imode == "os_native" else "wiz_detected_internal")
+        )
+        if auto_next and self._step_idx == 2:
+            self._go_to_step(3)
+        else:
+            self._refresh_step_ui()
         self.setFocus()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         sc = int(event.nativeScanCode())
         vk = int(event.nativeVirtualKey())
         txt = event.text()
+        t = self.app_mgr.i18n.t
 
-        # 1 & 2. Left Shift (scancode 0x2A / VK_LSHIFT 0xA0) vs Right Shift (scancode 0x36 / VK_RSHIFT 0xA1)
+        # Step 1 (or any step): Left Shift (0x2A / VK_LSHIFT 0xA0) vs Right Shift (0x36 / 0x136 / VK_RSHIFT 0xA1)
         if event.key() == Qt.Key_Shift:
             if sc == 0x2A or vk == 0xA0:
                 self.lshift_ok = True
-            elif sc == 0x36 or vk == 0xA1:
+            elif sc in (0x36, 0x136) or vk == 0xA1:
                 self.rshift_ok = True
             else:
                 if not self.lshift_ok:
                     self.lshift_ok = True
                 else:
                     self.rshift_ok = True
-            self._refresh_step_marks()
+            self._refresh_step_ui()
+            if self._step_idx == 0 and self.lshift_ok and self.rshift_ok:
+                self.p1_live_lbl.setText(f"✓ {t('wiz_step1_done')}")
+                QTimer.singleShot(350, lambda: self._go_to_step(1) if self._step_idx == 0 else None)
             return
 
-        # 3. ISO Extra Key between Left Shift and Z (scancode 0x56 / VK_OEM_102 = 0xE2)
+        # Step 2: ISO Extra Key between Left Shift and Z (scancode 0x56 / VK_OEM_102 = 0xE2)
         if sc == 0x56 or vk == 0xE2 or txt in ("<", ">", "|"):
-            self._set_physical_choice("iso")
+            self._set_physical_choice("iso", auto_next=(self._step_idx == 1))
             return
 
-        # 4. Representative Turkish key verification (';' vs 'ş', '[' vs 'ğ', ',' vs 'ö')
+        # Step 3: Turkish key verification (';' vs 'ş', '[' vs 'ğ', ',' vs 'ö')
         if txt in ("ş", "Ş", "ğ", "Ğ", "ı", "İ", "ö", "Ö", "ç", "Ç", "ü", "Ü"):
-            self.detected_imode = "os_native"
-            self.imode_combo.setCurrentIndex(1)
-            self.tr_verify_done = True
-            self.detect_feedback_lbl.setText(self.app_mgr.i18n.t("wiz_detected_os_tr"))
-            self._refresh_step_marks()
+            self._set_imode_choice("os_native", auto_next=(self._step_idx == 2))
             return
         if txt in (";", ":", "[", "{", "'", "\"", ",", "/"):
-            self.detected_imode = "internal_tr_q"
-            self.imode_combo.setCurrentIndex(0)
-            self.tr_verify_done = True
-            self.detect_feedback_lbl.setText(self.app_mgr.i18n.t("wiz_detected_internal"))
-            self._refresh_step_marks()
+            self._set_imode_choice("internal_tr_q", auto_next=(self._step_idx == 2))
+            return
+
+        # Never silently swallow other keys — show live feedback on Step 2/3 so user knows wizard is listening!
+        if txt.strip():
+            if self._step_idx == 0:
+                self.p1_live_lbl.setText(t("wiz_other_key_shift", key=txt))
+            elif self._step_idx == 2:
+                self.detect_feedback_lbl.setText(t("wiz_other_key_semi", key=txt))
             return
 
         super().keyPressEvent(event)
