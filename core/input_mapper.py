@@ -53,8 +53,8 @@ class InputMapper:
         if raw_text and ("\u3130" <= raw_text[0] <= "\u318F" or "\uAC00" <= raw_text[0] <= "\uD7A3"):
             return None, "ime_hangul_detected"
 
-        # Handle ISO extra key (scancode 0x56 on Windows/Linux or VK_OEM_102 = 0xE2)
-        if native_scan_code == 0x56 or native_virtual_key == 0xE2:
+        # Handle ISO extra key: Windows scancode 0x56 (86) / VK_OEM_102 (0xE2), Linux X11/Wayland scancode 94 (0x5E)
+        if native_scan_code in (0x56, 0x5E) or native_virtual_key == 0xE2:
             iso_key = self.kb.key_by_id["LSGT"]
             if altgr_pressed:
                 return iso_key["altgr"], None

@@ -1,5 +1,13 @@
 # CHANGELOG.md — 변경 이력
 
+## [2.3.1] - 2026-11-28
+
+### Added (Linux Full Compatibility)
+- **리눅스 X11/Wayland 완전 호환성 패치 (`ui/screens/typing_session_screen.py`, `core/input_mapper.py`, `ui/dialogs/key_detail_dialog.py`, `ui/themes/theme_manager.py`)**:
+  - 리눅스 커널 sysfs(`/sys/class/leds/*capslock/brightness`) 기반 Caps Lock 상태 실시간 감지 추가(X11·Wayland 모두 외부 명령 없이 지원).
+  - 리눅스 X11/Wayland `+8` 스캔코드 오프셋(ISO 추가 키 `0x5E`=94, 좌 Shift `50`/`0xFFE1`, 우 Shift `62`/`0xFFE2`) 매핑 및 마법사 감지 추가.
+  - 리눅스 기본 글꼴(`Noto Sans CJK KR`, `Ubuntu`, `Ubuntu Mono`, `Liberation Mono`, `Noto Sans Mono`, `DejaVu Sans`)을 검증 글꼴 후보에 추가.
+
 ## [2.3.0] - 2026-11-27
 
 ### Added & Improved

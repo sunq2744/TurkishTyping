@@ -915,6 +915,12 @@ def test_tc49_v22_home_analytics_integration_and_step_wizard(qtbot, tmp_path):
         assert mgr.settings["physical_keyboard"] == "ansi"
         assert mgr.settings["input_mode"] == "internal_tr_q"
 
+        # Verify Linux X11/Wayland ISO extra key scancode (0x5E = 94) maps cleanly to '<' / '>'
+        ch_iso, warn_iso = mgr.input_mapper.map_key_press("", 0, native_scan_code=0x5E, physical_type="iso")
+        assert ch_iso == "<" and warn_iso is None
+        ch_iso_sh, _ = mgr.input_mapper.map_key_press("", 0, shift_pressed=True, native_scan_code=0x5E, physical_type="iso")
+        assert ch_iso_sh == ">"
+
         win.close()
     finally:
         mgr.shutdown()

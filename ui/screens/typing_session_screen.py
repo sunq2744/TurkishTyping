@@ -565,6 +565,16 @@ class TypingSessionScreen(QWidget):
                 return bool(ctypes.windll.user32.GetKeyState(0x14) & 1)
         except Exception:
             pass
+        # Linux (X11 & Wayland): check kernel LED sysfs (zero subprocess overhead, 100% offline)
+        try:
+            from pathlib import Path
+            leds_dir = Path("/sys/class/leds")
+            if leds_dir.is_dir():
+                for led in leds_dir.glob("*capslock/brightness"):
+                    if led.read_text(encoding="utf-8").strip() == "1":
+                        return True
+        except Exception:
+            pass
         return False
 
     def _refresh_caps_lock_indicator(self) -> bool:

@@ -17,18 +17,33 @@ ANIM_PAGE_MS = 220
 ANIM_POPUP_MS = 175
 ANIM_RESULT_MS = 360
 
-UI_FONT_STACK = "'Inter', 'Pretendard', 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'Malgun Gothic', sans-serif"
+UI_FONT_STACK = "'Inter', 'Pretendard', 'Noto Sans CJK KR', 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'Malgun Gothic', 'Ubuntu', 'DejaVu Sans', sans-serif"
 MONO_FONT_FAMILY = "JetBrains Mono"
-MONO_FONT_FALLBACKS = ("JetBrains Mono", "Cascadia Code", "Cascadia Mono", "Consolas", "D2Coding", "Courier New")
+MONO_FONT_FALLBACKS = (
+    "JetBrains Mono",
+    "Cascadia Code",
+    "Cascadia Mono",
+    "Consolas",
+    "Ubuntu Mono",
+    "Liberation Mono",
+    "DejaVu Sans Mono",
+    "Noto Sans Mono",
+    "D2Coding",
+    "Courier New",
+)
 TURKISH_REQUIRED_CHARS = "çÇğĞıİöÖşŞüÜAaBbZz0123456789"
 SAFE_UI_FONT_CANDIDATES = (
     "Malgun Gothic",
     "Pretendard",
     "Inter",
+    "Noto Sans CJK KR",
+    "Noto Sans KR",
     "Segoe UI Variable",
     "Segoe UI",
+    "Ubuntu",
+    "Liberation Sans",
+    "DejaVu Sans",
     "NanumGothic",
-    "Noto Sans KR",
     "Arial",
     "Verdana",
     "Tahoma",
@@ -39,12 +54,17 @@ SAFE_TYPING_FONT_CANDIDATES = (
     "Cascadia Code",
     "Cascadia Mono",
     "Consolas",
+    "Ubuntu Mono",
+    "Liberation Mono",
+    "DejaVu Sans Mono",
+    "Noto Sans Mono",
     "D2Coding",
     "Courier New",
     "Lucida Console",
-    "DejaVu Sans Mono",
     "Malgun Gothic",
+    "Noto Sans CJK KR",
     "Segoe UI",
+    "DejaVu Sans",
     "Arial",
     "Verdana",
     "Calibri",

@@ -613,11 +613,12 @@ class KeyboardSetupWizardDialog(QDialog):
         txt = event.text()
         t = self.app_mgr.i18n.t
 
-        # Step 1 (or any step): Left Shift (0x2A / VK_LSHIFT 0xA0) vs Right Shift (0x36 / 0x136 / VK_RSHIFT 0xA1)
+        # Step 1 (or any step): Left Shift (Win 0x2A/0xA0, Linux X11/Wayland 50/0xFFE1)
+        # vs Right Shift (Win 0x36/0x136/0xA1, Linux X11/Wayland 62/0xFFE2)
         if event.key() == Qt.Key_Shift:
-            if sc == 0x2A or vk == 0xA0:
+            if sc in (0x2A, 50) or vk in (0xA0, 0xFFE1):
                 self.lshift_ok = True
-            elif sc in (0x36, 0x136) or vk == 0xA1:
+            elif sc in (0x36, 0x136, 62) or vk in (0xA1, 0xFFE2):
                 self.rshift_ok = True
             else:
                 if not self.lshift_ok:
@@ -630,8 +631,8 @@ class KeyboardSetupWizardDialog(QDialog):
                 QTimer.singleShot(350, lambda: self._go_to_step(1) if self._step_idx == 0 else None)
             return
 
-        # Step 2: ISO Extra Key between Left Shift and Z (scancode 0x56 / VK_OEM_102 = 0xE2)
-        if sc == 0x56 or vk == 0xE2 or txt in ("<", ">", "|"):
+        # Step 2: ISO Extra Key between Left Shift and Z (Win 0x56/0xE2, Linux X11/Wayland 94/0x5E)
+        if sc in (0x56, 0x5E) or vk == 0xE2 or txt in ("<", ">", "|"):
             self._set_physical_choice("iso", auto_next=(self._step_idx == 1))
             return
 
