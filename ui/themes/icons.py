@@ -2,12 +2,134 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Dict, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 
 _ICON_CACHE: Dict[Tuple[str, str, int], QIcon] = {}
+_APP_ICON_CACHE: QIcon | None = None
+
+
+def render_app_icon_pixmap(size: int = 256) -> QPixmap:
+    """Render a crisp Linear-style keyboard app icon with highlighted Turkish 'Q' keycap."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    p.setRenderHint(QPainter.TextAntialiasing, True)
+
+    s = size / 256.0
+    p.scale(s, s)
+
+    # Squircle dark slate tile with subtle vertical sheen
+    bg_rect = QRectF(12, 12, 232, 232)
+    grad = QLinearGradient(12, 12, 12, 244)
+    grad.setColorAt(0.0, QColor("#1E2028"))
+    grad.setColorAt(1.0, QColor("#101114"))
+    p.setPen(QPen(QColor("#36394A"), 4.0))
+    p.setBrush(grad)
+    p.drawRoundedRect(bg_rect, 52, 52)
+
+    # Inner keyboard chassis
+    kb_rect = QRectF(36, 56, 184, 144)
+    p.setPen(QPen(QColor("#2E3140"), 3.0))
+    p.setBrush(QColor("#17181C"))
+    p.drawRoundedRect(kb_rect, 22, 22)
+
+    # Row 1: 4 keycaps — first keycap highlighted in Linear Indigo (#818CF8) with crisp 'Q'
+    key_y1 = 74
+    key_w, key_h, gap = 36, 34, 8
+    start_x = 48
+    for i in range(4):
+        kx = start_x + i * (key_w + gap)
+        kr = QRectF(kx, key_y1, key_w, key_h)
+        if i == 0:
+            p.setPen(QPen(QColor("#A5B4FC"), 2.0))
+            p.setBrush(QColor("#6366F1"))
+            p.drawRoundedRect(kr, 8, 8)
+            f = QFont("Segoe UI", 16, QFont.Bold)
+            f.setPixelSize(21)
+            p.setFont(f)
+            p.setPen(QColor("#FFFFFF"))
+            p.drawText(kr, Qt.AlignCenter, "Q")
+        else:
+            p.setPen(QPen(QColor("#343746"), 2.0))
+            p.setBrush(QColor("#23252C"))
+            p.drawRoundedRect(kr, 8, 8)
+
+    # Row 2: 4 keycaps (with subtle emerald home-key accent on 3rd key)
+    key_y2 = 116
+    for i in range(4):
+        kx = start_x + i * (key_w + gap)
+        kr = QRectF(kx, key_y2, key_w, key_h)
+        if i == 2:
+            p.setPen(QPen(QColor("#4ADE80"), 2.0))
+            p.setBrush(QColor("#1D2E27"))
+        else:
+            p.setPen(QPen(QColor("#343746"), 2.0))
+            p.setBrush(QColor("#23252C"))
+        p.drawRoundedRect(kr, 8, 8)
+
+    # Row 3: Left mod + sleek Spacebar + Right mod
+    key_y3 = 158
+    p.setPen(QPen(QColor("#343746"), 2.0))
+    p.setBrush(QColor("#23252C"))
+    p.drawRoundedRect(QRectF(48, key_y3, 30, 26), 7, 7)
+    p.setPen(QPen(QColor("#818CF8"), 2.2))
+    p.setBrush(QColor("#242742"))
+    p.drawRoundedRect(QRectF(86, key_y3, 84, 26), 7, 7)
+    p.setPen(QPen(QColor("#343746"), 2.0))
+    p.setBrush(QColor("#23252C"))
+    p.drawRoundedRect(QRectF(178, key_y3, 30, 26), 7, 7)
+
+    p.end()
+    return pm
+
+
+def get_app_icon() -> QIcon:
+    """Return multi-resolution QIcon for window titlebar & OS taskbar (Windows/Linux/macOS)."""
+    global _APP_ICON_CACHE
+    if _APP_ICON_CACHE is not None:
+        return _APP_ICON_CACHE
+    icon = QIcon()
+    for sz in (16, 24, 32, 48, 64, 128, 256):
+        icon.addPixmap(render_app_icon_pixmap(sz))
+    _APP_ICON_CACHE = icon
+    return icon
+
+
+def export_app_icon_files(root_dir: Path) -> Tuple[Path, Path]:
+    """Export app_icon.png (256px) and app_icon.ico (multi-size) to assets/icons/."""
+    out_dir = root_dir / "assets" / "icons"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    png_path = out_dir / "app_icon.png"
+    ico_path = out_dir / "app_icon.ico"
+    render_app_icon_pixmap(256).save(str(png_path), "PNG")
+    # Save multi-size ICO using pure PNG-in-ICO container (supported natively by Windows Vista+/10/11 & Linux)
+    import struct
+    from PySide6.QtCore import QBuffer, QIODevice
+
+    sizes = (16, 32, 48, 64, 128, 256)
+    png_blobs = []
+    for sz in sizes:
+        buf = QBuffer()
+        buf.open(QIODevice.WriteOnly)
+        render_app_icon_pixmap(sz).save(buf, "PNG")
+        png_blobs.append((sz, bytes(buf.data())))
+
+    header = struct.pack("<HHH", 0, 1, len(png_blobs))
+    offset = 6 + 16 * len(png_blobs)
+    entries = bytearray()
+    body = bytearray()
+    for sz, blob in png_blobs:
+        dim = 0 if sz >= 256 else sz
+        entries.extend(struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(blob), offset))
+        body.extend(blob)
+        offset += len(blob)
+    ico_path.write_bytes(header + bytes(entries) + bytes(body))
+    return png_path, ico_path
 
 
 def get_lucide_icon(name: str, color_hex: str, size: int = 18) -> QIcon:

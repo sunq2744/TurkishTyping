@@ -30,7 +30,7 @@ from ui.screens.home_and_curriculum import CurriculumScreen, HomeScreen, Proverb
 from ui.screens.profile_gate_screen import ProfileGateScreen
 from ui.screens.typing_session_screen import TypingSessionScreen
 from ui.screens.wordbook_and_settings import SettingsScreen, WordbookScreen
-from ui.themes.icons import get_lucide_icon
+from ui.themes.icons import get_app_icon, get_lucide_icon
 from ui.themes.theme_manager import ANIM_SIDEBAR_MS, ThemeManager
 
 
@@ -40,6 +40,7 @@ class MainWindow(QMainWindow):
     def __init__(self, app_mgr: AppSessionManager, show_onboarding_if_new: bool = True) -> None:
         super().__init__()
         self.app_mgr = app_mgr
+        self.setWindowIcon(get_app_icon())
         self.setMinimumSize(800, 520)
         self._restore_saved_geometry()
 
