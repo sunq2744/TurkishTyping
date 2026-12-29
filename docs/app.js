@@ -20,6 +20,9 @@
       hero_tag: "✨ %100 Ücretsiz · Çevrimdışı · Windows 10/11",
       hero_title: "Türkçe Q Klavyede Bakmadan, Hızlı ve Keyifle Yazın",
       hero_lead: "13 aşamalı bilimsel on parmak müfredatı, 60 psikolojik olarak rahatlatıcı ASMR tuş & hata sesi, gümüş/altın madalya kilit sistemi ve 20 başarı rozetiyle klavyeye bakmadan yazmayı kalıcı olarak öğrenin.",
+      btn_play_web: "İndirmeden Web'de Hemen Kullan",
+      btn_preview_page: "🖼️ Ekran Önizleme (6 Görsel)",
+      btn_all_previews: "🖼️ Tüm 6 Ekran Görüntüsünü Büyük İncele (60 Ses · Oyunlar · Karanlık Mod) →",
       btn_download: "Windows İçin İndir",
       btn_view_hof: "🏆 Onur Listesini Gör",
       btn_report_bug: "🐛 Hata Bildir / Öneri",
@@ -151,6 +154,9 @@
       hero_tag: "✨ 100% 무료 · 오프라인 · Windows 10/11",
       hero_title: "터키어 Q 키보드, 보지 않고 빠르고 즐겁게 마스터하세요",
       hero_lead: "13단계 누적 커리큘럼, 60종 심리음향 ASMR 타건·오타음, 🥈보고/🥇숨김 메달 게이트, 20종 성취 뱃지로 터키어 터치 타이핑을 완벽하게 완성합니다.",
+      btn_play_web: "설치 없이 웹에서 바로 연습하기",
+      btn_preview_page: "🖼️ 고해상도 미리보기 (6장)",
+      btn_all_previews: "🖼️ 6장 고해상도 전체 미리보기 (60종 사운드 · 미니게임 · 다크모드) →",
       btn_download: "Windows용 다운로드",
       btn_view_hof: "🏆 명예의 전당 보기",
       btn_report_bug: "🐛 버그 신고 / 제안",
@@ -282,6 +288,9 @@
       hero_tag: "✨ 100% Free · Offline · Windows 10/11",
       hero_title: "Master Turkish Q Touch Typing Without Looking",
       hero_lead: "13-stage cumulative curriculum, 60 psychoacoustic ASMR key & error sounds, Silver/Gold medal progression, and 20 achievement badges.",
+      btn_play_web: "Practice Now in Browser (No Install)",
+      btn_preview_page: "🖼️ Full Preview Gallery (6 Shots)",
+      btn_all_previews: "🖼️ Explore All 6 High-Res Screenshots (60 Sounds · Games · Dark Mode) →",
       btn_download: "Download for Windows",
       btn_view_hof: "🏆 View Hall of Fame",
       btn_report_bug: "🐛 Report Bug / Suggest",
@@ -663,6 +672,24 @@
       setTimeout(() => btn.classList.remove("playing"), 220);
     });
   });
+
+  // Landing page click-to-zoom lightbox
+  const hlb = document.getElementById("home-lightbox");
+  if (hlb) {
+    const hlbImg = document.getElementById("hlb-img");
+    const hlbCap = document.getElementById("hlb-cap");
+    document.querySelectorAll(".shot-card[data-zoom]").forEach((card) => {
+      card.addEventListener("click", () => {
+        hlbImg.src = card.getAttribute("data-zoom");
+        hlbCap.textContent = card.querySelector(".cap")?.textContent || "";
+        hlb.hidden = false;
+      });
+    });
+    const closeHlb = () => { hlb.hidden = true; };
+    document.getElementById("hlb-close").addEventListener("click", closeHlb);
+    hlb.addEventListener("click", (e) => { if (e.target === hlb) closeHlb(); });
+    document.addEventListener("keydown", (e) => { if (!hlb.hidden && e.key === "Escape") closeHlb(); });
+  }
 
   // Init
   applyTheme(localStorage.getItem("km_theme") || "light");

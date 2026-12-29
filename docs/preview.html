@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ekran Görüntüleri &amp; Önizleme — Keyboard Master TR</title>
+  <meta name="description" content="Keyboard Master TR Türkçe Q on parmak programının yüksek çözünürlüklü ekran görüntüleri: 13 aşamalı müfredat, 60 ASMR ses, 5 mini oyun ve karanlık mod analizi." />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 24px;
+      margin-top: 26px;
+    }
+    @media (max-width: 560px) {
+      .preview-grid { grid-template-columns: 1fr; }
+    }
+    .preview-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      cursor: zoom-in;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .preview-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .preview-card img {
+      width: 100%;
+      display: block;
+      background: var(--surface-alt);
+    }
+    .preview-body { padding: 16px 18px; }
+    .preview-body h3 { margin: 0 0 6px; font-size: 1.08rem; }
+    .preview-body p { margin: 0; color: var(--text-muted); font-size: 0.92rem; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">⌨️ Keyboard Master <span class="brand-badge">🇹🇷 TR-Q</span></a>
+      <div class="nav-controls">
+        <a class="btn btn-secondary" style="padding:7px 14px; font-size:0.86rem;" href="index.html">← Ana Sayfa</a>
+        <a class="btn btn-primary" style="padding:7px 14px; font-size:0.86rem;" href="play.html">▶ Web'de Hemen Dene</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding: 40px 20px 64px;">
+    <div class="section-hdr">
+      <h1>🖼️ Yüksek Çözünürlüklü Uygulama Önizlemesi</h1>
+      <p>Herhangi bir ekran görüntüsüne tıklayarak <strong>tam ekran büyütebilir</strong> ve ok tuşlarıyla (<span class="kbd">←</span> <span class="kbd">→</span>) inceleyebilirsiniz.</p>
+    </div>
+
+    <div class="preview-grid" id="preview-grid">
+      <article class="preview-card" data-idx="0">
+        <img src="screenshots/tr_home_light.png" alt="Ana Ekran" />
+        <div class="preview-body">
+          <h3>1. Ana Kontrol Paneli &amp; Kişisel Teşhis</h3>
+          <p>Günlük çalışma hedefi, mevcut seviye, en zayıf ve en yavaş tuşların otomatik teşhisi ve hızlı devam kartı.</p>
+        </div>
+      </article>
+
+      <article class="preview-card" data-idx="1">
+        <img src="screenshots/tr_curriculum_light.png" alt="13 Aşamalı Müfredat" />
+        <div class="preview-body">
+          <h3>2. 13 Aşamalı Kademeli Müfredat &amp; 5 Seviye Madalya Hedefi</h3>
+          <p>Başlangıç(80) → Usta(400) seviye seçici, 🥈/🥇 madalya hedef kartı, canlı tuş haritası ve gerçek kelime önizlemesi.</p>
+        </div>
+      </article>
+
+      <article class="preview-card" data-idx="2">
+        <img src="screenshots/tr_word_drill.png" alt="Kelime Pratiği" />
+        <div class="preview-body">
+          <h3>3. Gerçek Türkçe Kelime Pratiği &amp; Canlı Hedef Şeridi</h3>
+          <p>Üstte anlık hedef (V/dk · doğruluk · gizli mod), ortada göz sabitli akış ve altta canlı Türkçe Q klavye rehberi.</p>
+        </div>
+      </article>
+
+      <article class="preview-card" data-idx="3">
+        <img src="screenshots/tr_settings_sounds.png" alt="60 ASMR Ses Ayarları" />
+        <div class="preview-body">
+          <h3>4. 60 Psikoakustik ASMR Ses &amp; Bağımsız Ses Seviyesi</h3>
+          <p>30 fiziksel tuş sesi (ABS Clack, Çakıl Taşı, Mahjong, Krem POM) + 30 melodik hata sesi (Marimba, Kalimba, Çelesta) ve canlı önizleme.</p>
+        </div>
+      </article>
+
+      <article class="preview-card" data-idx="4">
+        <img src="screenshots/tr_games.png" alt="5 Arcade Mini Oyun" />
+        <div class="preview-body">
+          <h3>5. 5 Arcade Klavye Mini Oyunu</h3>
+          <p>Balon Patlatma, Köstebek Vurma, Düşen Kelimeler, Uzay Savaşı ve Yazım Yarışı — zayıf tuşlara özel kapsam filtreli.</p>
+        </div>
+      </article>
+
+      <article class="preview-card" data-idx="5">
+        <img src="screenshots/tr_analytics_dark.png" alt="Karanlık Mod Analiz" />
+        <div class="preview-body">
+          <h3>6. Karanlık Mod &amp; Tuş Bazlı Isı Haritası Analizi</h3>
+          <p>Göz yormayan karanlık tema, 29 Türkçe harfin doğruluk ısı haritası, sol/sağ el dengesi ve karışan harf çiftleri raporu.</p>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <div id="lightbox" class="lightbox" hidden>
+    <button id="lb-close" class="lb-btn lb-close" aria-label="Close">✕</button>
+    <button id="lb-prev" class="lb-btn lb-prev" aria-label="Prev">‹</button>
+    <figure class="lb-figure">
+      <img id="lb-img" src="" alt="" />
+      <figcaption id="lb-cap"></figcaption>
+    </figure>
+    <button id="lb-next" class="lb-btn lb-next" aria-label="Next">›</button>
+  </div>
+
+  <script>
+    (function () {
+      const cards = Array.from(document.querySelectorAll(".preview-card"));
+      const lb = document.getElementById("lightbox");
+      const lbImg = document.getElementById("lb-img");
+      const lbCap = document.getElementById("lb-cap");
+      let cur = 0;
+
+      function openAt(i) {
+        cur = (i + cards.length) % cards.length;
+        const img = cards[cur].querySelector("img");
+        const h3 = cards[cur].querySelector("h3");
+        lbImg.src = img.src;
+        lbImg.alt = img.alt;
+        lbCap.textContent = `${h3.textContent} (${cur + 1}/${cards.length})`;
+        lb.hidden = false;
+      }
+      function close() { lb.hidden = true; }
+
+      cards.forEach((c, idx) => c.addEventListener("click", () => openAt(idx)));
+      document.getElementById("lb-close").addEventListener("click", close);
+      document.getElementById("lb-prev").addEventListener("click", () => openAt(cur - 1));
+      document.getElementById("lb-next").addEventListener("click", () => openAt(cur + 1));
+      lb.addEventListener("click", (e) => { if (e.target === lb) close(); });
+      document.addEventListener("keydown", (e) => {
+        if (lb.hidden) return;
+        if (e.key === "Escape") close();
+        if (e.key === "ArrowLeft") openAt(cur - 1);
+        if (e.key === "ArrowRight") openAt(cur + 1);
+      });
+    })();
+  </script>
+</body>
+</html>

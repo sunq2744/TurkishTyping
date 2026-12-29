@@ -311,7 +311,12 @@ class TypingSessionScreen(QWidget):
         self.btn_next.setFocusPolicy(Qt.NoFocus)
         self.btn_next.clicked.connect(self._start_next_lesson)
 
+        self.btn_upload_hof = QPushButton()
+        self.btn_upload_hof.setFocusPolicy(Qt.NoFocus)
+        self.btn_upload_hof.clicked.connect(self._upload_to_hall_of_fame)
+
         action_row.addStretch(1)
+        action_row.addWidget(self.btn_upload_hof)
         action_row.addWidget(self.btn_review_missed)
         action_row.addWidget(self.btn_retry)
         action_row.addWidget(self.btn_same_new)
@@ -530,6 +535,7 @@ class TypingSessionScreen(QWidget):
 
         self.btn_same_new.setVisible(self._next_generator_cb is not None)
         self.btn_same_new.setText(self.app_mgr.i18n.t("btn_keep_practicing_space"))
+        self.btn_upload_hof.setText(self.app_mgr.i18n.t("btn_upload_hof"))
         self.btn_next.setText(
             self.app_mgr.i18n.t("btn_next_step_enter" if self.session_mode == "curriculum" else "btn_finish_to_menu_enter")
         )
@@ -785,6 +791,36 @@ class TypingSessionScreen(QWidget):
             self.requestAdvanceStageActivity.emit(next_sno, next_act.key)
             return
         self.requestNextLesson.emit()
+
+    def _upload_to_hall_of_fame(self) -> None:
+        if not self._last_result_payload:
+            return
+        import urllib.parse
+        import webbrowser
+
+        m: SessionMetrics = self._last_result_payload["metrics"]
+        prof = self.app_mgr.active_profile
+        s = self.app_mgr.settings
+        tier = get_course_tier(s.get("course_tier", "starter"))
+        achs = self.app_mgr.repo.list_achievements(self.app_mgr.profile_id)
+        is_blind = int(getattr(self, "_current_blind_level", 1)) >= 4
+        cpm_i = int(round(m.cpm))
+        title = f"[Hall of Fame] {prof['name']} — {cpm_i} CPM ({m.final_accuracy:.1f}%)"
+        body = (
+            f"### Nickname / Kullanıcı\n{prof['name']}\n\n"
+            f"### Course Tier / Seviye\n{tier.icon} {self.app_mgr.i18n.t(tier.i18n_name)}\n\n"
+            f"### Speed & Accuracy\n{cpm_i} CPM ({m.wpm:.1f} WPM) · {m.final_accuracy:.2f}% "
+            f"({'Hidden Mode' if is_blind else 'Visual Mode'})\n\n"
+            f"### Earned Badges\n🏅 {len(achs)}\n\n"
+            "*Submitted from Keyboard Master TR Desktop App*"
+        )
+        url = (
+            "https://github.com/sunq2744/TurkishTyping/issues/new"
+            f"?template=hall_of_fame.yml&labels=hall-of-fame"
+            f"&title={urllib.parse.quote(title)}&body={urllib.parse.quote(body)}"
+        )
+        webbrowser.open(url)
+        self.setFocus()
 
     def _style_pause_overlay(self) -> None:
         theme = str(self.app_mgr.settings.get("theme", "light"))

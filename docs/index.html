@@ -115,11 +115,14 @@
           gümüş/altın madalya kilit sistemi ve 20 başarı rozetiyle klavyeye bakmadan yazmayı kalıcı olarak öğrenin.
         </p>
         <div class="hero-actions">
-          <a id="btn-download" class="btn btn-primary" href="#" target="_blank" rel="noopener">
+          <a class="btn btn-primary" href="play.html">
+            ▶ <span data-i18n="btn_play_web">İndirmeden Web'de Hemen Kullan</span>
+          </a>
+          <a id="btn-download" class="btn btn-secondary" href="#" target="_blank" rel="noopener">
             ⬇️ <span data-i18n="btn_download">Windows İçin İndir</span> <span id="ver-badge">v2.5.0</span>
           </a>
-          <a class="btn btn-secondary" href="#hall-of-fame" data-i18n="btn_view_hof">🏆 Onur Listesini Gör</a>
-          <a class="btn btn-secondary" href="#community" data-i18n="btn_report_bug">🐛 Hata Bildir / Öneri</a>
+          <a class="btn btn-secondary" href="preview.html" data-i18n="btn_preview_page">🖼️ Ekran Önizleme (6 Görsel)</a>
+          <a class="btn btn-secondary" href="#hall-of-fame" data-i18n="btn_view_hof">🏆 Onur Listesi</a>
         </div>
         <div class="hero-meta" data-i18n="hero_meta">
           Kurulum gerektirmez · Hesap zorunluluğu yok · 14 arayüz dili · Türkçe Q (ISO &amp; ANSI) tam destek
@@ -139,18 +142,23 @@
         </div>
 
         <div class="gallery">
-          <div class="shot-card">
-            <img src="screenshots/apple_home_light_1280x760.png" alt="Ana Ekran" loading="lazy" />
-            <div class="cap" data-i18n="cap_home">Günlük Hedef, İlerleme ve Kişisel Teşhis Paneli</div>
+          <div class="shot-card" data-zoom="screenshots/tr_home_light.png">
+            <img src="screenshots/tr_home_light.png" alt="Ana Ekran" loading="lazy" />
+            <div class="cap" data-i18n="cap_home">🔍 Tıkla Büyüt · Günlük Hedef, İlerleme ve Teşhis Paneli</div>
           </div>
-          <div class="shot-card">
-            <img src="screenshots/curriculum_preview_ko_1280x760.png" alt="Müfredat Önizleme" loading="lazy" />
-            <div class="cap" data-i18n="cap_curr">13 Aşamalı Kademeli Müfredat &amp; Canlı Tuş Önizlemesi</div>
+          <div class="shot-card" data-zoom="screenshots/tr_curriculum_light.png">
+            <img src="screenshots/tr_curriculum_light.png" alt="Müfredat Önizleme" loading="lazy" />
+            <div class="cap" data-i18n="cap_curr">🔍 Tıkla Büyüt · 13 Aşamalı Müfredat &amp; 5 Seviye Madalya Hedefi</div>
           </div>
-          <div class="shot-card">
-            <img src="screenshots/word_cursor_ko_1280x760.png" alt="Kelime Pratiği" loading="lazy" />
-            <div class="cap" data-i18n="cap_word">Göz Sabitli Gerçek Türkçe Kelime Pratiği &amp; Otomatik Gizli Mod</div>
+          <div class="shot-card" data-zoom="screenshots/tr_word_drill.png">
+            <img src="screenshots/tr_word_drill.png" alt="Kelime Pratiği" loading="lazy" />
+            <div class="cap" data-i18n="cap_word">🔍 Tıkla Büyüt · Gerçek Türkçe Kelime Pratiği &amp; Otomatik Gizli Mod</div>
           </div>
+        </div>
+        <div style="margin-top: 14px;">
+          <a class="btn btn-secondary" style="padding: 8px 18px; font-size: 0.88rem;" href="preview.html" data-i18n="btn_all_previews">
+            🖼️ Tüm 6 Ekran Görüntüsünü Büyük İncele (60 Ses · Oyunlar · Karanlık Mod) →
+          </a>
         </div>
       </div>
     </section>
@@ -524,6 +532,14 @@
       <div>© 2026 Keyboard Master Project · <span data-i18n="footer_note">Türkçe Q On Parmak Eğitmeni · Açık ve Ücretsiz Dağıtım</span></div>
     </div>
   </footer>
+
+  <div id="home-lightbox" class="lightbox" hidden>
+    <button id="hlb-close" class="lb-btn lb-close" aria-label="Close">✕</button>
+    <figure class="lb-figure">
+      <img id="hlb-img" src="" alt="" />
+      <figcaption id="hlb-cap"></figcaption>
+    </figure>
+  </div>
 
   <script src="config.js"></script>
   <script src="app.js"></script>

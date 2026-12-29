@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Web'de Türkçe Q On Parmak Pratiği — Keyboard Master TR</title>
+  <meta name="description" content="İndirmeden tarayıcıda ücretsiz Türkçe Q on parmak klavye pratiği. Dahili Türkçe Q haritalama, ASMR tuş sesleri, gizli mod ve 3 dakikalık Zabıt Katipliği sınavı." />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .play-shell { max-width: 980px; margin: 22px auto 56px; padding: 0 18px; }
+    .toolbar-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      box-shadow: var(--shadow); margin-bottom: 14px;
+    }
+    .toolbar-card label { font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-right: 4px; }
+    .metrics-bar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-bottom: 14px;
+    }
+    .metric-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 14px; text-align: center; box-shadow: var(--shadow);
+    }
+    .metric-box .m-lbl { font-size: 0.76rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
+    .metric-box .m-val { font-size: 1.35rem; font-weight: 800; margin-top: 2px; }
+    .goal-strip {
+      background: var(--accent-soft); border: 1.5px solid var(--accent); color: var(--accent);
+      border-radius: 10px; padding: 9px 14px; font-weight: 700; font-size: 0.9rem;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 14px;
+    }
+    .prompt-box {
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius);
+      padding: 26px 24px; min-height: 150px; box-shadow: var(--shadow);
+      font-family: "JetBrains Mono", "Consolas", ui-monospace, monospace;
+      font-size: 1.55rem; line-height: 1.9; letter-spacing: 0.03em; word-break: break-word;
+      user-select: none; cursor: text;
+    }
+    .prompt-box:focus { outline: 2px solid var(--accent); }
+    .ch-ok { color: var(--green); }
+    .ch-err { color: #fff; background: var(--red); border-radius: 4px; padding: 0 2px; }
+    .ch-cur {
+      background: var(--accent); color: #fff; border-radius: 5px; padding: 1px 4px;
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .ch-rem { color: var(--text-muted); }
+
+    /* Visual Turkish Q On-Screen Keyboard */
+    .kb-wrap {
+      margin-top: 16px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow);
+      transition: opacity 0.2s ease;
+    }
+    .kb-wrap.hidden-kb { display: none; }
+    .kb-row { display: flex; justify-content: center; gap: 6px; margin-bottom: 6px; }
+    .kb-row:last-child { margin-bottom: 0; }
+    .kb-key {
+      min-width: 48px; height: 46px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-weight: 700; font-size: 0.95rem;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: transform 0.08s ease, background 0.1s ease;
+    }
+    .kb-key.wide { min-width: 240px; font-size: 0.85rem; color: var(--text-muted); }
+    .kb-key.target { background: var(--accent); color: #fff; border-color: var(--accent); transform: scale(1.06); }
+    .kb-key.hit-ok { background: var(--green); color: #fff; }
+    .kb-key.hit-err { background: var(--red); color: #fff; }
+
+    .result-banner {
+      margin-top: 16px; background: var(--surface); border: 2px solid var(--accent);
+      border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow);
+    }
+    .result-banner[hidden] { display: none; }
+    .result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">⌨️ Keyboard Master <span class="brand-badge">🌐 WEB</span></a>
+      <div class="nav-controls">
+        <a class="btn btn-secondary" style="padding:6px 12px; font-size:0.84rem;" href="index.html">← Ana Sayfa</a>
+        <a class="btn btn-primary" style="padding:6px 12px; font-size:0.84rem;" href="https://github.com/sunq2744/TurkishTyping/releases/latest" target="_blank" rel="noopener">⬇️ Windows App (60 Ses)</a>
+        <button id="play-theme" class="pill-btn" type="button">🌙</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="play-shell">
+    <!-- Controls -->
+    <div class="toolbar-card">
+      <div>
+        <label for="sel-mode">Ders:</label>
+        <select id="sel-mode" class="pill-select">
+          <option value="home_left4">1. Orta Sıra Sol 4 (A S D F)</option>
+          <option value="home_right4">2. Orta Sıra Sağ 4 (J K L Ş)</option>
+          <option value="home_base8">3. Orta Sıra 8 Tuş (A S D F J K L Ş)</option>
+          <option value="center6">4. Merkez 6 Tuş (T Y G H B N)</option>
+          <option value="home_top16">5. Orta+Üst 16 + TYGHBN</option>
+          <option value="home_bot16">6. Orta+Alt 16 + TYGHBN</option>
+          <option value="tr_pairs">7. Türkçe Karışan Çiftler (İ/I Ö/O Ü/U Ç/C Ş/S Ğ/G)</option>
+          <option value="words" selected>8. Gerçek Türkçe Kelimeler</option>
+          <option value="exam_3m">9. 🏛️ Zabıt Katipliği 3 Dk Kör Sınav</option>
+        </select>
+      </div>
+      <div>
+        <label for="sel-tier">Seviye:</label>
+        <select id="sel-tier" class="pill-select">
+          <option value="starter">🌱 Başlangıç (80 V/dk · %96)</option>
+          <option value="beginner">🍀 Temel (130 V/dk · %97)</option>
+          <option value="intermediate">🌿 Orta (220 V/dk · %97.5)</option>
+          <option value="advanced">🔥 İleri (300 V/dk · %98)</option>
+          <option value="master">👑 Usta %1 (400 V/dk · %98.5)</option>
+        </select>
+      </div>
+      <div>
+        <label for="sel-sound">ASMR Ses:</label>
+        <select id="sel-sound" class="pill-select">
+          <option value="audio/key_clack_abs.wav">ABS Clack</option>
+          <option value="audio/key_stone_pebble.wav">Çakıl Taşı</option>
+          <option value="audio/key_mahjong_tile.wav">Mahjong</option>
+          <option value="silent">Sessiz</option>
+        </select>
+      </div>
+      <div>
+        <label for="sel-input">Klavye:</label>
+        <select id="sel-input" class="pill-select">
+          <option value="internal_tr_q">Dahili Türkçe Q (Her Klavye)</option>
+          <option value="os_native">Sistem Klavyesi</option>
+        </select>
+      </div>
+      <button id="btn-blind-toggle" class="pill-btn" type="button">👁 Klavye: Görünür</button>
+      <button id="btn-restart" class="pill-btn" type="button">🔄 Yeniden</button>
+    </div>
+
+    <!-- Live Goal Strip -->
+    <div class="goal-strip">
+      <span id="goal-text">🎯 Hedef: Görünür ≥%94 (🥈) → Gizli ≥80 V/dk · ≥%96 (🥇)</span>
+      <span id="medal-status">⬜ Henüz Madalya Yok</span>
+    </div>
+
+    <!-- Live Metrics -->
+    <div class="metrics-bar">
+      <div class="metric-box"><div class="m-lbl">Hız (V/dk · CPM)</div><div class="m-val" id="m-cpm">0</div></div>
+      <div class="metric-box"><div class="m-lbl">WPM</div><div class="m-val" id="m-wpm">0.0</div></div>
+      <div class="metric-box"><div class="m-lbl">Doğruluk</div><div class="m-val" id="m-acc">100.0%</div></div>
+      <div class="metric-box"><div class="m-lbl">Hata</div><div class="m-val" id="m-err">0</div></div>
+      <div class="metric-box"><div class="m-lbl">Süre</div><div class="m-val" id="m-time">00:00</div></div>
+    </div>
+
+    <!-- Typing Canvas -->
+    <div id="prompt-box" class="prompt-box" tabindex="0" aria-label="Yazma Alanı"></div>
+
+    <!-- Visual On-Screen Turkish Q Keyboard -->
+    <div id="kb-wrap" class="kb-wrap">
+      <div class="kb-row" data-row="0"></div>
+      <div class="kb-row" data-row="1"></div>
+      <div class="kb-row" data-row="2"></div>
+      <div class="kb-row"><span class="kb-key wide" data-ch=" ">SPACE</span></div>
+    </div>
+
+    <!-- Result Banner -->
+    <div id="result-banner" class="result-banner" hidden>
+      <h3 id="res-title" style="margin:0 0 8px;"></h3>
+      <p id="res-detail" style="margin:0; color:var(--text-muted);"></p>
+      <p id="res-weak" style="margin:8px 0 0; font-weight:700;"></p>
+      <div class="result-actions">
+        <button id="btn-next-round" class="btn btn-primary" type="button">🔁 Devam / Yeni Tur</button>
+        <a id="btn-hof-submit" class="btn btn-secondary" href="#" target="_blank" rel="noopener">🏆 Onur Listesine Gönder</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="play.js"></script>
+</body>
+</html>

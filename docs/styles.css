@@ -196,9 +196,56 @@ button.pill-btn:hover, select.pill-select:hover { border-color: var(--accent); }
   width: 100%;
   display: block;
   aspect-ratio: 16 / 10;
-  object-fit: cover;
+  object-fit: contain;
   background: var(--surface-alt);
+  cursor: zoom-in;
 }
+
+/* Fullscreen Lightbox */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(8, 12, 22, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.lightbox[hidden] { display: none; }
+.lb-figure {
+  margin: 0;
+  max-width: 92vw;
+  max-height: 90vh;
+  text-align: center;
+}
+.lb-figure img {
+  max-width: 92vw;
+  max-height: 82vh;
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.lb-figure figcaption {
+  color: #e2e8f0;
+  margin-top: 10px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.lb-btn {
+  position: fixed;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  width: 44px;
+  height: 44px;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+.lb-btn:hover { background: var(--accent); }
+.lb-close { top: 18px; right: 22px; font-size: 1.1rem; }
+.lb-prev { left: 18px; top: 50%; transform: translateY(-50%); }
+.lb-next { right: 18px; top: 50%; transform: translateY(-50%); }
 .shot-card .cap {
   padding: 10px 14px;
   font-size: 0.86rem;
