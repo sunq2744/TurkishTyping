@@ -3,314 +3,428 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Keyboard Master TR — Ücretsiz Web Sürümü (13 Aşama · Isı Haritası · 20 Rozet)</title>
-  <meta name="description" content="İndirmeden tarayıcıda 13 aşamalı Türkçe Q on parmak kursu, 1500 gerçek Türkçe kelime, 29 tuş doğruluk ısı haritası, 20 başarı rozeti ve 3 dakikalık kör yazım sınavı." />
-  <link rel="stylesheet" href="styles.css" />
-  <style>
-    .play-shell { max-width: 1040px; margin: 18px auto 56px; padding: 0 18px; }
-    .sub-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-    .sub-tab {
-      background: var(--surface); color: var(--text); border: 1.5px solid var(--border);
-      border-radius: 10px; padding: 9px 16px; font-weight: 700; font-size: 0.9rem; cursor: pointer;
-    }
-    .sub-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .tab-pane[hidden] { display: none; }
-
-    .toolbar-card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 13px 15px; display: flex; flex-wrap: wrap; gap: 9px; align-items: center;
-      box-shadow: var(--shadow); margin-bottom: 12px;
-    }
-    .toolbar-card label { font-size: 0.8rem; font-weight: 700; color: var(--text-muted); margin-right: 4px; }
-    .metrics-bar {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 10px; margin-bottom: 12px;
-    }
-    .metric-box {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-      padding: 9px 12px; text-align: center; box-shadow: var(--shadow);
-    }
-    .metric-box .m-lbl { font-size: 0.74rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
-    .metric-box .m-val { font-size: 1.32rem; font-weight: 800; margin-top: 2px; }
-    .goal-strip {
-      background: var(--accent-soft); border: 1.5px solid var(--accent); color: var(--accent);
-      border-radius: 10px; padding: 9px 14px; font-weight: 700; font-size: 0.88rem;
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
-      margin-bottom: 12px;
-    }
-    .meaning-strip {
-      background: var(--surface-alt); border: 1px solid var(--border); border-radius: 9px;
-      padding: 7px 14px; font-size: 0.9rem; font-weight: 600; color: var(--text-muted);
-      margin-bottom: 10px; min-height: 36px; display: flex; align-items: center; gap: 10px;
-    }
-    .meaning-strip[hidden] { display: none; }
-    .prompt-wrap { position: relative; }
-    .prompt-box {
-      background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius);
-      padding: 24px 22px; min-height: 148px; box-shadow: var(--shadow);
-      font-family: "JetBrains Mono", "Consolas", ui-monospace, monospace;
-      font-size: 1.5rem; line-height: 1.9; letter-spacing: 0.03em; word-break: break-word;
-      user-select: none; cursor: text;
-    }
-    .prompt-box:focus { outline: 2px solid var(--accent); }
-    .pause-mask {
-      position: absolute; inset: 0; border-radius: var(--radius);
-      background: color-mix(in srgb, var(--surface) 84%, transparent);
-      backdrop-filter: blur(4px); display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 8px; z-index: 10;
-    }
-    .pause-mask[hidden] { display: none; }
-    .ch-ok { color: var(--green); }
-    .ch-cur {
-      background: var(--accent); color: #fff; border-radius: 5px; padding: 1px 4px;
-      box-shadow: 0 0 0 3px var(--accent-soft);
-    }
-    .ch-rem { color: var(--text-muted); }
-
-    /* Visual Keyboard + Heatmap */
-    .kb-wrap {
-      margin-top: 14px; background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 13px; box-shadow: var(--shadow);
-    }
-    .kb-wrap.hidden-kb { display: none; }
-    .kb-row { display: flex; justify-content: center; gap: 6px; margin-bottom: 6px; flex-wrap: nowrap; }
-    .kb-row:last-child { margin-bottom: 0; }
-    .kb-key {
-      min-width: 48px; height: 46px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface-alt); color: var(--text); font-weight: 700; font-size: 0.92rem;
-      display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-      transition: transform 0.08s ease, background 0.1s ease;
-    }
-    .kb-key small { font-size: 0.64rem; font-weight: 600; opacity: 0.85; }
-    .kb-key.wide { min-width: 240px; font-size: 0.84rem; color: var(--text-muted); }
-    .kb-key.target { background: var(--accent); color: #fff; border-color: var(--accent); transform: scale(1.06); }
-    .kb-key.hit-ok { background: var(--green); color: #fff; }
-    .kb-key.hit-err { background: var(--red); color: #fff; }
-    .hm-master { background: rgba(37, 99, 235, 0.22); border-color: #3b82f6; }
-    .hm-good { background: rgba(22, 163, 74, 0.22); border-color: #22c55e; }
-    .hm-mid { background: rgba(217, 119, 6, 0.22); border-color: #f59e0b; }
-    .hm-weak { background: rgba(220, 38, 38, 0.24); border-color: #ef4444; }
-
-    .result-banner {
-      margin-top: 14px; background: var(--surface); border: 2px solid var(--accent);
-      border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow);
-    }
-    .result-banner[hidden] { display: none; }
-    .result-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-
-    /* Badges Grid & Pro Lock Cards */
-    .badge-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 14px;
-    }
-    .badge-item {
-      border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px;
-      background: var(--surface-alt); opacity: 0.56;
-    }
-    .badge-item.unlocked {
-      opacity: 1; background: var(--accent-soft); border-color: var(--accent);
-    }
-    .badge-item .b-t { font-weight: 800; font-size: 0.9rem; }
-    .badge-item .b-d { font-size: 0.78rem; color: var(--text-muted); margin-top: 3px; }
-    .pro-lock-row {
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      padding: 12px 14px; border: 1px dashed var(--border); border-radius: 10px;
-      background: var(--surface-alt); margin-bottom: 10px;
-    }
-    .pro-tag {
-      background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff;
-      font-size: 0.74rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
-    }
-  </style>
+  <title>Keyboard Master TR — Web App (Masaüstü ile Aynı Arayüz)</title>
+  <meta name="description" content="İndirmeden tarayıcıda masaüstü sürümüyle aynı arayüz: Ana Panel, 13 Aşamalı Müfredat, Serbest Pratik, Mini Oyunlar, 29 Tuş Analiz & 20 Rozet, Kelime Defteri ve 4 Sekmeli Ayarlar." />
+  <link rel="stylesheet" href="play.css" />
 </head>
 <body>
-  <header class="navbar">
-    <div class="container nav-inner">
-      <a class="brand" href="index.html">⌨️ Keyboard Master <span class="brand-badge">🌐 WEB FREE</span></a>
-      <div class="nav-controls">
-        <a class="btn btn-secondary" style="padding:6px 12px; font-size:0.84rem;" href="index.html">← Ana Sayfa</a>
-        <a class="btn btn-primary" style="padding:6px 12px; font-size:0.84rem;" href="index.html#pro-notice">💎 Desktop Pro (Yakında)</a>
-        <button id="play-theme" class="pill-btn" type="button">🌙</button>
+  <div class="app-shell">
+    <!-- Collapsible Left Sidebar (Exact Desktop App Mirror!) -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sb-hdr">
+        <a class="sb-brand" href="index.html"><span>⌨️</span><span class="sb-brand-txt">TR-Q Master</span></a>
+        <button id="btn-sb-toggle" class="sb-icon-btn" title="Kenar Çubuğu">☰</button>
       </div>
-    </div>
-  </header>
 
-  <main class="play-shell">
-    <!-- Top Workspace Tabs -->
-    <div class="sub-tabs">
-      <button class="sub-tab active" data-tab="practice">⌨️ 13 Aşamalı Pratik</button>
-      <button class="sub-tab" data-tab="analytics">📊 Isı Haritası &amp; 20 Rozet (<span id="tab-badge-cnt">0/20</span>)</button>
-      <button class="sub-tab" data-tab="settings">⚙️ Ses · Ayarlar &amp; 💎 Pro Farkları</button>
-    </div>
+      <button class="nav-btn active" data-screen="home"><span>🏠</span><span class="sb-txt" data-i18n="nav_home">Ana Sayfa</span></button>
+      <button class="nav-btn" data-screen="curriculum"><span>🧭</span><span class="sb-txt" data-i18n="nav_curr">Önerilen Müfredat</span></button>
+      <button class="nav-btn" data-screen="free"><span>✍️</span><span class="sb-txt" data-i18n="nav_free">Serbest Pratik</span></button>
+      <button class="nav-btn" data-screen="games"><span>🎮</span><span class="sb-txt" data-i18n="nav_games">Mini Oyunlar</span></button>
+      <button class="nav-btn" data-screen="analytics"><span>📊</span><span class="sb-txt" data-i18n="nav_analytics">Analiz &amp; Rozet</span></button>
+      <button class="nav-btn" data-screen="wordbook"><span>📖</span><span class="sb-txt" data-i18n="nav_wordbook">Kelime Defteri</span></button>
 
-    <!-- TAB 1: FULL 13-STAGE PRACTICE -->
-    <section id="pane-practice" class="tab-pane">
-      <div class="toolbar-card">
-        <div>
-          <label for="sel-stage">Aşama:</label>
-          <select id="sel-stage" class="pill-select"></select>
-        </div>
-        <div>
-          <label for="sel-act">Alıştırma:</label>
-          <select id="sel-act" class="pill-select"></select>
-        </div>
-        <div>
-          <label for="sel-tier">Seviye:</label>
-          <select id="sel-tier" class="pill-select">
-            <option value="starter">🌱 Başlangıç (80 V/dk · %96)</option>
-            <option value="beginner">🍀 Temel (130 V/dk · %97)</option>
-            <option value="intermediate">🌿 Orta (220 V/dk · %97.5)</option>
-            <option value="advanced">🔥 İleri (300 V/dk · %98)</option>
-            <option value="master">👑 Usta %1 (400 V/dk · %98.5)</option>
+      <div class="sb-spacer"></div>
+      <div class="sb-divider"></div>
+
+      <button id="btn-sb-mute" class="nav-btn"><span>🔊</span><span class="sb-txt" data-i18n="sound_on">Ses Açık</span></button>
+      <button id="btn-sb-profile" class="nav-btn"><span>🌱</span><span class="sb-txt" id="sb-prof-name">Guest</span></button>
+      <button class="nav-btn" data-screen="settings"><span>⚙️</span><span class="sb-txt" data-i18n="nav_settings">Ayarlar</span></button>
+    </aside>
+
+    <!-- Right Main Column -->
+    <div class="main-col">
+      <header class="ctx-bar">
+        <div class="ctx-title" id="ctx-title">Ana Sayfa</div>
+        <div class="ctx-right">
+          <a class="pill-btn" style="text-decoration:none;" href="index.html">🌐 Site</a>
+          <select id="top-lang" class="pill-select">
+            <option value="tr">🇹🇷 TR</option>
+            <option value="ko">🇰🇷 KO</option>
+            <option value="en">🇬🇧 EN</option>
           </select>
+          <button id="btn-top-theme" class="pill-btn" type="button">🌙</button>
         </div>
-        <div>
-          <label for="sel-sound">Ses:</label>
-          <select id="sel-sound" class="pill-select">
-            <option value="audio/key_clack_abs.wav">ABS Clack (Ücretsiz)</option>
-            <option value="audio/key_stone_pebble.wav">Çakıl Taşı (Ücretsiz)</option>
-            <option value="audio/key_mahjong_tile.wav">Mahjong ASMR (Ücretsiz)</option>
-            <option value="silent">Sessiz</option>
-            <option value="pro_lock" disabled>🔒 +56 ASMR Ses (Desktop Pro)</option>
-          </select>
-        </div>
-        <button id="btn-blind-toggle" class="pill-btn" type="button">👁 Klavye: Görünür</button>
-        <button id="btn-pause" class="pill-btn" type="button">⏸ Duraklat</button>
-        <button id="btn-restart" class="pill-btn" type="button">🔄 Yeniden</button>
-      </div>
+      </header>
 
-      <div class="goal-strip">
-        <span id="goal-text"></span>
-        <span id="medal-status">⬜ Henüz Madalya Yok</span>
-      </div>
-
-      <div class="metrics-bar">
-        <div class="metric-box"><div class="m-lbl">Hız (V/dk · CPM)</div><div class="m-val" id="m-cpm">0</div></div>
-        <div class="metric-box"><div class="m-lbl">WPM</div><div class="m-val" id="m-wpm">0.0</div></div>
-        <div class="metric-box"><div class="m-lbl">Doğruluk</div><div class="m-val" id="m-acc">100.0%</div></div>
-        <div class="metric-box"><div class="m-lbl">Hata</div><div class="m-val" id="m-err">0</div></div>
-        <div class="metric-box"><div class="m-lbl">Süre</div><div class="m-val" id="m-time">00:00</div></div>
-      </div>
-
-      <div id="meaning-strip" class="meaning-strip" hidden></div>
-
-      <div class="prompt-wrap">
-        <div id="prompt-box" class="prompt-box" tabindex="0" aria-label="Yazma Alanı"></div>
-        <div id="pause-mask" class="pause-mask" hidden>
-          <div style="font-size:1.35rem; font-weight:800;">⏸ Duraklatıldı</div>
-          <div style="color:var(--text-muted); font-size:0.9rem;">Devam etmek için Space tuşuna veya butona basın.</div>
-          <button id="btn-resume" class="btn btn-primary" style="padding:8px 18px;" type="button">▶ Devam Et (Space)</button>
-        </div>
-      </div>
-
-      <div id="kb-wrap" class="kb-wrap">
-        <div class="kb-row" data-row="0"></div>
-        <div class="kb-row" data-row="1"></div>
-        <div class="kb-row" data-row="2"></div>
-        <div class="kb-row"><span class="kb-key wide" data-ch=" ">SPACE</span></div>
-      </div>
-
-      <div id="result-banner" class="result-banner" hidden>
-        <h3 id="res-title" style="margin:0 0 8px;"></h3>
-        <p id="res-detail" style="margin:0; color:var(--text-muted);"></p>
-        <p id="res-weak" style="margin:8px 0 0; font-weight:700;"></p>
-        <div class="result-actions">
-          <button id="btn-next-round" class="btn btn-primary" type="button">🔁 Devam / Yeni Tur</button>
-          <button id="btn-next-act" class="btn btn-secondary" type="button">⏭ Sonraki Alıştırma</button>
-          <a id="btn-hof-submit" class="btn btn-secondary" href="#" target="_blank" rel="noopener">🏆 Onur Listesine Gönder</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: 29-KEY HEATMAP & 20 BADGES + JSON BACKUP -->
-    <section id="pane-analytics" class="tab-pane" hidden>
-      <div class="card">
-        <div class="filter-bar" style="margin-bottom:10px;">
-          <div>
-            <h3 style="margin:0;">📊 29 Türkçe Q Harf Doğruluk Isı Haritası</h3>
-            <p style="margin:2px 0 0;">🔵 ≥%98 Usta · 🟢 ≥%95 İyi · 🟠 %90–94 Gelişiyor · 🔴 &lt;%90 Zayıf</p>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="btn-export-json" class="btn btn-secondary" style="padding:7px 14px; font-size:0.84rem;" type="button">💾 Kayıt Yedekle (JSON)</button>
-            <button id="btn-import-json" class="btn btn-secondary" style="padding:7px 14px; font-size:0.84rem;" type="button">📂 Yedek Yükle</button>
-            <input id="file-import-json" type="file" accept=".json" hidden />
-          </div>
-        </div>
-        <div id="heatmap-kb" class="kb-wrap" style="margin-top:8px; box-shadow:none;">
-          <div class="kb-row" data-hrow="0"></div>
-          <div class="kb-row" data-hrow="1"></div>
-          <div class="kb-row" data-hrow="2"></div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-top:16px;">
-        <h3 style="margin:0 0 4px;">🏅 20 Başarı Rozeti (<span id="badge-unlocked-txt">0 / 20</span>)</h3>
-        <p style="margin:0;">Pratik yaptıkça ve madalya topladıkça rozetleriniz otomatik açılır.</p>
-        <div id="badge-grid" class="badge-grid"></div>
-      </div>
-    </section>
-
-    <!-- TAB 3: SETTINGS & PRO DIFFERENTIATORS -->
-    <section id="pane-settings" class="tab-pane" hidden>
-      <div class="grid-2">
-        <div class="card">
-          <h3>⚙️ Web Sürümü Ayarları (Ücretsiz)</h3>
-          <div class="form-group" style="margin-top:12px;">
-            <label for="sel-input">Klavye Giriş Modu</label>
-            <select id="sel-input">
-              <option value="internal_tr_q">Dahili Türkçe Q (İngilizce/Korece klavyede bile çalışır)</option>
-              <option value="os_native">İşletim Sistemi Klavyesi (OS Native)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="sel-meaning">Kelime Anlamı Gösterimi (1.500 Türkçe Kelime)</label>
-            <select id="sel-meaning">
-              <option value="off">Kapalı (Sadece Türkçe)</option>
-              <option value="en">İngilizce Anlam (EN)</option>
-              <option value="ko">Korece Anlam (KO)</option>
-              <option value="en_ko" selected>İngilizce + Korece (EN + KO)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="sel-sound-mirror">Ücretsiz ASMR Ses Seçimi (4 Ses)</label>
-            <p style="font-size:0.84rem; margin:0;">Yukarıdaki pratik çubuğundan ABS Clack, Çakıl Taşı, Mahjong ve Marimba hata sesini kullanabilirsiniz.</p>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>💎 Desktop Pro Özel Özellikleri (Windows Uygulaması)</h3>
-          <p style="margin-bottom:14px;">Web sürümü tüm 13 aşamayı ücretsiz sunar. Aşağıdaki gelişmiş ses, tasarım ve çevrimdışı güç özellikleri <strong>Desktop Pro</strong> sürümüne özeldir:</p>
-
-          <div class="pro-lock-row">
-            <div>
-              <strong>🔒 60 Psikoakustik ASMR Ses &amp; Bağımsız Ses Seviyesi</strong>
-              <div style="font-size:0.82rem; color:var(--text-muted);">30 tuş (Krem POM, Topre, Bambu, Su Damlası, Marimba...) + 30 hata sesi + %0–100 ayrı ses kaydırıcıları</div>
+      <main class="workspace">
+        <!-- 1. HOME DASHBOARD -->
+        <section id="scr-home" class="screen active">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div>
+                <h2 id="home-welcome" style="margin:0;">Hoş Geldiniz!</h2>
+                <div class="muted" id="home-sub">Türkçe Q 13 Aşamalı On Parmak Eğitmeni (Web Edition)</div>
+              </div>
+              <button id="btn-home-resume" class="btn btn-primary" type="button">▶ Kaldığın Yerden Devam Et</button>
             </div>
-            <span class="pro-tag">PRO</span>
-          </div>
-          <div class="pro-lock-row">
-            <div>
-              <strong>🔒 Gelişmiş Görsel &amp; Hedef Özelleştirme</strong>
-              <div style="font-size:0.82rem; color:var(--text-muted);">Özel hedef V/dk ayarı, UI/yazım yazı tipi &amp; kalınlık, pastel ısı haritası opaklık/doygunluk &amp; parmak rehberi saydamlığı</div>
+            <div style="margin-top:14px;">
+              <div style="display:flex; justify-content:space-between; font-size:0.84rem; font-weight:700; margin-bottom:4px;">
+                <span data-i18n="home_daily_goal">Günlük Hedef İlerlemesi</span>
+                <span id="home-goal-txt">0 / 15 dk</span>
+              </div>
+              <div class="pbar"><div id="home-goal-bar" style="width:0%;"></div></div>
             </div>
-            <span class="pro-tag">PRO</span>
           </div>
-          <div class="pro-lock-row">
-            <div>
-              <strong>🔒 5 Arcade Mini Oyun &amp; Fiziksel Klavye Sihirbazı</strong>
-              <div style="font-size:0.82rem; color:var(--text-muted);">Balon Patlatma, Köstebek, Düşen Kelimeler, Uzay Savaşı, Yarış + ISO/ANSI donanım sihirbazı + AltGr tam destek</div>
+
+          <div class="grid-4" style="margin-bottom:14px;">
+            <div class="card" style="margin:0; text-align:center;"><div class="muted">En İyi Hız</div><div style="font-size:1.45rem; font-weight:800;" id="kpi-best-cpm">0 V/dk</div></div>
+            <div class="card" style="margin:0; text-align:center;"><div class="muted">Ort. Doğruluk</div><div style="font-size:1.45rem; font-weight:800;" id="kpi-avg-acc">100%</div></div>
+            <div class="card" style="margin:0; text-align:center;"><div class="muted">Altın Madalya</div><div style="font-size:1.45rem; font-weight:800;" id="kpi-golds">🥇 0</div></div>
+            <div class="card" style="margin:0; text-align:center;"><div class="muted">Başarı Rozeti</div><div style="font-size:1.45rem; font-weight:800;" id="kpi-badges">🏅 0/20</div></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <h3>🩺 Kişisel Zayıf Tuş Teşhisi</h3>
+              <p class="muted" id="home-diag-txt">Henüz yeterli veri yok. İlk dersinizi tamamlayın!</p>
+              <button id="btn-home-weak" class="btn btn-sm" style="margin-top:10px;" type="button">🎯 Zayıf Tuşlara Odaklan</button>
             </div>
-            <span class="pro-tag">PRO</span>
-          </div>
-          <div class="pro-lock-row">
-            <div>
-              <strong>🔒 %100 Çevrimdışı Kalıcı SQLite Veritabanı</strong>
-              <div style="font-size:0.82rem; color:var(--text-muted);">Tarayıcı önbelleği silinse bile kaybolmayan çoklu kullanıcı profilleri ve milisaniye (ms) tepki analizi</div>
+            <div class="card">
+              <h3>📜 Türkçe Atasözleri &amp; Günlük Konuşma</h3>
+              <p class="muted">Gerçek Türkçe deyimler ve günlük ifadelerle akıcı yazım pratiği yapın.</p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                <button class="btn btn-sm" data-pack="proverbs" type="button">📜 Atasözleri</button>
+                <button class="btn btn-sm" data-pack="daily" type="button">💬 Günlük Konuşma</button>
+                <button class="btn btn-sm" data-pack="exam3m" type="button">🏛️ 3 Dk Katiplik Sınavı</button>
+              </div>
             </div>
-            <span class="pro-tag">PRO</span>
           </div>
-        </div>
-      </div>
-    </section>
-  </main>
+        </section>
+
+        <!-- 2. CURRICULUM (Exact 2-Column Split + 5-Tier Bar + Live Target Keyboard) -->
+        <section id="scr-curriculum" class="screen">
+          <div class="card" style="padding:12px 14px;">
+            <div class="tier-bar" id="curr-tier-bar">
+              <strong style="font-size:0.84rem; margin-right:4px;">🎯 Hedef Seviye:</strong>
+              <button class="tier-btn" data-tier="starter">🌱 Başlangıç (80)</button>
+              <button class="tier-btn" data-tier="beginner">🍀 Temel (130)</button>
+              <button class="tier-btn" data-tier="intermediate">🌿 Orta (220)</button>
+              <button class="tier-btn" data-tier="advanced">🔥 İleri (300)</button>
+              <button class="tier-btn" data-tier="master">👑 Usta %1 (400)</button>
+            </div>
+            <div class="inner-tabs" style="margin:0; border:none; padding:0;">
+              <button class="inner-tab active" data-ctab="core">📚 13 Aşamalı Ana Kurs</button>
+              <button class="inner-tab" data-ctab="precision">🎯 Hassas Güçlendirme</button>
+              <button class="inner-tab" data-ctab="special">🔢 Sayı &amp; Sembol</button>
+            </div>
+          </div>
+
+          <div id="ctab-core" class="curr-split">
+            <div class="card" style="margin:0;">
+              <div style="display:flex; justify-content:space-between; font-size:0.82rem; font-weight:700; margin-bottom:6px;">
+                <span>13 Aşamalı Müfredat</span>
+                <span id="curr-prog-txt">0 / 12 (0%)</span>
+              </div>
+              <div class="pbar" style="margin-bottom:8px;"><div id="curr-prog-bar" style="width:0%;"></div></div>
+              <ul id="stage-list" class="list-box"></ul>
+            </div>
+
+            <div class="card" style="margin:0;">
+              <h3 id="curr-r-title" style="font-size:1.12rem;"></h3>
+              <p id="curr-r-desc" class="muted" style="margin:0 0 10px;"></p>
+              <div class="goal-card">
+                <div id="curr-r-goal" class="g-main"></div>
+                <div id="curr-r-medals" class="g-sub"></div>
+              </div>
+              <div style="font-size:0.8rem; font-weight:700; margin-bottom:5px;">⌨️ Seçili Alıştırma Hedef Tuş Önizlemesi</div>
+              <div id="curr-preview-kb" class="kb-box">
+                <div class="kb-row" data-prow="0"></div>
+                <div class="kb-row" data-prow="1"></div>
+                <div class="kb-row" data-prow="2"></div>
+              </div>
+              <div id="curr-act-info" class="muted" style="margin:8px 0; font-weight:600;"></div>
+              <ul id="act-list" class="list-box" style="max-height:200px;"></ul>
+              <button id="btn-curr-start" class="btn btn-primary" style="width:100%; margin-top:12px; padding:11px;" type="button">
+                ▶ Seçili Alıştırmayı Başlat
+              </button>
+            </div>
+          </div>
+
+          <div id="ctab-precision" class="card" hidden>
+            <h3>🎯 Doğruluk &amp; Ritim Hassas Güçlendirme</h3>
+            <p class="muted" style="margin-bottom:12px;">Sol/sağ el dengesi, karışan Türkçe çiftler, yüksek frekanslı ekler ve karşı el Shift alışkanlığı.</p>
+            <div class="grid-2">
+              <button class="btn" data-prec="confusions" type="button">▶ Türkçe Karışan Çiftler (ı↔i, ğ↔ü, ö↔ç, ş↔s)</button>
+              <button class="btn" data-prec="suffixes" type="button">▶ Türkçe Ek Ritimleri (-lar/-ler/-dan/-yor)</button>
+              <button class="btn" data-prec="reach" type="button">▶ Temel Sıra Dönüşü (frf, juj, şğş, kök)</button>
+              <button class="btn" data-prec="lpinky" type="button">▶ Sol Serçe &amp; Yüzük Isınma (q, a, z, w, s, x)</button>
+              <button class="btn" data-prec="rpinky" type="button">▶ Sağ Serçe &amp; Yüzük Isınma (p, ğ, ü, ş, i, .)</button>
+              <button class="btn" data-prec="shift" type="button">▶ Karşı El Shift Büyük Harf (Sol ↔ Sağ Shift)</button>
+            </div>
+          </div>
+
+          <div id="ctab-special" class="card" hidden>
+            <h3>🔢 Sayı &amp; Noktalama Pratiği (Bonus)</h3>
+            <p class="muted" style="margin-bottom:12px;">Mezuniyet zorunluluğu olmadan sayı sırası ve noktalama işaretlerini çalışın.</p>
+            <div class="grid-2">
+              <button class="btn" data-prec="numbers" type="button">▶ Üst Sıra Sayılar (1 2 3 4 5 6 7 8 9 0)</button>
+              <button class="btn" data-prec="punct" type="button">▶ Temel Noktalama (. , : ; ! ?)</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. FREE PRACTICE -->
+        <section id="scr-free" class="screen">
+          <div class="card">
+            <h3>✍️ Serbest Pratik Oluşturucu</h3>
+            <div class="grid-3" style="margin-top:12px;">
+              <div>
+                <label class="muted" style="display:block; font-weight:700; margin-bottom:4px;">Kapsam</label>
+                <select id="free-scope" class="pill-select" style="width:100%;">
+                  <option value="full">Tüm Klavye</option>
+                  <option value="home">Orta Sıra (A S D F G H J K L Ş İ)</option>
+                  <option value="home_top">Orta + Üst Sıra</option>
+                  <option value="home_bottom">Orta + Alt Sıra</option>
+                  <option value="center6">Merkez 6 Tuş (T Y G H B N)</option>
+                  <option value="tr_pairs">Türkçe Özel Çiftler</option>
+                  <option value="left_hand">Sol El Özel</option>
+                  <option value="right_hand">Sağ El Özel</option>
+                </select>
+              </div>
+              <div>
+                <label class="muted" style="display:block; font-weight:700; margin-bottom:4px;">Pratik Türü</label>
+                <select id="free-kind" class="pill-select" style="width:100%;">
+                  <option value="words">Gerçek Türkçe Kelimeler</option>
+                  <option value="drill">Dengeli Tuş Pozisyon Pratiği</option>
+                  <option value="sentences">Türkçe Cümleler</option>
+                </select>
+              </div>
+              <div>
+                <label class="muted" style="display:block; font-weight:700; margin-bottom:4px;">Miktar (Tuş / Kelime)</label>
+                <input id="free-count" type="number" class="pill-select" style="width:100%;" value="24" min="10" max="100" />
+              </div>
+            </div>
+            <div style="margin-top:14px;">
+              <label class="muted" style="display:block; font-weight:700; margin-bottom:4px;">Veya Kendi Metninizi Yapıştırın (İsteğe Bağlı)</label>
+              <textarea id="free-custom-text" rows="3" style="width:100%; border-radius:9px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text); padding:10px; font-family:inherit;" placeholder="Kendi Türkçe metninizi buraya yapıştırıp çalışabilirsiniz..."></textarea>
+            </div>
+            <button id="btn-free-start" class="btn btn-primary" style="margin-top:12px;" type="button">▶ Serbest Pratiği Başlat</button>
+          </div>
+        </section>
+
+        <!-- 4. MINI-GAMES HUB (Playable in Browser!) -->
+        <section id="scr-games" class="screen">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div>
+                <h3 style="margin:0;">🎮 Arcade Mini Oyunlar</h3>
+                <div class="muted">Balon Patlatma &amp; Düşen Kelimeler tarayıcıda canlı oynanır!</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button id="btn-game-balloon" class="btn btn-primary btn-sm" type="button">🎈 Balon Patlatma</button>
+                <button id="btn-game-falling" class="btn btn-sm" type="button">🌧️ Düşen Kelimeler</button>
+                <button id="btn-game-stop" class="btn btn-sm" type="button">⏹ Durdur</button>
+              </div>
+            </div>
+            <div style="display:flex; gap:18px; margin-top:10px; font-weight:700; font-size:0.9rem;">
+              <span>Skor: <strong id="g-score">0</strong></span>
+              <span>Kombo: <strong id="g-combo">0</strong></span>
+              <span>Can: <strong id="g-lives">❤️❤️❤️</strong></span>
+              <span class="muted" id="g-hint">Başlatmak için yukarıdan bir oyun seçin!</span>
+            </div>
+            <canvas id="game-canvas" class="game-canvas" width="820" height="340"></canvas>
+            <div class="muted" style="text-align:center; font-size:0.82rem;">
+              🔒 Köstebek Vurma · Uzay Savaşı · Yazım Yarışı <strong>Desktop Pro</strong> sürümüne dahildir.
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. ANALYTICS & 20 BADGES -->
+        <section id="scr-analytics" class="screen">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;">📊 29 Türkçe Q Tuş Doğruluk Isı Haritası</h3>
+                <div class="muted">🔵 ≥%98 Usta · 🟢 ≥%95 İyi · 🟠 %90–94 · 🔴 &lt;%90 Zayıf</div>
+              </div>
+              <div id="an-hand-bal" style="font-weight:700; font-size:0.88rem;"></div>
+            </div>
+            <div id="heatmap-kb" class="kb-box">
+              <div class="kb-row" data-hrow="0"></div>
+              <div class="kb-row" data-hrow="1"></div>
+              <div class="kb-row" data-hrow="2"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin:0 0 4px;">🏅 20 Başarı Rozeti (<span id="an-badge-cnt">0/20</span>)</h3>
+            <div id="badge-grid" class="badge-grid"></div>
+          </div>
+        </section>
+
+        <!-- 6. WORDBOOK (Mistakes, Favorites, Custom Words, Excluded) -->
+        <section id="scr-wordbook" class="screen">
+          <div class="card">
+            <h3>📖 Kişisel Kelime Defteri</h3>
+            <div class="grid-2" style="margin-top:10px;">
+              <div>
+                <h4 style="margin:0 0 6px;">⚠️ Hata Yapılan Kelimeler</h4>
+                <ul id="wb-err-list" class="list-box" style="max-height:220px;"></ul>
+                <button id="btn-wb-prac-err" class="btn btn-primary btn-sm" style="margin-top:8px;" type="button">▶ Hatalı Kelimeleri Çalış</button>
+              </div>
+              <div>
+                <h4 style="margin:0 0 6px;">➕ Kendi Kelimeni Ekle</h4>
+                <div style="display:flex; gap:6px; margin-bottom:8px;">
+                  <input id="wb-in-word" class="pill-select" style="flex:1;" placeholder="Türkçe kelime (örn: teşekkür)" />
+                  <input id="wb-in-meaning" class="pill-select" style="flex:1;" placeholder="Anlamı (isteğe bağlı)" />
+                  <button id="btn-wb-add" class="btn btn-sm" type="button">Ekle</button>
+                </div>
+                <ul id="wb-custom-list" class="list-box" style="max-height:175px;"></ul>
+                <button id="btn-wb-prac-custom" class="btn btn-sm" style="margin-top:8px;" type="button">▶ Eklediklerimi Çalış</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. SETTINGS (4 Desktop-Parity Tabs + Clear Pro Locks) -->
+        <section id="scr-settings" class="screen">
+          <div class="card">
+            <div class="inner-tabs" id="set-tabs">
+              <button class="inner-tab active" data-stab="display">🎨 Görünüm &amp; Yazı Tipi</button>
+              <button class="inner-tab" data-stab="keyboard">⌨️ Klavye &amp; Giriş</button>
+              <button class="inner-tab" data-stab="audio">🔊 Ses &amp; Pratik</button>
+              <button class="inner-tab" data-stab="profile">👤 Profil &amp; Yedekleme</button>
+            </div>
+
+            <div id="stab-display">
+              <div class="form-row"><label>Arayüz Dili</label>
+                <select id="set-lang" class="pill-select"><option value="tr">Türkçe</option><option value="ko">한국어</option><option value="en">English</option></select>
+              </div>
+              <div class="form-row"><label>Tema</label>
+                <select id="set-theme" class="pill-select"><option value="light">Aydınlık (Light)</option><option value="dark">Karanlık (Dark)</option></select>
+              </div>
+              <div class="form-row"><label>Yazma Yazı Boyutu (<span id="set-fsz-lbl">24px</span>)</label>
+                <input id="set-fsz" type="range" min="18" max="34" value="24" />
+              </div>
+              <div class="form-row"><label>Özel Yazı Tipi &amp; Kalınlık &amp; Pastel Isı Haritası Kaydırıcıları</label><span class="pro-tag">🔒 DESKTOP PRO</span></div>
+            </div>
+
+            <div id="stab-keyboard" hidden>
+              <div class="form-row"><label>Klavye Giriş Modu</label>
+                <select id="set-input" class="pill-select">
+                  <option value="internal_tr_q">Dahili Türkçe Q (Her fiziksel klavyede çalışır)</option>
+                  <option value="os_native">Sistem Klavyesi (OS Native)</option>
+                </select>
+              </div>
+              <div class="form-row"><label>Kelime Anlamı Gösterimi</label>
+                <select id="set-meaning" class="pill-select">
+                  <option value="off">Kapalı</option>
+                  <option value="en">İngilizce (EN)</option>
+                  <option value="ko">Korece (KO)</option>
+                  <option value="en_ko">İngilizce + Korece (EN+KO)</option>
+                </select>
+              </div>
+              <div class="form-row"><label>Fiziksel ISO/ANSI Kurulum Sihirbazı &amp; AltGr Tam Eşleme</label><span class="pro-tag">🔒 DESKTOP PRO</span></div>
+            </div>
+
+            <div id="stab-audio" hidden>
+              <div class="form-row"><label>Hedef Seviye Kursu</label>
+                <select id="set-tier" class="pill-select">
+                  <option value="starter">🌱 Başlangıç (80 V/dk · %96)</option>
+                  <option value="beginner">🍀 Temel (130 V/dk · %97)</option>
+                  <option value="intermediate">🌿 Orta (220 V/dk · %97.5)</option>
+                  <option value="advanced">🔥 İleri (300 V/dk · %98)</option>
+                  <option value="master">👑 Usta %1 (400 V/dk · %98.5)</option>
+                </select>
+              </div>
+              <div class="form-row"><label>Tuş Sesi (Web Ücretsiz 4 Ses)</label>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <select id="set-sound" class="pill-select">
+                    <option value="audio/key_clack_abs.wav">ABS Clack</option>
+                    <option value="audio/key_stone_pebble.wav">Çakıl Taşı</option>
+                    <option value="audio/key_mahjong_tile.wav">Mahjong ASMR</option>
+                    <option value="silent">Sessiz</option>
+                  </select>
+                  <button id="btn-set-prev-key" class="btn btn-sm" type="button">▶</button>
+                </div>
+              </div>
+              <div class="form-row"><label>Ses Seviyesi (<span id="set-vol-lbl">80%</span>)</label>
+                <input id="set-vol" type="range" min="0" max="100" value="80" />
+              </div>
+              <div class="form-row"><label>Doğruluk &lt;%95 iken canlı hızı gizle</label>
+                <input id="set-hide95" type="checkbox" checked />
+              </div>
+              <div class="form-row"><label>60 Psikoakustik ASMR Ses (30 Tuş + 30 Hata) &amp; Bağımsız Hata Sesi</label><span class="pro-tag">🔒 DESKTOP PRO</span></div>
+            </div>
+
+            <div id="stab-profile" hidden>
+              <div class="form-row"><label>Kullanıcı Adı (Onur Listesi &amp; Profil)</label>
+                <div style="display:flex; gap:6px;">
+                  <input id="set-prof-name" class="pill-select" value="Guest" />
+                  <button id="btn-save-prof" class="btn btn-primary btn-sm" type="button">Kaydet</button>
+                </div>
+              </div>
+              <div class="form-row"><label>Günlük Hedef (Dakika)</label>
+                <input id="set-daily-min" type="number" class="pill-select" min="5" max="120" value="15" />
+              </div>
+              <div class="form-row"><label>Kişisel Veritabanı Yedeği (JSON İndir / Yükle)</label>
+                <div style="display:flex; gap:6px;">
+                  <button id="btn-exp-json" class="btn btn-sm" type="button">💾 Yedek İndir</button>
+                  <button id="btn-imp-json" class="btn btn-sm" type="button">📂 Yedek Yükle</button>
+                  <input id="file-imp-json" type="file" accept=".json" hidden />
+                </div>
+              </div>
+              <div class="form-row"><label>Bulut Otomatik Senkronizasyon (Supabase / Google Giriş)</label><span class="pro-tag">YAKINDA</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. ACTIVE TYPING SESSION SCREEN -->
+        <section id="scr-session" class="screen">
+          <div class="card" style="padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <button id="btn-sess-back" class="btn btn-sm" type="button">← Geri</button>
+                <strong id="sess-title">Pratik</strong>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span id="sess-goal-pill" class="pro-tag" style="background:var(--accent-soft); color:var(--accent);"></span>
+                <button id="btn-sess-blind" class="pill-btn" type="button">👁 Görünür</button>
+                <button id="btn-sess-pause" class="pill-btn" type="button">⏸ Duraklat</button>
+                <button id="btn-sess-restart" class="pill-btn" type="button">🔄 Yeniden</button>
+              </div>
+            </div>
+            <div class="hairline"><div id="sess-prog-fill"></div></div>
+            <div class="grid-4">
+              <div class="metric-chip"><div class="ml">Hız (V/dk)</div><div class="mv" id="m-cpm">0</div></div>
+              <div class="metric-chip"><div class="ml">WPM</div><div class="mv" id="m-wpm">0.0</div></div>
+              <div class="metric-chip"><div class="ml">Doğruluk</div><div class="mv" id="m-acc">100.0%</div></div>
+              <div class="metric-chip"><div class="ml">Hata · Süre</div><div class="mv" id="m-err-time">0 · 00:00</div></div>
+            </div>
+          </div>
+
+          <div id="sess-meaning" class="card" style="padding:8px 14px; font-weight:600; color:var(--text-muted);" hidden></div>
+
+          <div class="prompt-wrap">
+            <div id="prompt-box" class="prompt-box" tabindex="0"></div>
+            <div id="pause-mask" class="pause-mask" hidden>
+              <div style="font-size:1.35rem; font-weight:800;">⏸ Duraklatıldı</div>
+              <div class="muted">Devam etmek için Space tuşuna basın.</div>
+              <button id="btn-sess-resume" class="btn btn-primary" type="button">▶ Devam Et (Space)</button>
+            </div>
+          </div>
+
+          <div id="sess-kb" class="kb-box">
+            <div class="kb-row" data-srow="0"></div>
+            <div class="kb-row" data-srow="1"></div>
+            <div class="kb-row" data-srow="2"></div>
+            <div class="kb-row"><span class="kb-key lg wide" data-sch=" ">SPACE</span></div>
+          </div>
+
+          <div id="res-card" class="card" style="margin-top:12px; border:2px solid var(--accent);" hidden>
+            <h3 id="res-title" style="margin:0 0 6px;"></h3>
+            <div id="res-detail" class="muted"></div>
+            <div id="res-weak" style="margin-top:6px; font-weight:700;"></div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+              <button id="btn-res-retry" class="btn btn-primary" type="button">🔁 Devam / Tekrar</button>
+              <button id="btn-res-next" class="btn" type="button">⏭ Sonraki Adım</button>
+              <a id="btn-res-hof" class="btn" href="#" target="_blank" rel="noopener">🏆 Onur Listesine Gönder</a>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
 
   <script src="config.js"></script>
   <script src="play.js"></script>
