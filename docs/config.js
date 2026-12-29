@@ -4,10 +4,11 @@ window.SITE_CONFIG = {
   GITHUB_OWNER: "sunq2744",
   GITHUB_REPO: "TurkishTyping",
 
-  // 2. Latest app version, direct download & VirusTotal scan report URL
+  // 2. Desktop Pro Edition store link (Microsoft Store / Steam / LemonSqueezy)
+  //    Leave empty to show "Coming Soon / Yakında" while pausing public free release.
   APP_VERSION: "v2.5.0",
-  DOWNLOAD_URL: "",         // Leave empty to auto-link GitHub Releases latest
-  VIRUSTOTAL_URL: "",       // Optional: paste VirusTotal scan link for your .exe release
+  STORE_URL: "",
+  VIRUSTOTAL_URL: "",
 
   // 3. Non-GitHub feedback fallback (optional Google Forms link for general users)
   GOOGLE_FORM_URL: "",      // e.g. "https://forms.gle/yourformid"

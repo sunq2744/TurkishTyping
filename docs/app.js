@@ -13,11 +13,13 @@
       nav_community: "Hata & Öneri",
       nav_creator: "Geliştiriciden",
       nav_support: "Destek Ol",
-      nav_download: "İndir",
-      stat_downloads: "Toplam İndirme",
-      stat_latest: "Güncel Paket",
-      stat_issues: "Geri Bildirim",
-      hero_tag: "✨ %100 Ücretsiz · Çevrimdışı · Windows 10/11",
+      nav_play: "Web'de Dene",
+      hero_tag: "✨ Web Sürümü Ücretsiz · Desktop Pro Yakında (Windows 10/11)",
+      btn_play_web: "İndirmeden Web'de Ücretsiz Dene",
+      btn_download: "Desktop Pro (Yakında)",
+      hero_meta: "Web sürümü %100 ücretsiz · Desktop Pro (60 ASMR ses · 5 mini oyun · çevrimdışı) çok yakında mağazada!",
+      pro_notice_t: "💎 Desktop Pro Sürümü Hazırlanıyor:",
+      pro_notice_d: "Ücretsiz Web sürümünü hemen tarayıcıda deneyebilirsiniz! 60 ASMR ses, 5 mini oyun ve tam çevrimdışı kayıt özellikli Windows Pro sürümü yakında Microsoft Store / Steam üzerinden yayınlanacaktır.",
       hero_title: "Türkçe Q Klavyede Bakmadan, Hızlı ve Keyifle Yazın",
       hero_lead: "13 aşamalı bilimsel on parmak müfredatı, 60 psikolojik olarak rahatlatıcı ASMR tuş & hata sesi, gümüş/altın madalya kilit sistemi ve 20 başarı rozetiyle klavyeye bakmadan yazmayı kalıcı olarak öğrenin.",
       btn_play_web: "İndirmeden Web'de Hemen Kullan",
@@ -147,11 +149,13 @@
       nav_community: "버그·제안",
       nav_creator: "제작자의 말",
       nav_support: "후원하기",
-      nav_download: "다운로드",
-      stat_downloads: "누적 다운로드",
-      stat_latest: "최신 파일",
-      stat_issues: "피드백",
-      hero_tag: "✨ 100% 무료 · 오프라인 · Windows 10/11",
+      nav_play: "웹 무료 체험",
+      hero_tag: "✨ 웹 버전 무료 체험 · Desktop Pro 출시 예정 (Windows 10/11)",
+      btn_play_web: "설치 없이 웹에서 무료 체험하기",
+      btn_download: "Desktop Pro (출시 예정)",
+      hero_meta: "웹 버전 100% 무료 체험 · Desktop Pro(60종 ASMR · 미니게임 5종 · 완전 오프라인) 정식 스토어 출시 준비 중!",
+      pro_notice_t: "💎 Desktop Pro 정식 버전 준비 중:",
+      pro_notice_d: "지금 무료 웹 버전으로 터키어 Q와 ASMR 사운드를 바로 체험해 보세요! 60종 ASMR 풀팩·5종 미니게임·영구 오프라인 저장을 담은 Windows Pro 버전은 곧 Microsoft Store / Steam으로 정식 출시됩니다.",
       hero_title: "터키어 Q 키보드, 보지 않고 빠르고 즐겁게 마스터하세요",
       hero_lead: "13단계 누적 커리큘럼, 60종 심리음향 ASMR 타건·오타음, 🥈보고/🥇숨김 메달 게이트, 20종 성취 뱃지로 터키어 터치 타이핑을 완벽하게 완성합니다.",
       btn_play_web: "설치 없이 웹에서 바로 연습하기",
@@ -281,11 +285,13 @@
       nav_community: "Bugs & Ideas",
       nav_creator: "Creator's Note",
       nav_support: "Support",
-      nav_download: "Download",
-      stat_downloads: "Total Downloads",
-      stat_latest: "Latest Build",
-      stat_issues: "Feedback",
-      hero_tag: "✨ 100% Free · Offline · Windows 10/11",
+      nav_play: "Try Web Free",
+      hero_tag: "✨ Free Web Edition · Desktop Pro Coming Soon (Windows 10/11)",
+      btn_play_web: "Try Free in Browser (No Install)",
+      btn_download: "Desktop Pro (Coming Soon)",
+      hero_meta: "100% free Web Edition · Desktop Pro (60 ASMR sounds · 5 mini-games · offline) coming soon to Microsoft Store / Steam!",
+      pro_notice_t: "💎 Desktop Pro Edition Coming Soon:",
+      pro_notice_d: "Try the free Web Edition right in your browser! The full Windows Pro app with 60 ASMR sounds, 5 mini-games, and permanent offline storage is launching soon.",
       hero_title: "Master Turkish Q Touch Typing Without Looking",
       hero_lead: "13-stage cumulative curriculum, 60 psychoacoustic ASMR key & error sounds, Silver/Gold medal progression, and 20 achievement badges.",
       btn_play_web: "Practice Now in Browser (No Install)",
@@ -472,22 +478,19 @@
 
   function initLinks() {
     document.getElementById("ver-badge").textContent = cfg.APP_VERSION || "v2.5.0";
-    const dlUrl = cfg.DOWNLOAD_URL || `${repoUrl}/releases/latest`;
-    document.getElementById("btn-download").href = dlUrl;
-    const navDl = document.getElementById("nav-download");
-    if (navDl) navDl.href = dlUrl;
+    const btnDl = document.getElementById("btn-download");
+    if (cfg.STORE_URL) {
+      btnDl.href = cfg.STORE_URL;
+      btnDl.setAttribute("target", "_blank");
+      btnDl.classList.remove("btn-disabled");
+    } else {
+      btnDl.href = "#pro-notice";
+      btnDl.removeAttribute("target");
+      btnDl.classList.add("btn-disabled");
+    }
     document.getElementById("btn-all-issues").href = `${repoUrl}/issues`;
     document.getElementById("btn-submit-hof").href =
       `${repoUrl}/issues/new?template=hall_of_fame.yml&labels=hall-of-fame&title=${encodeURIComponent("[Hall of Fame] My Record")}`;
-
-    // Track download clicks if GA4 is configured
-    const trackDownload = () => {
-      if (typeof window.gtag === "function") {
-        window.gtag("event", "file_download", { file_name: `KeyboardMasterTR-${cfg.APP_VERSION || "v2.5.0"}-Windows.zip` });
-      }
-    };
-    document.getElementById("btn-download").addEventListener("click", trackDownload);
-    if (navDl) navDl.addEventListener("click", trackDownload);
 
     const setSupportBtn = (id, url) => {
       const el = document.getElementById(id);
@@ -504,11 +507,6 @@
     setSupportBtn("btn-sponsors", cfg.GITHUB_SPONSORS_URL);
     setSupportBtn("btn-bmc", cfg.BUYMEACOFFEE_URL);
 
-    if (cfg.VIRUSTOTAL_URL) {
-      const vt = document.getElementById("btn-virustotal");
-      vt.href = cfg.VIRUSTOTAL_URL;
-      vt.style.display = "inline";
-    }
     if (cfg.GOOGLE_FORM_URL) {
       const gf = document.getElementById("btn-google-form");
       gf.href = cfg.GOOGLE_FORM_URL;
@@ -696,7 +694,6 @@
   applyLang(curLang);
   initLinks();
   initAnalytics();
-  loadLiveGitHubStats();
   loadLeaderboard();
   loadIssueFeed();
 })();
