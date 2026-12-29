@@ -1,6 +1,9 @@
 name: Build & Release Windows App
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       version:
@@ -18,6 +21,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Resolve version tag
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.version }}"
+          if (-not $tag) { $tag = "${{ github.ref_name }}" }
+          if (-not $tag.StartsWith("v")) { $tag = "v2.5.0" }
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
@@ -34,18 +46,18 @@ jobs:
             --add-data "locales;locales" `
             --add-data "layouts;layouts" `
             --add-data "dictionaries;dictionaries" `
-            --add-data "data;data" `
             --add-data "assets;assets" `
             main.py
 
       - name: Zip Windows release package
+        shell: pwsh
         run: |
-          Compress-Archive -Path "dist\KeyboardMasterTR\*" -DestinationPath "KeyboardMasterTR-${{ inputs.version }}-Windows.zip" -Force
+          Compress-Archive -Path "dist\KeyboardMasterTR\*" -DestinationPath "KeyboardMasterTR-${{ steps.ver.outputs.tag }}-Windows.zip" -Force
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.version }}
-          name: "Keyboard Master TR ${{ inputs.version }}"
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "Keyboard Master TR ${{ steps.ver.outputs.tag }}"
           generate_release_notes: true
-          files: KeyboardMasterTR-${{ inputs.version }}-Windows.zip
+          files: KeyboardMasterTR-${{ steps.ver.outputs.tag }}-Windows.zip

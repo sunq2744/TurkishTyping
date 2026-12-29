@@ -84,6 +84,9 @@
         <a href="#support" data-i18n="nav_support">Destek Ol</a>
       </nav>
       <div class="nav-controls">
+        <a id="nav-download" class="btn btn-primary" style="padding:6px 13px; font-size:0.84rem;" href="#top">
+          ⬇️ <span data-i18n="nav_download">İndir</span>
+        </a>
         <select id="country-select" class="pill-select" title="Region / Edition">
           <option value="tr">🇹🇷 Türkçe Q</option>
           <option value="kr" disabled>🇰🇷 한국어 (Yakında)</option>
@@ -119,6 +122,12 @@
         </div>
         <div class="hero-meta" data-i18n="hero_meta">
           Kurulum gerektirmez · Hesap zorunluluğu yok · 14 arayüz dili · Türkçe Q (ISO &amp; ANSI) tam destek
+        </div>
+        <div id="live-stats-strip" style="display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-top:16px;">
+          <span class="tier-pill">⬇️ <span data-i18n="stat_downloads">Toplam İndirme</span>: <strong id="stat-dl-count">0</strong></span>
+          <span class="tier-pill">📦 <span data-i18n="stat_latest">Güncel Paket</span>: <strong id="stat-pkg-info">v2.5.0</strong></span>
+          <span class="tier-pill">⭐ GitHub: <strong id="stat-stars">0</strong></span>
+          <span class="tier-pill">💬 <span data-i18n="stat_issues">Geri Bildirim</span>: <strong id="stat-issues">0</strong></span>
         </div>
         <div class="card" style="max-width:740px; margin:16px auto 0; padding:12px 16px; text-align:left; font-size:0.86rem;">
           <strong data-i18n="smartscreen_t">🛡️ Windows SmartScreen Güvenlik Notu:</strong>

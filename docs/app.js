@@ -11,6 +11,10 @@
       nav_guide: "On Parmak Rehberi",
       nav_community: "Hata & Öneri",
       nav_support: "Destek Ol",
+      nav_download: "İndir",
+      stat_downloads: "Toplam İndirme",
+      stat_latest: "Güncel Paket",
+      stat_issues: "Geri Bildirim",
       hero_tag: "✨ %100 Ücretsiz · Çevrimdışı · Windows 10/11",
       hero_title: "Türkçe Q Klavyede Bakmadan, Hızlı ve Keyifle Yazın",
       hero_lead: "13 aşamalı bilimsel on parmak müfredatı, 60 psikolojik olarak rahatlatıcı ASMR tuş & hata sesi, gümüş/altın madalya kilit sistemi ve 20 başarı rozetiyle klavyeye bakmadan yazmayı kalıcı olarak öğrenin.",
@@ -97,6 +101,10 @@
       nav_guide: "터키어 타자 가이드",
       nav_community: "버그·제안 게시판",
       nav_support: "후원하기",
+      nav_download: "다운로드",
+      stat_downloads: "누적 다운로드",
+      stat_latest: "최신 파일",
+      stat_issues: "피드백",
       hero_tag: "✨ 100% 무료 · 오프라인 · Windows 10/11",
       hero_title: "터키어 Q 키보드, 보지 않고 빠르고 즐겁게 마스터하세요",
       hero_lead: "13단계 누적 커리큘럼, 60종 심리음향 ASMR 타건·오타음, 🥈보고/🥇숨김 메달 게이트, 20종 성취 뱃지로 터키어 터치 타이핑을 완벽하게 완성합니다.",
@@ -183,6 +191,10 @@
       nav_guide: "Typing Guide",
       nav_community: "Bugs & Ideas",
       nav_support: "Support",
+      nav_download: "Download",
+      stat_downloads: "Total Downloads",
+      stat_latest: "Latest Build",
+      stat_issues: "Feedback",
       hero_tag: "✨ 100% Free · Offline · Windows 10/11",
       hero_title: "Master Turkish Q Touch Typing Without Looking",
       hero_lead: "13-stage cumulative curriculum, 60 psychoacoustic ASMR key & error sounds, Silver/Gold medal progression, and 20 achievement badges.",
@@ -324,9 +336,20 @@
     document.getElementById("ver-badge").textContent = cfg.APP_VERSION || "v2.5.0";
     const dlUrl = cfg.DOWNLOAD_URL || `${repoUrl}/releases/latest`;
     document.getElementById("btn-download").href = dlUrl;
+    const navDl = document.getElementById("nav-download");
+    if (navDl) navDl.href = dlUrl;
     document.getElementById("btn-all-issues").href = `${repoUrl}/issues`;
     document.getElementById("btn-submit-hof").href =
       `${repoUrl}/issues/new?template=hall_of_fame.yml&labels=hall-of-fame&title=${encodeURIComponent("[Hall of Fame] My Record")}`;
+
+    // Track download clicks if GA4 is configured
+    const trackDownload = () => {
+      if (typeof window.gtag === "function") {
+        window.gtag("event", "file_download", { file_name: `KeyboardMasterTR-${cfg.APP_VERSION || "v2.5.0"}-Windows.zip` });
+      }
+    };
+    document.getElementById("btn-download").addEventListener("click", trackDownload);
+    if (navDl) navDl.addEventListener("click", trackDownload);
 
     const setSupportBtn = (id, url) => {
       const el = document.getElementById(id);
@@ -353,6 +376,63 @@
       gf.href = cfg.GOOGLE_FORM_URL;
       gf.style.display = "inline-flex";
     }
+  }
+
+  function initAnalytics() {
+    if (cfg.GA4_MEASUREMENT_ID) {
+      const s = document.createElement("script");
+      s.async = true;
+      s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(cfg.GA4_MEASUREMENT_ID)}`;
+      document.head.appendChild(s);
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag("js", new Date());
+      window.gtag("config", cfg.GA4_MEASUREMENT_ID);
+    }
+    if (cfg.GOATCOUNTER_CODE) {
+      const gc = document.createElement("script");
+      gc.async = true;
+      gc.setAttribute("data-goatcounter", `https://${cfg.GOATCOUNTER_CODE}.goatcounter.com/count`);
+      gc.src = "//gc.zgo.at/count.js";
+      document.head.appendChild(gc);
+    }
+  }
+
+  function loadLiveGitHubStats() {
+    if (!isConfigured) return;
+    fetch(`https://api.github.com/repos/${repoPath}`)
+      .then((r) => r.json())
+      .then((repo) => {
+        if (repo && typeof repo.stargazers_count === "number") {
+          document.getElementById("stat-stars").textContent = String(repo.stargazers_count);
+          document.getElementById("stat-issues").textContent = String(repo.open_issues_count || 0);
+        }
+      })
+      .catch(() => {});
+
+    fetch(`https://api.github.com/repos/${repoPath}/releases`)
+      .then((r) => r.json())
+      .then((releases) => {
+        if (!Array.isArray(releases) || releases.length === 0) return;
+        let totalDownloads = 0;
+        releases.forEach((rel) => {
+          (rel.assets || []).forEach((a) => { totalDownloads += Number(a.download_count || 0); });
+        });
+        document.getElementById("stat-dl-count").textContent = totalDownloads.toLocaleString();
+        const latest = releases[0];
+        const zipAsset = (latest.assets || []).find((a) => /\.zip$|\.exe$/i.test(a.name || ""));
+        if (zipAsset && zipAsset.browser_download_url) {
+          const mb = (Number(zipAsset.size || 0) / (1024 * 1024)).toFixed(1);
+          document.getElementById("ver-badge").textContent = latest.tag_name || cfg.APP_VERSION;
+          document.getElementById("stat-pkg-info").textContent = `${latest.tag_name} (${mb} MB)`;
+          if (!cfg.DOWNLOAD_URL) {
+            document.getElementById("btn-download").href = zipAsset.browser_download_url;
+            const navDl = document.getElementById("nav-download");
+            if (navDl) navDl.href = zipAsset.browser_download_url;
+          }
+        }
+      })
+      .catch(() => {});
   }
 
   function loadLeaderboard() {
@@ -447,6 +527,8 @@
   applyTheme(localStorage.getItem("km_theme") || "light");
   applyLang(curLang);
   initLinks();
+  initAnalytics();
+  loadLiveGitHubStats();
   loadLeaderboard();
   loadIssueFeed();
 })();

@@ -64,7 +64,7 @@ class I18nManager:
         self._listeners: List[Callable[[str], None]] = []
         self.missing_keys_logged: set[Tuple[str, str]] = set()
         self._load_all()
-        self.current_lang: str = "ko"
+        self.current_lang: str = "tr"
 
     def _load_all(self) -> None:
         self._catalogs.clear()

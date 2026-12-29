@@ -17,6 +17,12 @@ window.SITE_CONFIG = {
   GITHUB_SPONSORS_URL: "",  // e.g. "https://github.com/sponsors/yourhandle"
   BUYMEACOFFEE_URL: "",     // e.g. "https://buymeacoffee.com/yourhandle"
 
-  // 5. Optional Google AdSense client ID (once connected to a custom .com/.tr domain)
+  // 5. Visitor & Download Analytics (both 100% free!)
+  //    - Google Analytics 4: paste your Measurement ID (e.g. "G-XXXXXXXXXX")
+  //    - GoatCounter (super simple, no cookie banner): paste your site code (e.g. "sunq2744")
+  GA4_MEASUREMENT_ID: "",
+  GOATCOUNTER_CODE: "",
+
+  // 6. Optional Google AdSense client ID (once connected to a custom .com/.tr domain)
   ADSENSE_CLIENT_ID: "",
 };
