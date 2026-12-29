@@ -14,7 +14,7 @@ from database.db_manager import DatabaseManager
 
 
 DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
-    "ui_language": "tr",
+    "ui_language": "auto",
     "theme": "light",
     "physical_keyboard": "ansi",          # 'ansi' or 'iso'
     "input_mode": "internal_tr_q",        # 'internal_tr_q' or 'os_native'

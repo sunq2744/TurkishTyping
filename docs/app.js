@@ -285,7 +285,13 @@
     starter: "🌱 Başlangıç / Starter",
   };
 
-  let curLang = localStorage.getItem("km_lang") || "tr";
+  const detectBrowserLang = () => {
+    const nav = (navigator.language || "tr").toLowerCase();
+    if (nav.startsWith("ko")) return "ko";
+    if (nav.startsWith("en")) return "en";
+    return "tr";
+  };
+  let curLang = localStorage.getItem("km_lang") || detectBrowserLang();
   if (!I18N[curLang]) curLang = "tr";
   let curTierFilter = "all";
   let hofRows = [];
