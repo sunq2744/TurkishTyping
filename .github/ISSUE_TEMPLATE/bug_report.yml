@@ -1,0 +1,19 @@
+name: "🐛 Hata Bildirimi / Bug Report"
+description: "Uygulamada karşılaştığınız bir hatayı bildirin."
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: env
+    attributes:
+      label: "İşletim Sistemi & Klavye / OS & Keyboard"
+      placeholder: "Örn: Windows 11, Türkçe Q (ISO)"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Hata Detayı & Tekrarlama Adımları / Details"
+      placeholder: "Hangi ekranda, ne yaparken hata oluştu?"
+    validations:
+      required: true

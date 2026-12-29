@@ -1,0 +1,57 @@
+[
+  {
+    "rank": 1,
+    "nickname": "AnadoluKlavye",
+    "tier": "master",
+    "cpm": 428,
+    "wpm": 85.6,
+    "accuracy": 99.1,
+    "badges": 18,
+    "mode": "3dk Kör Yazım",
+    "date": "2026-12-28"
+  },
+  {
+    "rank": 2,
+    "nickname": "KatiplikPro",
+    "tier": "advanced",
+    "cpm": 342,
+    "wpm": 68.4,
+    "accuracy": 98.4,
+    "badges": 15,
+    "mode": "3dk Kör Yazım",
+    "date": "2026-12-27"
+  },
+  {
+    "rank": 3,
+    "nickname": "IstanbulFast",
+    "tier": "intermediate",
+    "cpm": 245,
+    "wpm": 49.0,
+    "accuracy": 97.9,
+    "badges": 11,
+    "mode": "1dk Kör Yazım",
+    "date": "2026-12-26"
+  },
+  {
+    "rank": 4,
+    "nickname": "SeulTurkce",
+    "tier": "beginner",
+    "cpm": 152,
+    "wpm": 30.4,
+    "accuracy": 97.6,
+    "badges": 8,
+    "mode": "1dk Kör Yazım",
+    "date": "2026-12-25"
+  },
+  {
+    "rank": 5,
+    "nickname": "YeniBaslayan",
+    "tier": "starter",
+    "cpm": 94,
+    "wpm": 18.8,
+    "accuracy": 96.8,
+    "badges": 5,
+    "mode": "1dk Kör Yazım",
+    "date": "2026-12-24"
+  }
+]

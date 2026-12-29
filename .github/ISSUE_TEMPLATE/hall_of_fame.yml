@@ -1,0 +1,38 @@
+name: "🏆 Onur Listesi Rekoru / Hall of Fame Record"
+description: "Kör yazım (Gizli Mod) sertifika sınavı rekorunuzu Onur Listesine gönderin."
+title: "[Hall of Fame] "
+labels: ["hall-of-fame"]
+body:
+  - type: input
+    id: nickname
+    attributes:
+      label: "Kullanıcı Adı / Nickname"
+      placeholder: "Örn: AnadoluKlavye"
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: "Seviye / Course Tier"
+      options:
+        - "👑 Master (400+ V/dk)"
+        - "🔥 İleri / Advanced (300+ V/dk)"
+        - "🌿 Orta / Intermediate (220+ V/dk)"
+        - "🍀 Temel / Beginner (130+ V/dk)"
+        - "🌱 Başlangıç / Starter (80+ V/dk)"
+    validations:
+      required: true
+  - type: input
+    id: score
+    attributes:
+      label: "Hız (V/dk · WPM) & Doğruluk (%) / Speed & Accuracy"
+      placeholder: "Örn: 342 V/dk (68.4 WPM), %98.4"
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: "Ekran Görüntüsü / Screenshot Proof"
+      description: "Sonuç ekranınızın görüntüsünü buraya sürükleyip bırakın."
+    validations:
+      required: true

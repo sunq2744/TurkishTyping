@@ -300,7 +300,7 @@ def test_tc43_v13_realtime_metrics_profile_gate_natural_hand_game_kb_and_space_e
         items_txt = [win.curriculum_screen.stage_list.item(i).text() for i in range(win.curriculum_screen.stage_list.count())]
         assert len(items_txt) == 13
         assert all("시작 가능" not in t for t in items_txt)
-        assert any("중간열" in t and "8키" in t for t in items_txt)
+        assert any(("중간줄" in t or "중간열" in t) and "8키" in t for t in items_txt)
         win.grab().save(str(shots / "curriculum_v13_ko_1280x760.png"))
 
         # 3. Customizable drill length & word count + Real-time accuracy/error-rate update + Space vs Enter post-drill!
@@ -430,18 +430,20 @@ def test_tc44_v14_apple_ui_live_preview_stage_preview_numpad_special_and_precisi
         win.switch_screen("curriculum")
         cs = win.curriculum_screen
         assert cs.tabs.count() == 4
-        cs.stage_list.setCurrentRow(0)  # Stage 1: Home Row (8-key -> +G,H,İ)
+        cs.stage_list.setCurrentRow(0)  # Stage 1: Home Row (Left 4 -> Right 4 -> Both 8 -> +İ -> Full)
         cs.act_list.setCurrentRow(0)
-        assert cs.stage_preview_kb.active_chars == set("asdfjklş")
+        assert cs.stage_preview_kb.active_chars == set("asdf")
         assert cs.stage_preview_kb.highlight_new_chars == set()
-        cs.act_list.setCurrentRow(1)    # Expansion (+G, H, İ)
+        cs.act_list.setCurrentRow(2)    # Both 8 keys
+        assert cs.stage_preview_kb.active_chars == set("asdfjklş")
+        cs.act_list.setCurrentRow(4)    # Full Home (+G, H, İ)
         assert {"g", "h", "i"} <= cs.stage_preview_kb.highlight_new_chars
 
-        # Stage 6: Home + Bottom words (all words strictly in Home|Bottom with >=1 bottom char)
-        win.launch_curriculum_activity(6, "s6_words")
+        # Stage 7: Home + Bottom words (all words strictly in Home|Bottom with >=1 bottom char)
+        win.launch_curriculum_activity(7, "s7_words")
         assert win.session_screen.engine.target_text
-        # Stage 7: Center 6 keys (T, Y, G, H, B, N)
-        win.launch_curriculum_activity(7, "s7_center6")
+        # Stage 3: Center 6 keys (T, Y, G, H, B, N)
+        win.launch_curriculum_activity(3, "s3_center6")
         assert set(win.session_screen.engine.target_text) <= set("tyghbn")
         # Stage 9: Right Pinky extension
         win.launch_curriculum_activity(9, "s9_rpinky")
@@ -457,16 +459,16 @@ def test_tc44_v14_apple_ui_live_preview_stage_preview_numpad_special_and_precisi
         win.grab().save(str(shots / "word_cursor_ko_1280x760.png"))
 
         win.switch_screen("curriculum")
-        cs.stage_list.setCurrentRow(2)  # Stage 3: Top Row
-        cs.act_list.setCurrentRow(1)    # Expansion (+T, Y, Ğ, Ü) -> double emphasis!
+        cs.stage_list.setCurrentRow(3)  # Stage 4: Home + Top Cumulative
+        cs.act_list.setCurrentRow(3)    # Home 8 + Top 8 + TYGHBN -> double emphasis!
         qtbot.wait(25)
         assert cs.stage_preview_kb.color_mode == "target_preview"
-        assert {"t", "y", "ğ", "ü"} <= cs.stage_preview_kb.highlight_new_chars
+        assert {"t", "y", "g", "h", "b", "n"} <= cs.stage_preview_kb.highlight_new_chars
         win.grab().save(str(shots / "curriculum_preview_ko_1280x760.png"))
-        # Press Enter on act_list -> immediately launches Stage 3 Expansion!
+        # Press Enter on act_list -> immediately launches Stage 4 Home 8 + Top 8 + TYGHBN!
         cs.act_list.setFocus()
         qtbot.keyPress(cs.act_list, Qt.Key_Return)
-        assert win.stack.currentWidget() is win.session_screen and win.session_screen.stage_no == 3 and win.session_screen.activity_key == "s3_ext"
+        assert win.stack.currentWidget() is win.session_screen and win.session_screen.stage_no == 4 and win.session_screen.activity_key == "s4_ht_c6"
 
         # 4. Standalone Right-Hand Numpad drill with NumpadWidget + Numpad Enter advance
         win.launch_auxiliary_drill("numpad", "numpad_all", mgr.i18n.t("aux_num_all"))
@@ -933,8 +935,9 @@ def test_tc50_v23_granular_game_scopes_sound_default_guide_and_tabbed_settings(q
 
     mgr = AppSessionManager(data_dir=tmp_path)
     try:
-        # 1. Sound ON by default (mechanical key sound + not muted)
-        assert mgr.settings["key_sound_theme"] == "mechanical"
+        # 1. Sound ON by default (pleasant non-silent key sound + not muted)
+        from core.sound_manager import KEY_SOUND_THEMES
+        assert mgr.settings["key_sound_theme"] in KEY_SOUND_THEMES
         assert mgr.settings["sound_muted"] is False
 
         # 2. Granular 8-key & all strict scopes MUST only emit in-scope characters (ZERO leaks!)

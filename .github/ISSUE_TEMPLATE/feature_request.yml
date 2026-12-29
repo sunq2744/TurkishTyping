@@ -1,0 +1,24 @@
+name: "💡 Özellik Önerisi / Feature Suggestion"
+description: "Yeni özellik, ses veya müfredat önerisi paylaşın."
+title: "[Suggestion] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: "Kategori / Category"
+      options:
+        - "Müfredat / Curriculum"
+        - "Sesler / Sounds"
+        - "Arayüz / UI"
+        - "Oyunlar / Games"
+        - "Diğer / Other"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Öneri Detayı / Description"
+      placeholder: "Bu özellik nasıl çalışmalı ve ne fayda sağlar?"
+    validations:
+      required: true

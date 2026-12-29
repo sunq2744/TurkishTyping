@@ -491,7 +491,24 @@ class LessonGenerator:
             return GeneratedLesson(
                 ok=True, target_text=" ".join(chosen), words=chosen, active_chars=set("".join(chosen)), is_key_drill=False
             )
-        # prec_pinky_warmup
+        if sub_kind == "prec_left_pinky_warmup":
+            left_outer = ["q", "a", "z", "w", "s", "x", "e", "d", "c"]
+            seq_lp: List[str] = []
+            while len(seq_lp) < item_count:
+                ch = self.rng.choice(left_outer)
+                if not seq_lp or seq_lp[-1] != ch:
+                    seq_lp.append(ch)
+            return GeneratedLesson(ok=True, target_text="".join(seq_lp), words=seq_lp, active_chars=set(left_outer), is_key_drill=True)
+        if sub_kind == "prec_opposite_shift":
+            # Opposite-hand Shift habit: alternate left-hand capitals (Right Shift) & right-hand capitals (Left Shift)
+            left_caps = ["A", "S", "D", "F", "Q", "W", "E", "R", "T", "G", "Z", "C"]
+            right_caps = ["J", "K", "L", "Ş", "İ", "U", "I", "O", "P", "Ğ", "Ü", "M", "Ö", "Ç"]
+            seq_sh: List[str] = []
+            for i in range(item_count):
+                pool_c = left_caps if (i % 2 == 0) else right_caps
+                seq_sh.append(self.rng.choice(pool_c))
+            return GeneratedLesson(ok=True, target_text="".join(seq_sh), words=seq_sh, active_chars=set(seq_sh), is_key_drill=True)
+        # prec_pinky_warmup (Right Pinky & Ring)
         chars = ["p", "ğ", "ü", "ş", "i", ",", ".", "l", "ç", "o"]
         seq = self._balanced_no_repeat(chars, item_count)
         return GeneratedLesson(ok=True, target_text="".join(seq), words=seq, active_chars=set(chars), is_key_drill=True)

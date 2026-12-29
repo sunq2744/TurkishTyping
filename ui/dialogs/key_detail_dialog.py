@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QDialog,
@@ -475,6 +476,11 @@ class KeyboardSetupWizardDialog(QDialog):
         self._go_to_step(0)
         self.setFocus()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.activateWindow()
+        self.setFocus(Qt.ActiveWindowFocusReason)
+
     def retranslate_ui(self) -> None:
         t = self.app_mgr.i18n.t
         self.setWindowTitle(t("wiz_title"))
@@ -607,18 +613,50 @@ class KeyboardSetupWizardDialog(QDialog):
             self._refresh_step_ui()
         self.setFocus()
 
+    @staticmethod
+    def _detect_shift_side(sc: int, vk: int) -> Optional[str]:
+        """Reliably distinguish Left vs Right Shift across Windows USB/Bluetooth/IME and Linux."""
+        # 1. Explicit virtual keys (Windows VK_LSHIFT/VK_RSHIFT, X11 XK_Shift_L/R)
+        if vk in (0xA0, 0xFFE1):
+            return "left"
+        if vk in (0xA1, 0xFFE2):
+            return "right"
+
+        # 2. Windows hardware key state check (handles Bluetooth/IME/extended scan codes cleanly)
+        if os.name == "nt":
+            try:
+                import ctypes
+                user32 = ctypes.windll.user32
+                l_down = bool(user32.GetAsyncKeyState(0xA0) & 0x8000)
+                r_down = bool(user32.GetAsyncKeyState(0xA1) & 0x8000)
+                if r_down and not l_down:
+                    return "right"
+                if l_down and not r_down:
+                    return "left"
+            except Exception:
+                pass
+
+        # 3. Scan code fallback (Windows low byte 0x2A/0x36 handles 0x136/0xE036 too; Linux evdev 50/62)
+        sc_low = sc & 0xFF
+        if sc in (0x2A, 50) or sc_low == 0x2A:
+            return "left"
+        if sc in (0x36, 0x136, 62) or sc_low == 0x36:
+            return "right"
+        return None
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         sc = int(event.nativeScanCode())
+        sc_low = sc & 0xFF
         vk = int(event.nativeVirtualKey())
         txt = event.text()
         t = self.app_mgr.i18n.t
 
-        # Step 1 (or any step): Left Shift (Win 0x2A/0xA0, Linux X11/Wayland 50/0xFFE1)
-        # vs Right Shift (Win 0x36/0x136/0xA1, Linux X11/Wayland 62/0xFFE2)
+        # Step 1 (or any step): Left Shift vs Right Shift detection
         if event.key() == Qt.Key_Shift:
-            if sc in (0x2A, 50) or vk in (0xA0, 0xFFE1):
+            side = self._detect_shift_side(sc, vk)
+            if side == "left":
                 self.lshift_ok = True
-            elif sc in (0x36, 0x136, 62) or vk in (0xA1, 0xFFE2):
+            elif side == "right":
                 self.rshift_ok = True
             else:
                 if not self.lshift_ok:
@@ -631,23 +669,33 @@ class KeyboardSetupWizardDialog(QDialog):
                 QTimer.singleShot(350, lambda: self._go_to_step(1) if self._step_idx == 0 else None)
             return
 
-        # Step 2: ISO Extra Key between Left Shift and Z (Win 0x56/0xE2, Linux X11/Wayland 94/0x5E)
-        if sc in (0x56, 0x5E) or vk == 0xE2 or txt in ("<", ">", "|"):
+        # Step 2: ISO Extra Key between Left Shift and Z (Win 0x56/0x73/0xE2, Linux X11/Wayland 94/0x5E)
+        if sc in (0x56, 0x5E) or sc_low in (0x56, 0x73) or vk in (0xE2, 0xC1) or txt in ("<", ">", "|"):
             self._set_physical_choice("iso", auto_next=(self._step_idx == 1))
             return
 
-        # Step 3: Turkish key verification (';' vs 'ş', '[' vs 'ğ', ',' vs 'ö')
+        # Step 2: If user presses the key to the left of Right Shift (sc 0x35, '/' or '.') or Z on ANSI
+        if self._step_idx == 1 and (sc_low == 0x35 or vk == 0xBF):
+            self._set_physical_choice("ansi", auto_next=True)
+            return
+
+        # Step 3: Turkish key verification (';' vs 'ş', '[' vs 'ğ', ',' vs 'ö', '/' vs '.' left of Right Shift)
         if txt in ("ş", "Ş", "ğ", "Ğ", "ı", "İ", "ö", "Ö", "ç", "Ç", "ü", "Ü"):
             self._set_imode_choice("os_native", auto_next=(self._step_idx == 2))
             return
-        if txt in (";", ":", "[", "{", "'", "\"", ",", "/"):
+        if (sc_low == 0x35 or vk == 0xBF) and txt == ".":
+            self._set_imode_choice("os_native", auto_next=(self._step_idx == 2))
+            return
+        if txt in (";", ":", "[", "{", "'", "\"", ",", "/", "?") or (sc_low == 0x27 and txt not in ("ş", "Ş")):
             self._set_imode_choice("internal_tr_q", auto_next=(self._step_idx == 2))
             return
 
-        # Never silently swallow other keys — show live feedback on Step 2/3 so user knows wizard is listening!
+        # Never silently swallow other keys — show live feedback on Steps 1, 2, and 3!
         if txt.strip():
             if self._step_idx == 0:
                 self.p1_live_lbl.setText(t("wiz_other_key_shift", key=txt))
+            elif self._step_idx == 1:
+                self.p2_live_lbl.setText(f"[{txt}] — {t('wiz_btn_ansi')} / {t('wiz_btn_iso')}")
             elif self._step_idx == 2:
                 self.detect_feedback_lbl.setText(t("wiz_other_key_semi", key=txt))
             return

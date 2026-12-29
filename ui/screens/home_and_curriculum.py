@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QButtonGroup,
     QCheckBox,
     QFrame,
     QGridLayout,
@@ -23,7 +24,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.curriculum_engine import CurriculumStage
+from core.curriculum_engine import (
+    COURSE_TIER_ORDER,
+    COURSE_TIERS,
+    CurriculumStage,
+    get_course_tier,
+)
 from core.session_manager import AppSessionManager
 from core.turkish_text import (
     ALL_TR_Q_LETTERS,
@@ -290,9 +296,6 @@ class CurriculumScreen(QWidget):
         self._opt_syncing = False
         opt_card = QFrame()
         opt_card.setObjectName("Card")
-        opt_row = QHBoxLayout(opt_card)
-        opt_row.setContentsMargins(12, 6, 12, 6)
-        opt_row.setSpacing(10)
 
         self.lbl_c_drill = QLabel()
         self.curr_drill_spin = QSpinBox()
@@ -315,6 +318,34 @@ class CurriculumScreen(QWidget):
         self.curr_chk_spd95 = QCheckBox()
         self.curr_chk_spd95.toggled.connect(self._on_curr_opt_changed)
 
+        opt_col = QVBoxLayout(opt_card)
+        opt_col.setContentsMargins(12, 8, 12, 8)
+        opt_col.setSpacing(6)
+        tier_row = QHBoxLayout()
+        tier_row.setSpacing(6)
+        self.lbl_tier_hdr = QLabel()
+        self.lbl_tier_hdr.setStyleSheet("font-weight: 700; font-size: 12px;")
+        tier_row.addWidget(self.lbl_tier_hdr)
+        self.tier_group = QButtonGroup(self)
+        self.tier_group.setExclusive(True)
+        self.tier_btns: dict[str, QPushButton] = {}
+        for tcode in COURSE_TIER_ORDER:
+            tb = QPushButton()
+            tb.setCheckable(True)
+            tb.setStyleSheet("padding: 4px 10px; font-size: 12px; font-weight: 600;")
+            tb.clicked.connect(lambda _c=False, tc=tcode: self._on_tier_selected(tc))
+            self.tier_btns[tcode] = tb
+            self.tier_group.addButton(tb)
+            tier_row.addWidget(tb)
+        tier_row.addStretch(1)
+        self.lbl_account_badges = QLabel()
+        self.lbl_account_badges.setStyleSheet("font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px;")
+        tier_row.addWidget(self.lbl_account_badges)
+        opt_col.addLayout(tier_row)
+
+        opt_row = QHBoxLayout()
+        opt_row.setContentsMargins(0, 0, 0, 0)
+        opt_row.setSpacing(10)
         opt_row.addWidget(self.lbl_c_drill)
         opt_row.addWidget(self.curr_drill_spin)
         opt_row.addWidget(self.lbl_c_word)
@@ -323,6 +354,7 @@ class CurriculumScreen(QWidget):
         opt_row.addWidget(self.curr_weak_spin)
         opt_row.addWidget(self.curr_chk_spd95)
         opt_row.addStretch(1)
+        opt_col.addLayout(opt_row)
         outer.addWidget(opt_card)
 
         self.tabs = QTabWidget()
@@ -371,9 +403,20 @@ class CurriculumScreen(QWidget):
         self.r_stats = QLabel()
         self.r_stats.setWordWrap(True)
         self.r_stats.setStyleSheet("font-weight: 600;")
+        # High-Visibility Goal vs My Record Card
+        self.goal_banner_card = QFrame()
+        self.goal_banner_card.setObjectName("GoalBannerCard")
+        gb_lay = QVBoxLayout(self.goal_banner_card)
+        gb_lay.setContentsMargins(12, 8, 12, 8)
+        gb_lay.setSpacing(4)
         self.r_criteria = QLabel()
         self.r_criteria.setWordWrap(True)
-        self.r_criteria.setStyleSheet("font-size: 12px;")
+        self.r_criteria.setStyleSheet("font-size: 13px; font-weight: 700;")
+        self.r_my_reach_lbl = QLabel()
+        self.r_my_reach_lbl.setWordWrap(True)
+        self.r_my_reach_lbl.setStyleSheet("font-size: 12px; font-weight: 600;")
+        gb_lay.addWidget(self.r_criteria)
+        gb_lay.addWidget(self.r_my_reach_lbl)
 
         # Stage Target-Key Preview Keyboard (uniform accent color, NO accuracy heatmap)
         self.lbl_target_keys = QLabel()
@@ -386,6 +429,9 @@ class CurriculumScreen(QWidget):
             show_finger_guide=False,
             dashboard_full_active=False,
         )
+        self.act_info_lbl = QLabel()
+        self.act_info_lbl.setWordWrap(True)
+        self.act_info_lbl.setStyleSheet("font-size: 12px; padding: 2px 4px;")
 
         # Selectable Activity List: selecting an activity updates stage_preview_kb live!
         # Pressing Enter / Space / Double-Click or clicking btn_start_act launches it.
@@ -404,9 +450,10 @@ class CurriculumScreen(QWidget):
         r_layout.addWidget(self.r_title)
         r_layout.addWidget(self.r_desc)
         r_layout.addWidget(self.r_stats)
-        r_layout.addWidget(self.r_criteria)
+        r_layout.addWidget(self.goal_banner_card)
         r_layout.addWidget(self.lbl_target_keys)
         r_layout.addWidget(self.stage_preview_kb)
+        r_layout.addWidget(self.act_info_lbl)
         r_layout.addSpacing(4)
         r_layout.addWidget(self.act_list, 1)
         r_layout.addWidget(self.btn_start_act)
@@ -434,7 +481,9 @@ class CurriculumScreen(QWidget):
             ("prec_confusions", "aux_prec_conf"),
             ("prec_suffixes", "aux_prec_suffix"),
             ("prec_reach_return", "aux_prec_reach"),
+            ("prec_left_pinky_warmup", "aux_prec_lpinky"),
             ("prec_pinky_warmup", "aux_prec_pinky"),
+            ("prec_opposite_shift", "aux_prec_shift"),
         ]:
             b = QPushButton()
             b.setMinimumHeight(40)
@@ -530,24 +579,6 @@ class CurriculumScreen(QWidget):
 
         self.refresh()
 
-    @staticmethod
-    def _stage_target_chars(stage: CurriculumStage) -> set[str]:
-        if stage.stage_no == 1:
-            return {"f", "j", "d", "k", "s", "l", "a", "ş"}
-        if stage.stage_no in (2, 3):
-            return set(HOME_ROW_CHARS)
-        if stage.stage_no in (4, 5):
-            return set(TOP_ROW_CHARS)
-        if stage.stage_no == 6:
-            return set(HOME_ROW_CHARS | TOP_ROW_CHARS)
-        if stage.stage_no in (7, 8):
-            return set(BOTTOM_ROW_CHARS)
-        if stage.stage_no == 10:
-            return set(TURKISH_UNIQUE_CHARS)
-        if stage.stage_no == 11:
-            return set("1234567890*-.,\"'")
-        return set(ALL_TR_Q_LETTERS)
-
     def resizeEvent(self, event: QResizeEvent) -> None:
         self.split_layout.setDirection(
             QBoxLayout.TopToBottom if event.size().width() < 760 else QBoxLayout.LeftToRight
@@ -609,6 +640,10 @@ class CurriculumScreen(QWidget):
                 return
         super().keyPressEvent(event)
 
+    def _on_tier_selected(self, tier_code: str) -> None:
+        self.app_mgr.update_settings({"course_tier": tier_code})
+        self.refresh()
+
     def _on_curr_opt_changed(self) -> None:
         if self._opt_syncing:
             return
@@ -667,36 +702,64 @@ class CurriculumScreen(QWidget):
             b.setText(f"▶ {t(ik)}")
 
         self.l_hdr.setText(t("curr_header"))
+        tier = get_course_tier(s.get("course_tier", "starter"))
+        self.lbl_tier_hdr.setText(t("lbl_course_tier"))
+        for tc in COURSE_TIER_ORDER:
+            sp = COURSE_TIERS[tc]
+            b = self.tier_btns[tc]
+            b.setText(f"{sp.icon} {t(sp.i18n_name)} ({int(sp.blind_min_cpm)}{t('unit_cpm_short')})")
+            b.blockSignals(True)
+            b.setChecked(tc == tier.code)
+            b.blockSignals(False)
+
+        achs = self.app_mgr.repo.list_achievements(self.app_mgr.profile_id)
+        earned_tiers = list(s.get("earned_tier_titles") or [])
+        top_title_code = earned_tiers[-1] if earned_tiers else tier.code
+        top_sp = get_course_tier(top_title_code)
+        self.lbl_account_badges.setText(
+            f"{top_sp.icon} {t(top_sp.i18n_name)}  ·  🏅 {len(achs)}"
+        )
+        is_dark = theme == "dark"
+        self.goal_banner_card.setStyleSheet(
+            f"QFrame#GoalBannerCard {{ background-color: {'#1E293B' if is_dark else '#EFF6FF'}; "
+            f"border: 1.5px solid {'#3B82F6' if is_dark else '#93C5FD'}; border-radius: 10px; }}"
+        )
+
         prog_map = self.app_mgr.repo.get_stage_progress_map(self.app_mgr.profile_id)
+        medals_map = s.get("activity_medals") or {}
         prev_row = self.stage_list.currentRow()
         cur_stage = int(self.app_mgr.active_profile.get("current_stage", 1))
 
-        total_stages = len(self.app_mgr.curriculum.stages)
-        grad_count = sum(1 for st in self.app_mgr.curriculum.stages if prog_map.get(st.stage_no, {}).get("graduated"))
-        pct = int(round((grad_count / max(1, total_stages)) * 100))
-        self.course_prog_lbl.setText(t("curr_overall_prog_fmt", done=grad_count, total=total_stages, pct=pct))
-        self.course_prog_bar.setRange(0, total_stages)
+        mandatory_stages = [st for st in self.app_mgr.curriculum.stages if not st.is_bonus]
+        total_mandatory = len(mandatory_stages)
+        grad_count = sum(1 for st in mandatory_stages if self.app_mgr.curriculum.is_stage_cleared(st.stage_no, medals_map))
+        pct = int(round((grad_count / max(1, total_mandatory)) * 100))
+        self.course_prog_lbl.setText(t("curr_overall_prog_fmt", done=grad_count, total=total_mandatory, pct=pct))
+        self.course_prog_bar.setRange(0, total_mandatory)
         self.course_prog_bar.setValue(grad_count)
         self.btn_start_act.setText(f"▶ {t('btn_start_selected_act')}")
 
         self.stage_list.blockSignals(True)
         self.stage_list.clear()
         for st in self.app_mgr.curriculum.stages:
-            p = prog_map.get(st.stage_no)
-            tot_acts = len(st.activities)
-            done_n = len(p.get("completed_activities", [])) if p else 0
-            if p and p.get("graduated"):
-                line = f"★ {t(st.title_i18n)}   [{t('stage_badge_grad')} · {done_n}/{tot_acts}]"
-            elif p or st.stage_no == cur_stage:
-                tag = t("stage_badge_inprog") if p else t("stage_badge_current")
-                line = f"▶ {t(st.title_i18n)}   [{tag} · {done_n}/{tot_acts}]"
+            gold_n, silver_n, req_tot = self.app_mgr.curriculum.get_stage_medal_counts(st.stage_no, medals_map)
+            cleared = self.app_mgr.curriculum.is_stage_cleared(st.stage_no, medals_map)
+            unlocked = self.app_mgr.curriculum.is_stage_unlocked(st.stage_no, medals_map)
+            if st.is_bonus:
+                line = f"⭐ {t(st.title_i18n)}   [{t('stage_badge_bonus')} · 🥇{gold_n}/{req_tot}]"
+            elif cleared:
+                line = f"🥇 {t(st.title_i18n)}   [{t('stage_badge_grad')} · {gold_n}/{req_tot}]"
+            elif unlocked:
+                prefix = "▶ " if st.stage_no == cur_stage else "🔓 "
+                line = f"{prefix}{t(st.title_i18n)}   [🥇{gold_n}/{req_tot} · 🥈{silver_n}]"
             else:
-                line = f"   {t(st.title_i18n)}   ({done_n}/{tot_acts})"
+                line = f"🔒 {t(st.title_i18n)}   [🥇{gold_n}/{req_tot}]"
             item = QListWidgetItem(line)
             item.setData(Qt.UserRole, st.stage_no)
             self.stage_list.addItem(item)
         self.stage_list.blockSignals(False)
 
+        total_stages = len(self.app_mgr.curriculum.stages)
         target_row = prev_row if 0 <= prev_row < total_stages else max(0, min(total_stages - 1, cur_stage - 1))
         self.stage_list.setCurrentRow(target_row)
         self._on_stage_selected(target_row)
@@ -705,30 +768,56 @@ class CurriculumScreen(QWidget):
         if row < 0 or row >= len(self.app_mgr.curriculum.stages):
             return
         t = self.app_mgr.i18n.t
+        s = self.app_mgr.settings
         stage: CurriculumStage = self.app_mgr.curriculum.stages[row]
         prog = self.app_mgr.repo.get_stage_progress_map(self.app_mgr.profile_id).get(stage.stage_no)
+        medals_map = s.get("activity_medals") or {}
+        tier = get_course_tier(s.get("course_tier", "starter"))
 
         self.r_title.setText(t(stage.title_i18n))
         self.r_desc.setText(t(stage.desc_i18n))
-        req_acc = int(float(self.app_mgr.settings.get("graduation_accuracy", 98.0)))
-        req_streak = int(self.app_mgr.settings.get("graduation_streak", 3))
-        tot_acts = len(stage.activities)
+        gold_n, silver_n, req_tot = self.app_mgr.curriculum.get_stage_medal_counts(stage.stage_no, medals_map)
+        unlocked = self.app_mgr.curriculum.is_stage_unlocked(stage.stage_no, medals_map)
         if prog:
-            done_acts = set(prog.get("completed_activities", []))
-            status_txt = f"{t('stage_badge_grad') if prog['graduated'] else t('stage_badge_inprog')} ({len(done_acts)}/{tot_acts})"
+            status_txt = f"🥇 {gold_n}/{req_tot} · 🥈 {silver_n}"
             self.r_stats.setText(
                 t("stage_stats_fmt", wpm=f"{prog['best_wpm']:.1f}", acc=f"{prog['best_accuracy']:.2f}", status=status_txt)
             )
         else:
-            done_acts = set()
             self.r_stats.setText(t("stage_stats_empty"))
-        self.r_criteria.setText(t("stage_grad_criteria_fmt", acc=req_acc, streak=req_streak))
+
+        if stage.is_bonus:
+            self.r_criteria.setText(
+                t("stage_goal_bonus_fmt", cpm=int(tier.bonus_min_cpm), acc=f"{tier.bonus_min_acc:.0f}")
+            )
+        else:
+            vis_cpm_txt = f" · {int(tier.visual_min_cpm)}{t('unit_cpm_short')}" if tier.visual_min_cpm > 0 else ""
+            self.r_criteria.setText(
+                t(
+                    "stage_goal_tier_fmt",
+                    tier=f"{tier.icon} {t(tier.i18n_name)}",
+                    v_acc=f"{tier.visual_min_acc:.0f}",
+                    v_cpm=vis_cpm_txt,
+                    b_cpm=int(tier.blind_min_cpm),
+                    b_acc=f"{tier.blind_min_acc:g}",
+                    wk_acc=f"{tier.weak_key_min_acc:.0f}",
+                )
+            )
+        if not unlocked:
+            self.r_my_reach_lbl.setText(t("stage_locked_hint_fmt", gold=gold_n, total=req_tot))
+        else:
+            self.r_my_reach_lbl.setText(t("stage_medal_progress_fmt", gold=gold_n, silver=silver_n, total=req_tot))
 
         self.act_list.blockSignals(True)
         self.act_list.clear()
         for idx, act in enumerate(stage.activities, start=1):
-            mark = "✓ " if act.key in done_acts else f"{idx}. "
-            it = QListWidgetItem(f"{mark}{t(act.title_i18n)}")
+            rec = medals_map.get(f"{stage.stage_no}:{act.key}") or {}
+            m = rec.get("medal", "none")
+            m_icon = "🥇 " if m == "gold" else ("🥈 " if m == "silver" else ("🎮 " if act.kind == "game" else "⬜ "))
+            best_str = ""
+            if rec.get("best_cpm", 0) > 0:
+                best_str = f"   ({int(round(rec['best_cpm']))}{t('unit_cpm_short')} · {rec.get('best_acc', 0):.1f}%)"
+            it = QListWidgetItem(f"{m_icon}{idx}. {t(act.title_i18n)}{best_str}")
             it.setData(Qt.UserRole, act.key)
             self.act_list.addItem(it)
         self.act_list.blockSignals(False)
@@ -743,11 +832,52 @@ class CurriculumScreen(QWidget):
         stage = self.app_mgr.curriculum.stages[s_row]
         if act_row < 0 or act_row >= len(stage.activities):
             return
+        t = self.app_mgr.i18n.t
         act = stage.activities[act_row]
-        target_chars = set(act.target_chars) if act.target_chars else set(ALL_TR_Q_LETTERS)
+        is_word_stage = stage.stage_no in (2, 5, 7, 8, 9)
+
+        # Single Source of Truth: derive exact active chars from the real scope used by LessonGenerator!
+        if act.kind in ("key_drill", "adjacent", "alternating", "combo", "shift_upper", "center_triplets"):
+            scope_list = self.app_mgr.kb_engine.get_scope_chars(act.scope)
+            target_chars = set(scope_list)
+        elif act.kind in ("words", "weak_review", "test", "game") and is_word_stage:
+            if act.scope == "turkish_special":
+                target_chars = set(ALL_TR_Q_LETTERS)
+            else:
+                target_chars = set(self.app_mgr.kb_engine.get_scope_chars(act.scope))
+        else:
+            target_chars = set(act.target_chars) if act.target_chars else set(ALL_TR_Q_LETTERS)
+
         new_chars = set(act.new_chars) if act.new_chars else set()
         self.stage_preview_kb.set_state(
             active_chars=target_chars,
             highlight_new_chars=new_chars,
             char_stats_map={},
         )
+
+        # Build transparent live Activity Info summary (exact keys + real word count/samples + blind phase)
+        eff_blind = self.app_mgr.curriculum.resolve_effective_blind_level(
+            stage, self.app_mgr.settings, activity_key=act.key
+        )
+        phase_badge = t("act_phase_blind_badge") if eff_blind >= 4 else t("act_phase_visual_badge")
+        ordered_keys = " ".join(c.upper() if c.isalpha() else c for c in self.app_mgr.kb_engine.get_scope_chars(act.scope))
+        if len(ordered_keys) > 64:
+            ordered_keys = ordered_keys[:61] + "..."
+
+        if (act.kind in ("words", "weak_review") or (act.kind == "test" and is_word_stage)) and stage.stage_no <= 9:
+            pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
+            matched = self.app_mgr.lesson_gen.filter_words(
+                words_pool=pool,
+                scope=act.scope,
+                length_filter=act.length_filter if act.kind == "words" else "mixed",
+                bottom_min_ratio=float(self.app_mgr.settings.get("bottom_row_min_ratio", 0.50)),
+            )
+            sample_words = ", ".join(w["word"] for w in matched[:4]) if matched else "-"
+            self.act_info_lbl.setText(
+                f"{phase_badge}  |  {t('act_info_words_fmt', count=len(matched), samples=sample_words)}"
+            )
+        else:
+            key_cnt = len(target_chars)
+            self.act_info_lbl.setText(
+                f"{phase_badge}  |  {t('act_info_keys_fmt', count=key_cnt, keys=ordered_keys)}"
+            )

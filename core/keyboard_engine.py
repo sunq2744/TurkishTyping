@@ -113,26 +113,80 @@ class KeyboardEngine:
         bottom = list(self.rows_meta["bottom"])
         numbers = list(self.rows_meta["number"])
 
+        if scope == "home_left4":
+            return ["a", "s", "d", "f"]
+        if scope == "home_right4":
+            return ["j", "k", "l", "ş"]
         if scope == "home_base8":
             return ["a", "s", "d", "f", "j", "k", "l", "ş"]
+        if scope == "home_center2":
+            return ["g", "h"]
+        if scope == "home_rpinky2":
+            return ["ş", "i"]
         if scope == "home":
             return home
+        if scope == "center_left3":
+            return ["t", "g", "b"]
+        if scope == "center_right3":
+            return ["y", "h", "n"]
+        if scope == "center_reach":
+            return ["t", "y", "g", "h", "b", "n"]
+        if scope == "center_home_return":
+            return ["f", "j", "t", "y", "g", "h", "b", "n"]
+        if scope == "top_left4":
+            return ["q", "w", "e", "r"]
+        if scope == "top_right4":
+            return ["u", "ı", "o", "p"]
         if scope == "top_base8":
             return ["q", "w", "e", "r", "u", "ı", "o", "p"]
+        if scope == "top_center2":
+            return ["t", "y"]
+        if scope == "top_rpinky2":
+            return ["ğ", "ü"]
         if scope == "top":
             return top
+        if scope == "home_top_left8":
+            return ["a", "s", "d", "f", "q", "w", "e", "r"]
+        if scope == "home_top_right8":
+            return ["j", "k", "l", "ş", "u", "ı", "o", "p"]
+        if scope == "home_top_base16":
+            return ["a", "s", "d", "f", "j", "k", "l", "ş", "q", "w", "e", "r", "u", "ı", "o", "p"]
+        if scope == "home_top_base16_c6":
+            return [
+                "a", "s", "d", "f", "j", "k", "l", "ş",
+                "q", "w", "e", "r", "u", "ı", "o", "p",
+                "t", "y", "g", "h", "b", "n",
+            ]
+        if scope == "bottom_left4":
+            return ["z", "x", "c", "v"]
+        if scope == "bottom_right4":
+            return ["m", "ö", "ç", "."]
         if scope == "bottom_base8":
             return ["z", "x", "c", "v", "m", "ö", "ç", "."]
+        if scope == "bottom_center2":
+            return ["b", "n"]
         if scope == "bottom":
             return bottom
+        if scope == "home_bot_left8":
+            return ["a", "s", "d", "f", "z", "x", "c", "v"]
+        if scope == "home_bot_right8":
+            return ["j", "k", "l", "ş", "m", "ö", "ç", "."]
+        if scope == "home_bot_base16":
+            return ["a", "s", "d", "f", "j", "k", "l", "ş", "z", "x", "c", "v", "m", "ö", "ç", "."]
+        if scope == "home_bot_base16_c6":
+            return [
+                "a", "s", "d", "f", "j", "k", "l", "ş",
+                "z", "x", "c", "v", "m", "ö", "ç", ".",
+                "t", "y", "g", "h", "b", "n",
+            ]
         if scope == "home_top":
             return home + top
         if scope == "home_bottom":
             return home + bottom
-        if scope == "center_reach":
-            return ["t", "y", "g", "h", "b", "n"]
         if scope == "right_pinky_ext":
             return ["p", "ğ", "ü", "ş", "i", ",", "."]
+        if scope == "tr_pairs":
+            return ["i", "ı", "o", "ö", "u", "ü", "c", "ç", "s", "ş", "g", "ğ"]
         if scope == "all_letters" or scope == "full":
             return home + top + bottom
         if scope == "turkish_special":

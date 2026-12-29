@@ -598,17 +598,149 @@ class SettingsScreen(QWidget):
         self.goal_spin.setRange(5, 120)
         self.goal_spin.valueChanged.connect(self._on_goal_changed)
 
+        self.lbl_course_tier = QLabel()
+        self.course_tier_combo = make_adaptive_combo(self, 20)
+        self._tier_items = [
+            ("tier_starter", "starter"),
+            ("tier_beginner", "beginner"),
+            ("tier_intermediate", "intermediate"),
+            ("tier_advanced", "advanced"),
+            ("tier_master", "master"),
+        ]
+        for _, tcode in self._tier_items:
+            self.course_tier_combo.addItem("", tcode)
+        self.course_tier_combo.currentIndexChanged.connect(self._apply_changes)
+
+        self.lbl_custom_cpm = QLabel()
+        self.custom_cpm_spin = QSpinBox()
+        self.custom_cpm_spin.setRange(0, 600)
+        self.custom_cpm_spin.setSingleStep(10)
+        self.custom_cpm_spin.valueChanged.connect(self._apply_changes)
+
         self.lbl_weak = QLabel()
         self.weak_ratio_spin = QSpinBox()
         self.weak_ratio_spin.setRange(20, 85)
         self.weak_ratio_spin.valueChanged.connect(self._apply_changes)
 
         self.lbl_snd = QLabel()
-        self.key_snd_combo = make_adaptive_combo(self, 12)
-        self._snd_items = [("snd_silent", "silent"), ("snd_mech", "mechanical"), ("snd_type", "typewriter"), ("snd_elec", "electronic")]
+        self.key_snd_combo = make_adaptive_combo(self, 22)
+        self._snd_items = [
+            ("snd_silent", "silent"),
+            ("snd_clack", "clack_abs"),
+            ("snd_stone", "stone_pebble"),
+            ("snd_creamy", "creamy_pom"),
+            ("snd_marbly", "marbly_tile"),
+            ("snd_mahjong", "mahjong_tile"),
+            ("snd_raindrop", "raindrop_tap"),
+            ("snd_thock", "thock_lubed"),
+            ("snd_topre", "topre_electro"),
+            ("snd_panda", "holy_panda"),
+            ("snd_brown", "brown_tactile"),
+            ("snd_red", "red_linear"),
+            ("snd_mech", "mechanical"),
+            ("snd_milk", "milk_linear"),
+            ("snd_jade", "jade_stone"),
+            ("snd_ceramic", "ceramic_keycap"),
+            ("snd_bamboo", "bamboo_clack"),
+            ("snd_wood", "wood_block"),
+            ("snd_walnut", "walnut_tap"),
+            ("snd_baduk", "baduk_stone"),
+            ("snd_water", "water_drop"),
+            ("snd_marimba", "marimba_tap"),
+            ("snd_kalimba", "kalimba_pluck"),
+            ("snd_xylo", "xylophone_tick"),
+            ("snd_musicbox", "music_box"),
+            ("snd_glass", "glass_clink"),
+            ("snd_type", "typewriter"),
+            ("snd_scissor", "laptop_scissor"),
+            ("snd_bubble", "pop_bubble"),
+            ("snd_castanet", "finger_snap"),
+            ("snd_dewchime", "soft_rain_chime"),
+        ]
         for _, code in self._snd_items:
             self.key_snd_combo.addItem("", code)
-        self.key_snd_combo.currentIndexChanged.connect(self._apply_changes)
+        self.key_snd_combo.currentIndexChanged.connect(self._on_key_sound_theme_changed)
+
+        self.lbl_err_snd = QLabel()
+        self.err_snd_combo = make_adaptive_combo(self, 22)
+        self._err_snd_items = [
+            ("snd_silent", "silent"),
+            ("err_snd_marimba", "marimba_dip"),
+            ("err_snd_xylo", "xylophone_soft"),
+            ("err_snd_kalimba", "kalimba_drop"),
+            ("err_snd_celesta", "celesta_chime"),
+            ("err_snd_glock", "glockenspiel"),
+            ("err_snd_musicbox", "music_box_dip"),
+            ("err_snd_bell", "bell"),
+            ("err_snd_crystal", "crystal_bell"),
+            ("err_snd_windchime", "wind_chime"),
+            ("err_snd_bowl", "singing_bowl"),
+            ("err_snd_handpan", "handpan_tap"),
+            ("err_snd_harp", "harp_pluck"),
+            ("err_snd_pizz", "pizzicato"),
+            ("err_snd_piano", "piano_soft"),
+            ("err_snd_rhodes", "rhodes_warm"),
+            ("err_snd_vibe", "vibraphone"),
+            ("err_snd_plop", "water_plop"),
+            ("err_snd_bubbledip", "bubble_dip"),
+            ("err_snd_bamboo", "bamboo_double"),
+            ("err_snd_wood", "wood_clack"),
+            ("err_snd_knock", "double_knock"),
+            ("err_snd_pebble", "pebble_double"),
+            ("err_snd_ceramic", "ceramic_ding"),
+            ("err_snd_temple", "temple_wood"),
+            ("err_snd_rainecho", "raindrop_echo"),
+            ("err_snd_flute", "flute_puff"),
+            ("err_snd_ocarina", "ocarina_soft"),
+            ("err_snd_thud", "thud"),
+            ("err_snd_buzz", "buzz"),
+            ("err_snd_retro", "retro_miss"),
+        ]
+        for _, ecode in self._err_snd_items:
+            self.err_snd_combo.addItem("", ecode)
+        self.err_snd_combo.currentIndexChanged.connect(self._on_error_sound_theme_changed)
+
+        # Independent Keystroke Sound Volume slider (0..100%) + live preview
+        self.lbl_key_vol = QLabel()
+        self.key_vol_wrap = QWidget()
+        kv_row = QHBoxLayout(self.key_vol_wrap)
+        kv_row.setContentsMargins(0, 0, 0, 0)
+        kv_row.setSpacing(6)
+        self.key_vol_slider = QSlider(Qt.Horizontal)
+        self.key_vol_slider.setRange(0, 100)
+        self.key_vol_slider.setSingleStep(5)
+        self.key_vol_slider.setMinimumWidth(110)
+        self.key_vol_slider.valueChanged.connect(self._on_volume_sliders_changed)
+        self.key_vol_slider.sliderReleased.connect(self._preview_key_sound)
+        self.key_vol_val_lbl = QLabel("80%")
+        self.key_vol_val_lbl.setMinimumWidth(38)
+        self.btn_preview_key_snd = QPushButton("▶")
+        self.btn_preview_key_snd.setFixedWidth(32)
+        self.btn_preview_key_snd.clicked.connect(self._preview_key_sound)
+        kv_row.addWidget(self.key_vol_slider, 1)
+        kv_row.addWidget(self.key_vol_val_lbl)
+        kv_row.addWidget(self.btn_preview_key_snd)
+
+        # Independent Error Sound Volume slider (0..100%) + live preview
+        self.lbl_err_vol = QLabel()
+        self.err_vol_wrap = QWidget()
+        ev_row = QHBoxLayout(self.err_vol_wrap)
+        ev_row.setContentsMargins(0, 0, 0, 0)
+        ev_row.setSpacing(6)
+        self.err_vol_slider = QSlider(Qt.Horizontal)
+        self.err_vol_slider.setRange(0, 100)
+        self.err_vol_slider.setSingleStep(5)
+        self.err_vol_slider.setMinimumWidth(110)
+        self.err_vol_slider.valueChanged.connect(self._on_volume_sliders_changed)
+        self.err_vol_slider.sliderReleased.connect(self._preview_error_sound)
+        self.err_vol_val_lbl = QLabel("70%")
+        self.err_vol_val_lbl.setMinimumWidth(38)
+        self.btn_preview_err_snd = QPushButton("▶")
+        self.btn_preview_err_snd.setFixedWidth(32)
+        self.btn_preview_err_snd.clicked.connect(self._preview_error_sound)
+        ev_row.addWidget(self.err_vol_slider, 1)
+        ev_row.addWidget(self.err_vol_val_lbl)
+        ev_row.addWidget(self.btn_preview_err_snd)
 
         self.lbl_fg_style = QLabel()
         self.lbl_fg_style.setVisible(False)
@@ -820,7 +952,12 @@ class SettingsScreen(QWidget):
 
         # Tab 2 (Audio, Practice & Animation)
         c2_pairs = [
+            (self.lbl_course_tier, self.course_tier_combo),
+            (self.lbl_custom_cpm, self.custom_cpm_spin),
             (self.lbl_snd, self.key_snd_combo),
+            (self.lbl_err_snd, self.err_snd_combo),
+            (self.lbl_key_vol, self.key_vol_wrap),
+            (self.lbl_err_vol, self.err_vol_wrap),
             (self.lbl_anim_mode, self.anim_mode_combo),
             (self.lbl_goal, self.goal_spin),
             (self.lbl_weak, self.weak_ratio_spin),
@@ -880,6 +1017,10 @@ class SettingsScreen(QWidget):
         self.ui_font_preview_lbl.setText(t("font_preview_ui_lbl"))
         self.typing_font_preview_lbl.setText(t("font_preview_typing_lbl"))
         self.lbl_goal.setText(t("set_goal"))
+        self.lbl_course_tier.setText(t("lbl_course_tier"))
+        self.lbl_custom_cpm.setText(t("set_custom_cpm"))
+        self.custom_cpm_spin.setSpecialValueText(t("set_custom_cpm_auto"))
+        self.custom_cpm_spin.setSuffix(f" {t('unit_cpm_short')}")
         self.lbl_weak.setText(t("set_weak_ratio"))
         self.lbl_drill_cnt.setText(t("set_drill_count"))
         self.lbl_word_cnt.setText(t("set_word_count"))
@@ -890,6 +1031,11 @@ class SettingsScreen(QWidget):
         self.lbl_m_op.setText(t("set_mastery_opacity"))
         self.lbl_m_sat.setText(t("set_mastery_saturation"))
         self.lbl_snd.setText(t("set_key_snd"))
+        self.lbl_err_snd.setText(t("set_err_snd"))
+        self.lbl_key_vol.setText(t("set_key_sound_volume"))
+        self.lbl_err_vol.setText(t("set_error_sound_volume"))
+        self.btn_preview_key_snd.setToolTip(t("btn_sound_preview"))
+        self.btn_preview_err_snd.setToolTip(t("btn_sound_preview"))
         self.lbl_anim_mode.setText(t("lbl_anim_mode"))
         self.pv_title_lbl.setText(t("set_preview_title"))
         for pb, k_i18n, _ in self.pv_row_btns:
@@ -904,7 +1050,9 @@ class SettingsScreen(QWidget):
             (self.sent_trans_combo, self._str_items),
             (self.fg_style_combo, self._fg_items),
             (self.key_snd_combo, self._snd_items),
+            (self.err_snd_combo, self._err_snd_items),
             (self.anim_mode_combo, self._anim_mode_items),
+            (self.course_tier_combo, self._tier_items),
         ]:
             cb.blockSignals(True)
             for idx, (k, _) in enumerate(items):
@@ -941,7 +1089,9 @@ class SettingsScreen(QWidget):
             (self.mpos_combo, s.get("meaning_position", "beside")),
             (self.sent_trans_combo, s.get("sentence_translation", "off")),
             (self.fg_style_combo, s.get("finger_guide_style", "natural")),
-            (self.key_snd_combo, s.get("key_sound_theme", "silent")),
+            (self.key_snd_combo, s.get("key_sound_theme", "clack_abs")),
+            (self.err_snd_combo, s.get("error_sound_theme", "marimba_dip")),
+            (self.course_tier_combo, s.get("course_tier", "starter")),
             (self.anim_mode_combo, s.get("animation_mode", "full" if s.get("animations", True) else "off")),
             (self.ui_font_combo, s.get("ui_font_family", "auto")),
             (self.typing_font_combo, s.get("font_family", "auto_mono")),
@@ -953,6 +1103,7 @@ class SettingsScreen(QWidget):
         self.chk_ui_bold.setChecked(bool(s.get("ui_font_bold", False)))
         self.chk_typing_bold.setChecked(bool(s.get("typing_font_bold", False)))
         self.font_spin.setValue(int(s.get("font_size", 22)))
+        self.custom_cpm_spin.setValue(int(s.get("custom_target_cpm", 0)))
         self.goal_spin.setValue(int(self.app_mgr.active_profile.get("daily_goal_minutes", 15)))
         w_cfg = s.get("adaptive_weights", {"weak": 60, "normal": 30, "strong": 10})
         self.weak_ratio_spin.setValue(int(w_cfg.get("weak", 60)))
@@ -965,6 +1116,12 @@ class SettingsScreen(QWidget):
         self.m_op_val_lbl.setText(f"{m_op}%")
         self.m_sat_slider.setValue(m_sat)
         self.m_sat_val_lbl.setText(f"{m_sat}%")
+        k_vol = int(s.get("key_sound_volume", 80))
+        e_vol = int(s.get("error_sound_volume", 70))
+        self.key_vol_slider.setValue(k_vol)
+        self.key_vol_val_lbl.setText(f"{k_vol}%")
+        self.err_vol_slider.setValue(e_vol)
+        self.err_vol_val_lbl.setText(f"{e_vol}%")
         self.chk_hide_spd_95.setChecked(bool(s.get("hide_speed_below_acc", True)))
         self.chk_sfx.setChecked(bool(s.get("sfx_error", True)))
         self.chk_anim.setChecked(bool(s.get("animations", True)))
@@ -1008,6 +1165,39 @@ class SettingsScreen(QWidget):
         self.m_op_val_lbl.setText(f"{self.m_op_slider.value()}%")
         self.m_sat_val_lbl.setText(f"{self.m_sat_slider.value()}%")
         self._apply_changes()
+
+    def _on_volume_sliders_changed(self) -> None:
+        self.key_vol_val_lbl.setText(f"{self.key_vol_slider.value()}%")
+        self.err_vol_val_lbl.setText(f"{self.err_vol_slider.value()}%")
+        self._apply_changes()
+
+    def _on_key_sound_theme_changed(self) -> None:
+        self._apply_changes()
+        if not self._loading:
+            self._preview_key_sound()
+
+    def _on_error_sound_theme_changed(self) -> None:
+        self._apply_changes()
+        if not self._loading:
+            self._preview_error_sound()
+
+    def _preview_key_sound(self) -> None:
+        theme = str(self.key_snd_combo.currentData() or "mechanical")
+        vol = int(self.key_vol_slider.value())
+        if theme != "silent" and vol > 0:
+            prev_muted = self.app_mgr.sound.muted
+            self.app_mgr.sound.muted = False
+            self.app_mgr.sound.play_key(theme, volume=vol)
+            self.app_mgr.sound.muted = prev_muted
+
+    def _preview_error_sound(self) -> None:
+        theme = str(self.err_snd_combo.currentData() or "buzz")
+        vol = int(self.err_vol_slider.value())
+        if theme != "silent" and vol > 0:
+            prev_muted = self.app_mgr.sound.muted
+            self.app_mgr.sound.muted = False
+            self.app_mgr.sound.play_error(theme=theme, enabled=True, volume=vol)
+            self.app_mgr.sound.muted = prev_muted
 
     def _update_preview_keyboard(self) -> None:
         s = self.app_mgr.settings
@@ -1073,6 +1263,11 @@ class SettingsScreen(QWidget):
             "mastery_color_saturation": int(self.m_sat_slider.value()),
             "hide_speed_below_acc": self.chk_hide_spd_95.isChecked(),
             "key_sound_theme": self.key_snd_combo.currentData(),
+            "error_sound_theme": self.err_snd_combo.currentData(),
+            "course_tier": self.course_tier_combo.currentData() or "starter",
+            "custom_target_cpm": int(self.custom_cpm_spin.value()),
+            "key_sound_volume": int(self.key_vol_slider.value()),
+            "error_sound_volume": int(self.err_vol_slider.value()),
             "sfx_correct": sfx_on,
             "sfx_error": sfx_on,
             "sfx_game": sfx_on,

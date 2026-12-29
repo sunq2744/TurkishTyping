@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.curriculum_engine import CurriculumStage, StageActivity
+from core.curriculum_engine import CurriculumStage, StageActivity, get_course_tier
 from core.lesson_generator import GeneratedLesson
 from core.session_manager import AppSessionManager
 from ui.dialogs.key_detail_dialog import KeyboardSetupWizardDialog, OnboardingDialog, ProfileManagerDialog
@@ -274,7 +274,9 @@ class MainWindow(QMainWindow):
             btn.setToolTip(full_txt)
             btn.setText("" if collapsed else full_txt)
         prof_name = self.app_mgr.active_profile["name"]
-        self.btn_profile_switch.setText("" if collapsed else prof_name)
+        earned_tiers = list(self.app_mgr.settings.get("earned_tier_titles") or [])
+        tier_sp = get_course_tier(earned_tiers[-1] if earned_tiers else self.app_mgr.settings.get("course_tier", "starter"))
+        self.btn_profile_switch.setText("" if collapsed else f"{tier_sp.icon} {prof_name}")
         self._sync_sound_button()
 
         target_w = 56 if collapsed else self._compute_expanded_sidebar_width()
@@ -497,7 +499,7 @@ class MainWindow(QMainWindow):
             drill_cnt = int(self.app_mgr.settings.get("drill_char_count", 60))
             word_cnt = int(self.app_mgr.settings.get("lesson_word_count", 18))
             pool = self.app_mgr.repo.query_words_pool(self.app_mgr.profile_id)
-            is_word_stage = stage.stage_no in (2, 4, 6, 8, 9)
+            is_word_stage = stage.stage_no in (2, 5, 7, 8, 9)
 
             if act.kind == "center_triplets":
                 return self.app_mgr.lesson_gen.generate_center_reach_triplets(item_count=drill_cnt)
@@ -513,7 +515,7 @@ class MainWindow(QMainWindow):
             if act.kind == "weak_review":
                 if is_word_stage:
                     # Inside Word Stages (2, 4, 6), weak_review MUST generate real Turkish words prioritizing weak chars!
-                    w_scope = "home_bottom" if (stage.stage_no == 6 and act.scope == "bottom") else act.scope
+                    w_scope = "home_bottom" if (stage.stage_no == 7 and act.scope == "bottom") else act.scope
                     return self.app_mgr.lesson_gen.generate_word_lesson(
                         words_pool=pool,
                         scope=w_scope,
@@ -560,7 +562,9 @@ class MainWindow(QMainWindow):
             return
 
         t_limit = {"cert_1m": 60, "cert_3m": 180, "cert_5m": 300}.get(act.kind)
-        blind_lvl = self.app_mgr.curriculum.resolve_effective_blind_level(stage, self.app_mgr.settings)
+        blind_lvl = self.app_mgr.curriculum.resolve_effective_blind_level(
+            stage, self.app_mgr.settings, activity_key=act.key
+        )
         t_mode = self.app_mgr.curriculum.resolve_effective_typing_mode(stage, self.app_mgr.settings)
 
         self._return_screen_key = "curriculum"

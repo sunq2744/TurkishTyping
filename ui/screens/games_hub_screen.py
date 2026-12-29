@@ -1171,7 +1171,10 @@ class GamesHubScreen(QWidget):
         if not mapped_ch or mapped_ch in ("\n", " "):
             return
 
-        self.app_mgr.sound.play_key(s.get("key_sound_theme", "silent"))
+        self.app_mgr.sound.play_key(
+            s.get("key_sound_theme", "silent"),
+            volume=int(s.get("key_sound_volume", 80)),
+        )
         expected_before = self.controller.get_guide_target_char() or mapped_ch
         res = self.controller.handle_char(mapped_ch)
         self.game_keyboard.trigger_feedback(expected_before, bool(res.get("hit")), typed_char=mapped_ch)
@@ -1180,7 +1183,12 @@ class GamesHubScreen(QWidget):
         if res.get("completed"):
             self.app_mgr.sound.play_sfx("game", bool(s.get("sfx_game", True)))
         elif not res.get("hit"):
-            self.app_mgr.sound.play_sfx("error", bool(s.get("sfx_error", True)))
+            self.app_mgr.sound.play_sfx(
+                "error",
+                bool(s.get("sfx_error", True)),
+                volume=int(s.get("error_sound_volume", 70)),
+                theme=str(s.get("error_sound_theme", "buzz")),
+            )
         self.canvas.update()
 
     def _finish_game(self) -> None:

@@ -40,9 +40,10 @@ class AppSessionManager:
         self.recent_error_chars: Set[str] = set()
         self.daily_diagnosis: Dict[str, Any] = {}
 
-        # Sync UI language from active profile
+        # Sync UI language & audio volumes from active profile
         lang_pref = self.active_profile["settings"].get("ui_language", "auto")
         self.i18n.set_language(lang_pref)
+        self._sync_sound_settings()
         self.refresh_daily_diagnosis()
 
     def _ensure_seed_data(self) -> None:
@@ -97,6 +98,15 @@ class AppSessionManager:
     def settings(self) -> Dict[str, Any]:
         return self.active_profile["settings"]
 
+    def _sync_sound_settings(self) -> None:
+        s = self.settings
+        self.sound.muted = bool(s.get("sound_muted", False))
+        self.sound.set_error_theme(str(s.get("error_sound_theme", "buzz")))
+        self.sound.set_volumes(
+            key_volume=int(s.get("key_sound_volume", 80)),
+            error_volume=int(s.get("error_sound_volume", 70)),
+        )
+
     def switch_profile(self, profile_id: int) -> Dict[str, Any]:
         prof = self.repo.get_profile(profile_id)
         if not prof:
@@ -104,6 +114,7 @@ class AppSessionManager:
         self.active_profile = prof
         self.recent_error_chars.clear()
         self.i18n.set_language(self.settings.get("ui_language", "auto"))
+        self._sync_sound_settings()
         self.refresh_daily_diagnosis()
         return self.active_profile
 
@@ -111,12 +122,14 @@ class AppSessionManager:
         self.active_profile = self.repo.update_profile_settings(self.profile_id, updates)
         if "ui_language" in updates:
             self.i18n.set_language(self.settings.get("ui_language", "auto"))
+        self._sync_sound_settings()
         return self.settings
 
     def reload_profile(self) -> None:
         prof = self.repo.get_profile(self.profile_id)
         if prof:
             self.active_profile = prof
+            self._sync_sound_settings()
 
     def refresh_daily_diagnosis(self) -> Dict[str, Any]:
         cmap = self.repo.get_char_stats_map(self.profile_id)

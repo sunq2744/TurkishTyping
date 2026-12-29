@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# Update the Sitemap URL with your live GitHub Pages URL once published!
+Sitemap: https://sunq2744.github.io/TurkishTyping/sitemap.xml

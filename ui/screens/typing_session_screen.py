@@ -24,11 +24,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.curriculum_engine import CurriculumEvalResult, evaluate_curriculum_progression, get_course_tier
 from core.lesson_generator import GeneratedLesson
 from core.session_manager import AppSessionManager
 from core.turkish_text import tr_lower
 from core.typing_engine import SessionMetrics, TypingEngine
-from ui.themes.theme_manager import ANIM_RESULT_MS
+from ui.themes.theme_manager import ANIM_RESULT_MS, ThemeManager
 from ui.widgets.gaze_drill_widget import GazeKeyDrillWidget
 from ui.widgets.keyboard_widget import KeyboardWidget
 from ui.widgets.numpad_widget import NumpadWidget
@@ -121,6 +122,13 @@ class TypingSessionScreen(QWidget):
             "background-color: #FF3B30; color: #FFFFFF; font-size: 11px; font-weight: 700; "
             "padding: 3px 9px; border-radius: 8px;"
         )
+        self.lbl_goal_strip = QLabel("")
+        self.lbl_goal_strip.setVisible(False)
+        self.lbl_goal_strip.setStyleSheet(
+            "background-color: rgba(59, 130, 246, 0.14); color: #2563EB; font-size: 12px; "
+            "font-weight: 700; padding: 3px 10px; border-radius: 8px;"
+        )
+        row1.addWidget(self.lbl_goal_strip)
         row1.addWidget(self.caps_lock_lbl)
 
         row2 = QHBoxLayout()
@@ -321,6 +329,48 @@ class TypingSessionScreen(QWidget):
         self._tick_timer.setInterval(80)
         self._tick_timer.timeout.connect(self._on_tick)
 
+        # --- Translucent Pause Overlay (covers entire practice workspace when paused) ---
+        self.pause_overlay = QWidget(self)
+        self.pause_overlay.setObjectName("PauseOverlay")
+        self.pause_overlay.setVisible(False)
+        po_lay = QVBoxLayout(self.pause_overlay)
+        po_lay.setAlignment(Qt.AlignCenter)
+
+        self.pause_card = QFrame(self.pause_overlay)
+        self.pause_card.setObjectName("PauseCard")
+        self.pause_card.setMinimumWidth(360)
+        self.pause_card.setMaximumWidth(460)
+        pc_lay = QVBoxLayout(self.pause_card)
+        pc_lay.setContentsMargins(32, 26, 32, 26)
+        pc_lay.setSpacing(12)
+        pc_lay.setAlignment(Qt.AlignCenter)
+
+        self.pause_icon_lbl = QLabel("⏸")
+        self.pause_icon_lbl.setAlignment(Qt.AlignCenter)
+        self.pause_icon_lbl.setStyleSheet("font-size: 36px; background: transparent; border: none;")
+
+        self.pause_title_lbl = QLabel()
+        self.pause_title_lbl.setAlignment(Qt.AlignCenter)
+        self.pause_title_lbl.setStyleSheet("font-size: 22px; font-weight: 800; background: transparent; border: none;")
+
+        self.pause_hint_lbl = QLabel()
+        self.pause_hint_lbl.setAlignment(Qt.AlignCenter)
+        self.pause_hint_lbl.setWordWrap(True)
+        self.pause_hint_lbl.setStyleSheet("font-size: 13px; background: transparent; border: none;")
+
+        self.btn_overlay_resume = QPushButton()
+        self.btn_overlay_resume.setObjectName("PrimaryBtn")
+        self.btn_overlay_resume.setMinimumHeight(40)
+        self.btn_overlay_resume.setFocusPolicy(Qt.NoFocus)
+        self.btn_overlay_resume.clicked.connect(self.toggle_pause)
+
+        pc_lay.addWidget(self.pause_icon_lbl)
+        pc_lay.addWidget(self.pause_title_lbl)
+        pc_lay.addWidget(self.pause_hint_lbl)
+        pc_lay.addSpacing(4)
+        pc_lay.addWidget(self.btn_overlay_resume)
+        po_lay.addWidget(self.pause_card)
+
         self.retranslate_ui()
 
     def retranslate_ui(self) -> None:
@@ -368,6 +418,10 @@ class TypingSessionScreen(QWidget):
 
         if is_paused:
             self.banner_lbl.setText(t("paused_banner"))
+        self.pause_title_lbl.setText(t("pause_overlay_title"))
+        self.pause_hint_lbl.setText(t("pause_overlay_hint"))
+        self.btn_overlay_resume.setText(t("pause_overlay_resume_btn"))
+        self._style_pause_overlay()
 
         self.gaze_widget.refresh_labels()
         self._update_metrics_bar()
@@ -443,6 +497,7 @@ class TypingSessionScreen(QWidget):
         self._sync_visual_preferences(blind_override=blind_level)
         self._refresh_caps_lock_indicator()
         self.result_card.setVisible(False)
+        self._sync_pause_overlay(False)
         self.btn_review_missed.setVisible(False)
         self.banner_lbl.setVisible(False)
         self._update_metrics_bar()
@@ -483,9 +538,11 @@ class TypingSessionScreen(QWidget):
         )
 
         eff_blind = blind_override if blind_override is not None else int(s.get("blind_level", 1))
+        self._current_blind_level = eff_blind
         self.blind_combo.blockSignals(True)
         self.blind_combo.setCurrentIndex(max(0, min(3, eff_blind - 1)))
         self.blind_combo.blockSignals(False)
+        self._refresh_goal_strip()
 
         theme_code = s.get("theme", "light")
         anim_mode = str(s.get("animation_mode", "full"))
@@ -605,7 +662,6 @@ class TypingSessionScreen(QWidget):
     def _practice_missed_words(self) -> None:
         if not self._missed_words or not self.current_lesson:
             return
-        from core.lesson_generator import GeneratedLesson
         unique_missed = list(dict.fromkeys(self._missed_words))
         # Repeat up to at least 6 words if only 1-2 words were missed
         words_out = list(unique_missed)
@@ -655,9 +711,35 @@ class TypingSessionScreen(QWidget):
         self._sync_visual_preferences(blind_override=self.blind_combo.currentData())
         self.setFocus()
 
+    def _refresh_goal_strip(self) -> None:
+        if self.stage_no is None:
+            self.lbl_goal_strip.setVisible(False)
+            return
+        t = self.app_mgr.i18n.t
+        s = self.app_mgr.settings
+        tier = get_course_tier(s.get("course_tier", "starter"))
+        is_blind = int(getattr(self, "_current_blind_level", 1)) >= 4
+        is_bonus = self.stage_no == 10
+        if is_blind:
+            req_cpm = int(tier.bonus_min_cpm if is_bonus else (s.get("custom_target_cpm") or tier.blind_min_cpm))
+            req_acc = tier.bonus_min_acc if is_bonus else (s.get("custom_target_acc") or tier.blind_min_acc)
+            self.lbl_goal_strip.setText(
+                t("sess_goal_blind_fmt", tier=f"{tier.icon}{t(tier.i18n_name)}", cpm=req_cpm, acc=f"{req_acc:g}")
+            )
+        else:
+            req_acc = tier.bonus_min_acc if is_bonus else tier.visual_min_acc
+            req_cpm = int((tier.bonus_min_cpm * 0.7) if is_bonus else tier.visual_min_cpm)
+            cpm_part = f" · {req_cpm}{t('unit_cpm_short')}" if req_cpm > 0 else ""
+            self.lbl_goal_strip.setText(
+                t("sess_goal_visual_fmt", tier=f"{tier.icon}{t(tier.i18n_name)}", acc=f"{req_acc:g}", cpm=cpm_part)
+            )
+        self.lbl_goal_strip.setVisible(True)
+
     def _on_blind_changed(self) -> None:
         lvl = int(self.blind_combo.currentData() or 1)
+        self._current_blind_level = lvl
         self.keyboard_widget.configure(blind_level=lvl)
+        self._refresh_goal_strip()
         self.setFocus()
 
     def retry_same_lesson(self) -> None:
@@ -680,6 +762,10 @@ class TypingSessionScreen(QWidget):
         if self._next_generator_cb is not None:
             nxt = self._next_generator_cb()
             if nxt.ok:
+                next_blind = getattr(self, "_pending_next_blind_level", None)
+                if next_blind is None:
+                    next_blind = int(self.blind_combo.currentData() or 1)
+                self._pending_next_blind_level = None
                 self.start_session(
                     title=self.session_title_raw,
                     lesson=nxt,
@@ -689,7 +775,7 @@ class TypingSessionScreen(QWidget):
                     time_limit_sec=self.time_limit_sec,
                     stage_no=self.stage_no,
                     activity_key=self.activity_key,
-                    blind_level=int(self.blind_combo.currentData() or 1),
+                    blind_level=int(next_blind),
                     next_generator_cb=self._next_generator_cb,
                 )
 
@@ -700,12 +786,44 @@ class TypingSessionScreen(QWidget):
             return
         self.requestNextLesson.emit()
 
+    def _style_pause_overlay(self) -> None:
+        theme = str(self.app_mgr.settings.get("theme", "light"))
+        tokens = ThemeManager.get_tokens(theme)
+        is_dark = theme == "dark"
+        scrim = "rgba(12, 14, 20, 0.74)" if is_dark else "rgba(241, 245, 249, 0.80)"
+        self.pause_overlay.setStyleSheet(f"QWidget#PauseOverlay {{ background-color: {scrim}; }}")
+        self.pause_card.setStyleSheet(
+            f"QFrame#PauseCard {{ background-color: {tokens.bg_surface}; "
+            f"border: 1.5px solid {tokens.accent}; border-radius: 14px; }}"
+        )
+        self.pause_title_lbl.setStyleSheet(
+            f"font-size: 22px; font-weight: 800; color: {tokens.text_primary}; background: transparent; border: none;"
+        )
+        self.pause_hint_lbl.setStyleSheet(
+            f"font-size: 13px; color: {tokens.text_secondary}; background: transparent; border: none;"
+        )
+
+    def _sync_pause_overlay(self, paused: bool) -> None:
+        if paused:
+            self._style_pause_overlay()
+            self.pause_overlay.setGeometry(self.rect())
+            self.pause_overlay.setVisible(True)
+            self.pause_overlay.raise_()
+        else:
+            self.pause_overlay.setVisible(False)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "pause_overlay"):
+            self.pause_overlay.setGeometry(self.rect())
+
     def on_window_deactivated(self) -> None:
         if self.engine and self.engine.started_ts is not None and not self.engine.is_completed and not self.engine.is_paused:
             self.engine.pause()
             self.btn_pause.setText(self.app_mgr.i18n.t("btn_resume"))
             self.banner_lbl.setText(self.app_mgr.i18n.t("paused_banner"))
             self.banner_lbl.setVisible(True)
+            self._sync_pause_overlay(True)
 
     def toggle_pause(self) -> None:
         if not self.engine or self.engine.is_completed:
@@ -715,11 +833,17 @@ class TypingSessionScreen(QWidget):
             self.engine.resume()
             self.btn_pause.setText(t("btn_pause"))
             self.banner_lbl.setVisible(False)
+            self._sync_pause_overlay(False)
         else:
+            if self.engine.started_ts is None:
+                now = time.perf_counter()
+                self.engine.started_ts = now
+                self.engine.last_input_ts = now
             self.engine.pause()
             self.btn_pause.setText(t("btn_resume"))
             self.banner_lbl.setText(t("paused_banner"))
             self.banner_lbl.setVisible(True)
+            self._sync_pause_overlay(True)
         self.setFocus()
 
     def _on_back(self) -> None:
@@ -775,7 +899,10 @@ class TypingSessionScreen(QWidget):
         if self.session_sub_mode.startswith("numpad:") and event.key() in (Qt.Key_Enter, Qt.Key_Return):
             if self.engine.current_expected_char == " ":
                 mapped_ch = " "
-                self.app_mgr.sound.play_key(self.app_mgr.settings.get("key_sound_theme", "silent"))
+                self.app_mgr.sound.play_key(
+                    self.app_mgr.settings.get("key_sound_theme", "silent"),
+                    volume=int(self.app_mgr.settings.get("key_sound_volume", 80)),
+                )
                 ev = self.engine.process_char(mapped_ch)
                 if ev is not None:
                     self.numpad_widget.trigger_feedback(" ", ev.is_correct)
@@ -856,13 +983,21 @@ class TypingSessionScreen(QWidget):
         if self.banner_lbl.isVisible() and not self.engine.is_paused:
             self.banner_lbl.setVisible(False)
 
-        self.app_mgr.sound.play_key(s.get("key_sound_theme", "silent"))
+        self.app_mgr.sound.play_key(
+            s.get("key_sound_theme", "silent"),
+            volume=int(s.get("key_sound_volume", 80)),
+        )
         ev = self.engine.process_char(mapped_ch)
         if ev is not None:
             self.keyboard_widget.trigger_feedback(ev.expected_char, ev.is_correct, typed_char=mapped_ch)
             self.numpad_widget.trigger_feedback(ev.expected_char, ev.is_correct)
             if not ev.is_correct:
-                self.app_mgr.sound.play_sfx("error", bool(s.get("sfx_error", True)))
+                self.app_mgr.sound.play_sfx(
+                    "error",
+                    bool(s.get("sfx_error", True)),
+                    volume=int(s.get("error_sound_volume", 70)),
+                    theme=str(s.get("error_sound_theme", "buzz")),
+                )
                 if s.get("instant_error_repeat", True):
                     self.app_mgr.recent_error_chars.add(tr_lower(ev.expected_char))
                 # Track consecutive case-only mismatches -> warn user to check Caps Lock after 3 in a row!
@@ -1006,11 +1141,55 @@ class TypingSessionScreen(QWidget):
 
         graduated_stage = False
         passed_attempt = False
-        req_acc = float(self.app_mgr.settings.get("graduation_accuracy", 98.0))
+        eval_res: Optional[CurriculumEvalResult] = None
+        self._pending_next_blind_level: Optional[int] = None
+        tier_code = str(self.app_mgr.settings.get("course_tier", "starter"))
+        req_acc = float(self.app_mgr.settings.get("graduation_accuracy", 97.0))
         req_wpm = float(self.app_mgr.settings.get("graduation_word_wpm", 20.0))
         if self.stage_no is not None:
-            # Stages 1-10 prioritize pure high accuracy (no WPM pressure); Stages 11-14 include gentle WPM check
-            passed_attempt = metrics.final_accuracy >= req_acc and (self.stage_no <= 10 or metrics.wpm >= req_wpm)
+            cur_blind = int(getattr(self, "_current_blind_level", int(self.blind_combo.currentData() or 1)))
+            eval_res = evaluate_curriculum_progression(
+                stage_no=self.stage_no,
+                current_blind_level=cur_blind,
+                final_accuracy=metrics.final_accuracy,
+                wpm=metrics.wpm,
+                char_events=metrics.char_events,
+                tier_code=tier_code,
+                custom_target_cpm=float(self.app_mgr.settings.get("custom_target_cpm") or 0.0),
+                custom_target_acc=float(self.app_mgr.settings.get("custom_target_acc") or 0.0),
+            )
+            req_acc = eval_res.req_acc
+            req_wpm = eval_res.req_wpm
+            if self.activity_key:
+                act_id = f"{self.stage_no}:{self.activity_key}"
+                medals = dict(self.app_mgr.settings.get("activity_medals") or {})
+                prev_rec = dict(medals.get(act_id) or {})
+                prev_m = prev_rec.get("medal", "none")
+                rank = {"none": 0, "silver": 1, "gold": 2}
+                new_m = eval_res.earned_medal if rank.get(eval_res.earned_medal, 0) > rank.get(prev_m, 0) else prev_m
+                medals[act_id] = {
+                    "medal": new_m,
+                    "best_cpm": round(max(float(prev_rec.get("best_cpm", 0.0)), float(metrics.cpm)), 1),
+                    "best_acc": round(max(float(prev_rec.get("best_acc", 0.0)), float(metrics.final_accuracy)), 2),
+                    "attempts": int(prev_rec.get("attempts", 0)) + 1,
+                }
+                updates: Dict = {"activity_medals": medals}
+                if eval_res.unlocked_blind:
+                    phases = dict(self.app_mgr.settings.get("activity_blind_phases") or {})
+                    phases[act_id] = 4
+                    updates["activity_blind_phases"] = phases
+                    self._pending_next_blind_level = 4
+                if self.app_mgr.curriculum.is_course_graduated(medals):
+                    earned_titles = list(self.app_mgr.settings.get("earned_tier_titles") or [])
+                    if tier_code not in earned_titles:
+                        earned_titles.append(tier_code)
+                        updates["earned_tier_titles"] = earned_titles
+                self.app_mgr.update_settings(updates)
+                extra_ach = self.app_mgr.repo._evaluate_achievements(self.app_mgr.profile_id, metrics, self.session_mode)
+                for ac in extra_ach:
+                    if ac not in unlocked:
+                        unlocked.append(ac)
+            passed_attempt = eval_res.passed_step
             st_res = self.app_mgr.repo.record_stage_attempt(
                 self.app_mgr.profile_id,
                 self.stage_no,
@@ -1046,6 +1225,7 @@ class TypingSessionScreen(QWidget):
             "is_record": is_record,
             "graduated_stage": graduated_stage,
             "passed_attempt": passed_attempt,
+            "eval_res": eval_res,
             "req_acc": req_acc,
             "req_wpm": req_wpm,
             "unlocked": unlocked,
@@ -1081,15 +1261,62 @@ class TypingSessionScreen(QWidget):
         )
         if self.stage_no is not None:
             self.res_pass_lbl.setVisible(True)
-            if payload.get("passed_attempt"):
-                self.res_pass_lbl.setStyleSheet("color: #28CD41; font-weight: 600;")
-                self.res_pass_lbl.setText(t("res_pass_ok_fmt", acc=f"{m.final_accuracy:.2f}", req_acc=f"{payload['req_acc']:.2f}"))
-            else:
-                gap = max(0.01, payload["req_acc"] - m.final_accuracy)
-                self.res_pass_lbl.setStyleSheet("color: #FF9500; font-weight: 600;")
+            ev: Optional[CurriculumEvalResult] = payload.get("eval_res")
+            req_cpm = int(round(ev.req_cpm)) if ev else int(round(payload["req_wpm"] * 5.0))
+            cur_cpm = int(round(m.cpm))
+            if ev and ev.unlocked_blind:
+                self.res_pass_lbl.setStyleSheet("color: #007AFF; font-weight: 700;")
                 self.res_pass_lbl.setText(
-                    t("res_pass_need_fmt", acc=f"{m.final_accuracy:.2f}", req_acc=f"{payload['req_acc']:.2f}", gap=f"{gap:.2f}", req_wpm=f"{payload['req_wpm']:.0f}")
+                    t(
+                        "res_silver_unlocked_fmt",
+                        cpm=cur_cpm,
+                        acc=f"{m.final_accuracy:.2f}",
+                        min_key=f"{ev.min_key_acc:.1f}",
+                    )
                 )
+                self.btn_same_new.setObjectName("PrimaryBtn")
+                self.btn_next.setObjectName("")
+                self.btn_same_new.setText(t("btn_start_hidden_space"))
+            elif payload.get("passed_attempt"):
+                self.res_pass_lbl.setStyleSheet("color: #28CD41; font-weight: 700;")
+                self.res_pass_lbl.setText(
+                    t(
+                        "res_gold_passed_fmt",
+                        cpm=cur_cpm,
+                        req_cpm=req_cpm,
+                        acc=f"{m.final_accuracy:.2f}",
+                        req_acc=f"{payload['req_acc']:g}",
+                        min_key=f"{(ev.min_key_acc if ev else 100.0):.1f}",
+                    )
+                )
+                self.btn_same_new.setObjectName("")
+                self.btn_next.setObjectName("PrimaryBtn")
+                self.btn_same_new.setText(t("btn_keep_practicing_space"))
+            else:
+                self.res_pass_lbl.setStyleSheet("color: #FF9500; font-weight: 700;")
+                weak_str = ""
+                if ev and ev.weak_keys:
+                    items = ", ".join(f"{k}({acc:.0f}%)" for k, acc in ev.weak_keys[:5])
+                    weak_str = t("res_weak_keys_below95_fmt", keys=items)
+                phase_key = "res_need_gold_fmt" if (ev and ev.phase == "blind") else "res_need_silver_fmt"
+                self.res_pass_lbl.setText(
+                    t(
+                        phase_key,
+                        cpm=cur_cpm,
+                        req_cpm=req_cpm,
+                        acc=f"{m.final_accuracy:.2f}",
+                        req_acc=f"{payload['req_acc']:g}",
+                        wk_req=f"{(ev.weak_key_min_acc if ev else 95.0):.0f}",
+                        weak=weak_str,
+                    )
+                )
+                # Recommend Retry (Space) as Primary button when goal is not yet reached!
+                self.btn_same_new.setObjectName("PrimaryBtn")
+                self.btn_next.setObjectName("")
+                self.btn_same_new.setText(t("btn_retry_recommended_space"))
+            for btn in (self.btn_same_new, self.btn_next):
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
         else:
             self.res_pass_lbl.setVisible(False)
 

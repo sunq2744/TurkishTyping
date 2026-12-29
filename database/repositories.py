@@ -22,6 +22,12 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "keyboard_color_mode": "mastery",     # 'mastery', 'finger', 'scope', 'mono', 'hidden'
     "blind_level": 1,                     # 1: full, 2: next_only, 3: blank_caps, 4: hidden
     "blind_auto": True,
+    "course_tier": "starter",             # 'starter'(80), 'beginner'(130), 'intermediate'(220), 'advanced'(300), 'master'(400)
+    "custom_target_cpm": 0,               # 0 = use course_tier default; >0 = user override CPM
+    "custom_target_acc": 0.0,             # 0.0 = use course_tier default; >0 = user override accuracy
+    "activity_blind_phases": {},          # {'stage:activity_key': 1|4} auto-upgraded on Silver medal
+    "activity_medals": {},                # {'stage:activity_key': {'medal': 'none'|'silver'|'gold', 'best_cpm': ..., 'best_acc': ..., 'attempts': ...}}
+    "earned_tier_titles": [],             # graduated course tiers e.g. ['starter', 'beginner']
     "meaning_mode": "en",                 # 'off', 'en', 'ko', 'en_ko'
     "meaning_position": "beside",         # 'off', 'beside', 'below', 'current_only', 'after_done', 'hover'
     "meaning_font_size": 13,
@@ -36,7 +42,10 @@ DEFAULT_PROFILE_SETTINGS: Dict[str, Any] = {
     "graduation_min_samples": 30,
     "graduation_streak": 3,
     "graduation_word_wpm": 20.0,
-    "key_sound_theme": "mechanical",      # 'silent', 'mechanical', 'typewriter', 'electronic' (default ON)
+    "key_sound_theme": "clack_abs",       # 'silent' + 30 pleasant keystroke themes
+    "error_sound_theme": "marimba_dip",   # 'silent' + 30 pleasant error earcon themes
+    "key_sound_volume": 80,               # 0..100 (%)
+    "error_sound_volume": 70,             # 0..100 (%)
     "sound_muted": False,                 # Global quick-mute toggle synced across sidebar/session/games
     "sfx_correct": True,
     "sfx_error": True,
@@ -943,19 +952,91 @@ class RepositoryBundle:
             for r in self.db.conn.execute("SELECT achievement_code FROM achievements WHERE profile_id = ?;", (profile_id,)).fetchall()
         }
         prof = self.get_profile(profile_id)
+        settings = prof["settings"] if prof else {}
+        cpm = float(metrics.cpm)
         candidates: List[str] = ["first_step"]
+
+        # Legacy + Speed & Accuracy Balance Badges
         if metrics.wpm >= 30.0 and metrics.final_accuracy >= 95.0:
             candidates.append("speed_30wpm")
         if metrics.wpm >= 50.0 and metrics.final_accuracy >= 96.0:
             candidates.append("speed_50wpm")
+        if cpm >= 200.0 and metrics.final_accuracy >= 97.0:
+            candidates.append("speed_200cpm")
+        if cpm >= 250.0 and metrics.final_accuracy >= 98.0:
+            candidates.append("speed_250cpm")
+        if cpm >= 300.0 and metrics.final_accuracy >= 98.0:
+            candidates.append("speed_300cpm")
+
+        # Precision & Zero-Error Badges
         if metrics.total_keystrokes >= 40 and metrics.first_accuracy >= 99.0:
             candidates.append("precision_99")
+        if metrics.total_keystrokes >= 50 and metrics.final_accuracy >= 100.0 and metrics.error_keystrokes == 0:
+            candidates.append("perfect_100")
+
+        # Game Badges
         if mode == "game":
             candidates.append("first_game")
-        if prof and int(prof.get("streak_days", 0)) >= 3:
+        game_types_played = self.db.conn.execute(
+            "SELECT COUNT(DISTINCT game_type) FROM game_records WHERE profile_id = ?;", (profile_id,)
+        ).fetchone()[0]
+        if int(game_types_played or 0) >= 5:
+            candidates.append("game_allrounder")
+        max_game_combo = self.db.conn.execute(
+            "SELECT COALESCE(MAX(max_combo), 0) FROM game_records WHERE profile_id = ?;", (profile_id,)
+        ).fetchone()[0]
+        if int(max_game_combo or 0) >= 50:
+            candidates.append("game_combo_50")
+
+        # Streak, Effort & Time Badges
+        streak_days = int(prof.get("streak_days", 0)) if prof else 0
+        if streak_days >= 3:
             candidates.append("streak_3days")
-        if prof and int(prof.get("streak_days", 0)) >= 7:
+        if streak_days >= 7:
             candidates.append("streak_7days")
+        if streak_days >= 30:
+            candidates.append("streak_30days")
+
+        tot_row = self.db.conn.execute(
+            "SELECT COALESCE(SUM(total_keystrokes), 0), COALESCE(SUM(active_ms), 0) FROM sessions WHERE profile_id = ?;",
+            (profile_id,),
+        ).fetchone()
+        tot_keys = int(tot_row[0] or 0)
+        tot_active_sec = float(tot_row[1] or 0.0) / 1000.0
+        if tot_active_sec >= 3600.0:
+            candidates.append("time_1h")
+        if tot_keys >= 10000:
+            candidates.append("keystrokes_10k")
+
+        # Medal-derived Badges (Blind mastery, Bonus Symbols, Grit Retry, Tier Graduation)
+        medals = settings.get("activity_medals") or {}
+        gold_count = sum(1 for v in medals.values() if isinstance(v, dict) and v.get("medal") == "gold")
+        if gold_count >= 10:
+            candidates.append("blind_10")
+        if any(isinstance(v, dict) and v.get("medal") == "gold" and int(v.get("attempts", 0)) >= 5 for v in medals.values()):
+            candidates.append("grit_retry_5")
+
+        bonus_keys = ("10:s10_upper", "10:s10_num", "10:s10_altgr", "10:s10_test")
+        if all((medals.get(k) or {}).get("medal") == "gold" for k in bonus_keys):
+            candidates.append("bonus_symbols_master")
+
+        for t_code in (settings.get("earned_tier_titles") or []):
+            candidates.append(f"tier_{t_code}_grad")
+
+        # Character-level Mastery Badges (Zero Weak Keys & Turkish 7-Key Artisan)
+        cmap = self.get_char_stats_map(profile_id)
+        tr7 = ("ç", "ğ", "ı", "i", "ö", "ş", "ü")
+        if all(
+            ch in cmap and cmap[ch]["attempts"] >= 15 and (cmap[ch]["correct"] / max(1, cmap[ch]["attempts"])) * 100.0 >= 97.0
+            for ch in tr7
+        ):
+            candidates.append("tr_special_artisan")
+        from core.turkish_text import ALL_TR_Q_LETTERS
+        if all(
+            ch in cmap and cmap[ch]["attempts"] >= 10 and (cmap[ch]["correct"] / max(1, cmap[ch]["attempts"])) * 100.0 >= 95.0
+            for ch in ALL_TR_Q_LETTERS
+        ):
+            candidates.append("zero_weak_keys")
 
         newly: List[str] = []
         now_iso = datetime.now().isoformat(timespec="seconds")
@@ -967,6 +1048,7 @@ class RepositoryBundle:
                         (profile_id, code, now_iso),
                     )
                     newly.append(code)
+                    existing.add(code)
         return newly
 
     def list_achievements(self, profile_id: int) -> List[Dict[str, Any]]:
