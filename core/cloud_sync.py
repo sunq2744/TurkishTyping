@@ -135,13 +135,47 @@ class DesktopCloudClient:
 
             def _cors(self) -> None:
                 self.send_header("Access-Control-Allow-Origin", "https://sunq2744.github.io")
-                self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                 self.send_header("Access-Control-Allow-Headers", "Content-Type")
+                self.send_header("Access-Control-Allow-Private-Network", "true")
 
             def do_OPTIONS(self) -> None:  # noqa: N802
                 self.send_response(204)
                 self._cors()
                 self.end_headers()
+
+            def do_GET(self) -> None:  # noqa: N802
+                parsed = urllib.parse.urlparse(self.path)
+                if parsed.path != "/callback":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                qs = urllib.parse.parse_qs(parsed.query)
+                payload = {k: (v[0] if v else "") for k, v in qs.items()}
+                if payload.get("state") != nonce or not payload.get("uid"):
+                    result_box["error"] = "Invalid state or uid"
+                    self.send_response(400)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write("<h2>Login failed: invalid state.</h2>".encode("utf-8"))
+                    done_evt.set()
+                    return
+                result_box["data"] = payload
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                html = (
+                    "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Keyboard Master TR</title>"
+                    "<style>body{font-family:Segoe UI,sans-serif;background:#0c1018;color:#f1f5f9;"
+                    "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}"
+                    ".c{background:#151b29;border:1px solid #22c55e;border-radius:14px;padding:28px 34px;text-align:center;}"
+                    "</style></head><body><div class='c'><h2 style='color:#22c55e;margin:0 0 8px;'>"
+                    "✅ Google Giriş Başarılı / 로그인 완료!</h2>"
+                    "<p style='color:#94a3b8;margin:0;'>Masaüstü uygulamasına dönebilirsiniz. Bu sekmeyi kapatabilirsiniz.</p>"
+                    "</div></body></html>"
+                )
+                self.wfile.write(html.encode("utf-8"))
+                done_evt.set()
 
             def do_POST(self) -> None:  # noqa: N802
                 if self.path != "/callback":

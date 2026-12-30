@@ -73,14 +73,10 @@
           idToken,
           refreshToken: user.refreshToken || "",
         };
-        const res = await fetch(`http://127.0.0.1:${port}/callback`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) throw new Error("Local app did not accept token");
-        statusEl.innerHTML = '<span class="ok">✅ Giriş başarılı! Masaüstü uygulamasına dönebilirsiniz. Bu sekmeyi kapatabilirsiniz.</span>';
-        btn.style.display = "none";
+        statusEl.innerHTML = '<span class="ok">✅ Masaüstü uygulamasına aktarılıyor...</span>';
+        // Standard OAuth loopback GET redirect (never blocked by Chrome CORS / Private Network Access!)
+        const qs = new URLSearchParams(payload).toString();
+        window.location.href = `http://127.0.0.1:${port}/callback?${qs}`;
       } catch (err) {
         btn.disabled = false;
         statusEl.innerHTML = `<span class="err">Hata: ${err.message || err}</span>`;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Set
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -44,9 +44,16 @@ from ui.themes.theme_manager import ANIM_SIDEBAR_MS, ThemeManager
 class MainWindow(QMainWindow):
     """Top-level responsive window for Turkish Typing Trainer (supports 1024x600 through 4K)."""
 
+    _cloudLoginOk = Signal(dict)
+    _cloudLoginErr = Signal(str)
+    _liveBannerReady = Signal(str)
+
     def __init__(self, app_mgr: AppSessionManager, show_onboarding_if_new: bool = True) -> None:
         super().__init__()
         self.app_mgr = app_mgr
+        self._cloudLoginOk.connect(self._handle_cloud_login_ok)
+        self._cloudLoginErr.connect(self._handle_cloud_login_err)
+        self._liveBannerReady.connect(self._apply_live_banner)
         self.setWindowIcon(get_app_icon())
         self.setMinimumSize(800, 520)
         self._restore_saved_geometry()
@@ -882,7 +889,7 @@ class MainWindow(QMainWindow):
         def _worker() -> None:
             txt = self.app_mgr.cloud.fetch_live_banner()
             if txt:
-                QTimer.singleShot(0, lambda t=txt: self._apply_live_banner(t))
+                self._liveBannerReady.emit(txt)
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -890,34 +897,32 @@ class MainWindow(QMainWindow):
         self.live_banner_lbl.setText(text)
         self.live_banner_lbl.setVisible(bool(text))
 
+    def _handle_cloud_login_ok(self, auth_data: dict) -> None:
+        self.app_mgr.update_settings({"cloud_auth": auth_data})
+        self.btn_cloud_auth.setEnabled(True)
+        self._refresh_cloud_auth_button()
+        snap = self.app_mgr.build_cloud_backup_snapshot()
+        self.app_mgr.sync_after_session_async(float(snap.get("bestCpm", 0.0)), 100.0)
+        QMessageBox.information(
+            self,
+            "Google Login",
+            f"✅ {self.app_mgr.cloud.display_name} ({self.app_mgr.cloud.email})\n"
+            "Google DB 자동 동기화 & 실시간 명예의 전당이 활성화되었습니다!",
+        )
+
+    def _handle_cloud_login_err(self, msg: str) -> None:
+        self.btn_cloud_auth.setEnabled(True)
+        self._refresh_cloud_auth_button()
+        QMessageBox.warning(self, "Google Login", f"Login failed or cancelled: {msg}")
+
     def _on_cloud_auth_clicked(self) -> None:
         if not self.app_mgr.cloud.is_signed_in:
             self.btn_cloud_auth.setEnabled(False)
             self.btn_cloud_auth.setText("G ...")
-
-            def _ok(auth_data: dict) -> None:
-                def _ui() -> None:
-                    self.app_mgr.update_settings({"cloud_auth": auth_data})
-                    self.btn_cloud_auth.setEnabled(True)
-                    self._refresh_cloud_auth_button()
-                    snap = self.app_mgr.build_cloud_backup_snapshot()
-                    self.app_mgr.sync_after_session_async(float(snap.get("bestCpm", 0.0)), 100.0)
-                    QMessageBox.information(
-                        self,
-                        "Google Login",
-                        f"✅ {self.app_mgr.cloud.display_name} ({self.app_mgr.cloud.email})\n"
-                        "Cloud backup & Live Hall of Fame are now active!",
-                    )
-                QTimer.singleShot(0, _ui)
-
-            def _err(msg: str) -> None:
-                def _ui() -> None:
-                    self.btn_cloud_auth.setEnabled(True)
-                    self._refresh_cloud_auth_button()
-                    QMessageBox.warning(self, "Google Login", f"Login failed or cancelled: {msg}")
-                QTimer.singleShot(0, _ui)
-
-            self.app_mgr.cloud.start_google_login(_ok, _err)
+            self.app_mgr.cloud.start_google_login(
+                lambda data: self._cloudLoginOk.emit(data),
+                lambda msg: self._cloudLoginErr.emit(msg),
+            )
             return
 
         menu = QMenu(self)

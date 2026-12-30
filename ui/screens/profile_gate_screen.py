@@ -38,10 +38,14 @@ class ProfileGateScreen(QWidget):
 
     enterWorkspace = Signal()
     preferencesChanged = Signal()
+    _googleLoginOk = Signal(dict)
+    _googleLoginErr = Signal(str)
 
     def __init__(self, app_mgr: AppSessionManager, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.app_mgr = app_mgr
+        self._googleLoginOk.connect(self._handle_google_login_ok)
+        self._googleLoginErr.connect(self._handle_google_login_err)
         self.setFocusPolicy(Qt.StrongFocus)
         self._syncing = False
 
@@ -295,52 +299,47 @@ class ProfileGateScreen(QWidget):
             if lang == "ko"
             else ("G  Signing in via browser..." if lang == "en" else "G  Tarayıcıda Google girişi bekleniyor...")
         )
+        self.app_mgr.cloud.start_google_login(
+            lambda data: self._googleLoginOk.emit(data),
+            lambda msg: self._googleLoginErr.emit(msg),
+        )
 
-        def _ok(auth_data: dict) -> None:
-            def _ui() -> None:
-                self.btn_google_start.setEnabled(True)
-                self.retranslate_ui()
-                g_name = str(auth_data.get("displayName") or auth_data.get("email") or "Google User").split("@")[0][:24]
-                # Reuse matching profile or create a dedicated local profile for this Google account
-                target_pid: Optional[int] = None
-                for p in self.app_mgr.repo.list_profiles():
-                    s_auth = (p.get("settings") or {}).get("cloud_auth") or {}
-                    if s_auth.get("uid") == auth_data.get("uid") or p.get("name") == g_name:
-                        target_pid = int(p["id"])
-                        break
-                if target_pid is None:
-                    try:
-                        created = self.app_mgr.repo.create_profile(
-                            g_name,
-                            {
-                                "ui_language": self.app_mgr.i18n.current_lang,
-                                "theme": self.app_mgr.settings.get("theme", "light"),
-                                "cloud_auth": auth_data,
-                            },
-                        )
-                        target_pid = int(created["id"])
-                    except Exception:
-                        target_pid = self.app_mgr.profile_id
-                self.app_mgr.switch_profile(target_pid)
-                self.app_mgr.update_settings({"cloud_auth": auth_data})
-                self.app_mgr.repo.update_profile_progress(target_pid, onboarding_done=True)
-                self.app_mgr.reload_profile()
-                snap = self.app_mgr.build_cloud_backup_snapshot()
-                self.app_mgr.sync_after_session_async(float(snap.get("bestCpm", 0.0)), 100.0)
-                self.preferencesChanged.emit()
-                self.enterWorkspace.emit()
+    def _handle_google_login_ok(self, auth_data: dict) -> None:
+        self.btn_google_start.setEnabled(True)
+        self.retranslate_ui()
+        g_name = str(auth_data.get("displayName") or auth_data.get("email") or "Google User").split("@")[0][:24]
+        target_pid: Optional[int] = None
+        for p in self.app_mgr.repo.list_profiles():
+            s_auth = (p.get("settings") or {}).get("cloud_auth") or {}
+            if s_auth.get("uid") == auth_data.get("uid") or p.get("name") == g_name:
+                target_pid = int(p["id"])
+                break
+        if target_pid is None:
+            try:
+                created = self.app_mgr.repo.create_profile(
+                    g_name,
+                    {
+                        "ui_language": self.app_mgr.i18n.current_lang,
+                        "theme": self.app_mgr.settings.get("theme", "light"),
+                        "cloud_auth": auth_data,
+                    },
+                )
+                target_pid = int(created["id"])
+            except Exception:
+                target_pid = self.app_mgr.profile_id
+        self.app_mgr.switch_profile(target_pid)
+        self.app_mgr.update_settings({"cloud_auth": auth_data})
+        self.app_mgr.repo.update_profile_progress(target_pid, onboarding_done=True)
+        self.app_mgr.reload_profile()
+        snap = self.app_mgr.build_cloud_backup_snapshot()
+        self.app_mgr.sync_after_session_async(float(snap.get("bestCpm", 0.0)), 100.0)
+        self.preferencesChanged.emit()
+        self.enterWorkspace.emit()
 
-            QTimer.singleShot(0, _ui)
-
-        def _err(msg: str) -> None:
-            def _ui() -> None:
-                self.btn_google_start.setEnabled(True)
-                self.retranslate_ui()
-                QMessageBox.warning(self, "Google Login", f"{msg}")
-
-            QTimer.singleShot(0, _ui)
-
-        self.app_mgr.cloud.start_google_login(_ok, _err)
+    def _handle_google_login_err(self, msg: str) -> None:
+        self.btn_google_start.setEnabled(True)
+        self.retranslate_ui()
+        QMessageBox.warning(self, "Google Login", f"{msg}")
 
     def _enter_selected_profile(self) -> None:
         pid, _ = self._selected_id_and_name()
