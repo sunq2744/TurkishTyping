@@ -571,7 +571,17 @@
       .catch(() => {});
   }
 
-  function loadLeaderboard() {
+  async function loadLeaderboard() {
+    if (window.KMCloud && window.KMCloud.isConfigured()) {
+      try {
+        const live = await window.KMCloud.fetchHallOfFame(50);
+        if (Array.isArray(live) && live.length > 0) {
+          hofRows = live;
+          renderHoF();
+          return;
+        }
+      } catch (_) {}
+    }
     fetch("data/leaderboard.json")
       .then((r) => r.json())
       .then((rows) => {

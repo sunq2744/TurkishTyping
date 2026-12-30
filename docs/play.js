@@ -165,6 +165,7 @@
     games:      { tr:"Arcade Mini Oyunlar", ko:"아케이드 미니게임", en:"Arcade Mini-Games" },
     analytics:  { tr:"Analiz & 20 Başarı Rozeti", ko:"분석 & 20개 배지", en:"Analytics & 20 Badges" },
     wordbook:   { tr:"Kişisel Kelime Defteri", ko:"나만의 단어장", en:"Personal Wordbook" },
+    hof:        { tr:"Canlı Onur Listesi", ko:"실시간 명예의 전당", en:"Live Hall of Fame" },
     settings:   { tr:"Ayarlar & Veritabanı Yedeği", ko:"설정 & DB 백업", en:"Settings & DB Backup" },
     session:    { tr:"Aktif Yazma Oturumu", ko:"타자 연습 세션", en:"Active Typing Session" },
   };
@@ -213,8 +214,131 @@
   const todayStr = new Date().toISOString().slice(0, 10);
   if (state.todayDate !== todayStr) { state.todayDate = todayStr; state.todaySec = 0; }
 
+  let cloudSyncTimer = null;
   function saveState() {
+    state.updatedAt = Date.now();
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    scheduleCloudSave();
+  }
+
+  function scheduleCloudSave() {
+    if (!window.KMCloud || !window.KMCloud.getUser()) return;
+    if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(() => {
+      const u = window.KMCloud.getUser();
+      if (u) window.KMCloud.saveUserState(u.uid, state).catch(() => {});
+    }, 1400);
+  }
+
+  function updateCloudUI(user) {
+    const configured = window.KMCloud && window.KMCloud.isConfigured();
+    const topBtn = $("btn-google-auth");
+    const stLbl = $("cloud-status");
+    const btnIn = $("btn-cloud-login");
+    const btnSync = $("btn-cloud-sync");
+    const btnOut = $("btn-cloud-logout");
+    if (!configured) {
+      topBtn.textContent = "☁️ Bulut (Hazır)";
+      stLbl.textContent = "Firebase config (docs/config.js) eklendiğinde otomatik aktif olur.";
+      btnIn.hidden = false;
+      btnSync.hidden = true;
+      btnOut.hidden = true;
+      return;
+    }
+    if (user) {
+      const name = user.displayName || user.email || "Google";
+      topBtn.textContent = `☁️ ${name.split(" ")[0]}`;
+      stLbl.textContent = `✅ Bağlı: ${name} — Otomatik bulut yedekleme & Onur Listesi aktif!`;
+      btnIn.hidden = true;
+      btnSync.hidden = false;
+      btnOut.hidden = false;
+    } else {
+      topBtn.textContent = "☁️ Google Giriş";
+      stLbl.textContent = "Google hesabınızla giriş yaparak tüm verilerinizi bulutta eşitleyin.";
+      btnIn.hidden = false;
+      btnSync.hidden = true;
+      btnOut.hidden = true;
+    }
+  }
+
+  async function syncFromCloudOnLogin(user) {
+    if (!user || !window.KMCloud) return;
+    try {
+      const remote = await window.KMCloud.loadUserState(user.uid);
+      if (remote && remote.state) {
+        const rState = remote.state;
+        const localBetter = (state.sessionsCount || 0) > (rState.sessionsCount || 0) && (state.updatedAt || 0) > (remote.updatedAt || 0);
+        if (!localBetter) {
+          state = Object.assign(defaultState(), rState);
+          if (state.profileName === "Guest" && user.displayName) state.profileName = user.displayName.slice(0, 24);
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+          applyThemeAndPrefs();
+          renderHome();
+          renderCurriculum();
+        } else {
+          await window.KMCloud.saveUserState(user.uid, state);
+        }
+      } else {
+        if (state.profileName === "Guest" && user.displayName) state.profileName = user.displayName.slice(0, 24);
+        applyThemeAndPrefs();
+        await window.KMCloud.saveUserState(user.uid, state);
+      }
+    } catch (_) {}
+  }
+
+  async function pushMyHallOfFame(cpm, acc, force) {
+    const u = window.KMCloud && window.KMCloud.getUser();
+    if (!u) return false;
+    const golds = Object.values(state.medals).filter((m) => m.gold).length;
+    try {
+      return await window.KMCloud.submitHallOfFame(u.uid, {
+        nickname: state.profileName || u.displayName || "Guest",
+        tier: state.tier,
+        cpm: cpm || state.bestCpm,
+        acc: acc || (state.sessionsCount ? state.accSum / state.sessionsCount : 100),
+        badges: state.badges.length,
+        golds,
+        force: !!force,
+      });
+    } catch (_) { return false; }
+  }
+
+  async function renderHallOfFame() {
+    const tbody = $("hof-tbody");
+    const status = $("hof-status");
+    tbody.innerHTML = `<tr><td colspan="7" style="padding:12px;" class="muted">Yükleniyor...</td></tr>`;
+    let rows = null;
+    if (window.KMCloud && window.KMCloud.isConfigured()) {
+      try { rows = await window.KMCloud.fetchHallOfFame(50); } catch (_) {}
+      status.textContent = "☁️ Google Cloud Firestore canlı sıralaması (1 kullanıcı = 1 en iyi rekor)";
+    } else {
+      status.textContent = "ℹ️ Firebase config eklendiğinde canlı Google Cloud sıralaması aktif olur (şimdilik örnek liste).";
+    }
+    if (!rows || !rows.length) {
+      try {
+        const res = await fetch("data/leaderboard.json");
+        if (res.ok) rows = await res.json();
+      } catch (_) {}
+    }
+    if (!rows || !rows.length) {
+      tbody.innerHTML = `<tr><td colspan="7" style="padding:12px;" class="muted">Henüz kayıt yok. İlk rekoru siz kırın!</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map((r, i) => {
+      const rank = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : String(i + 1);
+      const t = TIERS[r.tier] || TIERS.starter;
+      const cpm = Math.round(Number(r.cpm) || 0);
+      const wpm = (cpm / 5).toFixed(1);
+      return `<tr style="border-bottom:1px solid var(--border);">
+        <td style="padding:8px; font-weight:800;">${rank}</td>
+        <td style="padding:8px; font-weight:700;">${escHtml(String(r.nickname || "Guest"))}</td>
+        <td style="padding:8px;">${t.icon} ${L(t)}</td>
+        <td style="padding:8px; font-weight:700;">${cpm} V/dk <span class="muted">(${wpm})</span></td>
+        <td style="padding:8px;">${Number(r.acc || 0).toFixed(1)}%</td>
+        <td style="padding:8px;">🏅 ${r.badges || 0}</td>
+        <td style="padding:8px;" class="muted">${escHtml(String(r.date || ""))}</td>
+      </tr>`;
+    }).join("");
   }
 
   let corpus = { words: [], sentences: [] };
@@ -294,6 +418,7 @@
     if (name === "curriculum") renderCurriculum();
     if (name === "analytics") renderAnalytics();
     if (name === "wordbook") renderWordbook();
+    if (name === "hof") renderHallOfFame();
   }
 
   // Keyboard builders
@@ -874,6 +999,10 @@
 
     evaluateBadges(cpm, acc, sess.act);
     saveState();
+    if (window.KMCloud && window.KMCloud.getUser()) {
+      window.KMCloud.saveUserState(window.KMCloud.getUser().uid, state).catch(() => {});
+      pushMyHallOfFame(cpm, acc, false);
+    }
 
     $("res-card").hidden = false;
     $("res-title").textContent = passed
@@ -1087,6 +1216,38 @@
     });
 
     // Top bar
+    const doGoogleLogin = async () => {
+      if (!window.KMCloud || !window.KMCloud.isConfigured()) {
+        alert("☁️ Google Cloud / Firebase ayarı (docs/config.js) henüz eklenmedi.\n\nAyarlar → Profil sekmesinden JSON yedekleme/yüklemeyi hemen kullanabilirsiniz!");
+        return;
+      }
+      if (window.KMCloud.getUser()) {
+        switchScreen("settings");
+        document.querySelector('#set-tabs [data-stab="profile"]').click();
+        return;
+      }
+      try { await window.KMCloud.signInWithGoogle(); } catch (err) {
+        if (err && err.code !== "auth/popup-closed-by-user") alert("Giriş hatası: " + (err.message || err));
+      }
+    };
+    $("btn-google-auth").addEventListener("click", doGoogleLogin);
+    $("btn-cloud-login").addEventListener("click", doGoogleLogin);
+    $("btn-cloud-sync").addEventListener("click", async () => {
+      const u = window.KMCloud && window.KMCloud.getUser();
+      if (!u) return;
+      await window.KMCloud.saveUserState(u.uid, state);
+      await pushMyHallOfFame(state.bestCpm, state.sessionsCount ? state.accSum / state.sessionsCount : 100, false);
+      alert("✅ Bulut yedeği ve Onur Listesi güncellendi!");
+    });
+    $("btn-cloud-logout").addEventListener("click", () => window.KMCloud && window.KMCloud.signOut());
+    $("btn-hof-refresh").addEventListener("click", () => renderHallOfFame());
+    $("btn-hof-sync-me").addEventListener("click", async () => {
+      if (!window.KMCloud || !window.KMCloud.isConfigured()) { doGoogleLogin(); return; }
+      if (!window.KMCloud.getUser()) { await doGoogleLogin(); return; }
+      if (!state.bestCpm) { alert("Önce en az bir pratik oturumu tamamlayın!"); return; }
+      const ok = await pushMyHallOfFame(state.bestCpm, state.sessionsCount ? state.accSum / state.sessionsCount : 100, true);
+      if (ok) { alert("🏆 Rekorunuz Canlı Onur Listesine eklendi!"); renderHallOfFame(); }
+    });
     $("top-lang").addEventListener("change", (e) => { state.lang = e.target.value; saveState(); applyThemeAndPrefs(); renderHome(); renderCurriculum(); });
     $("btn-top-theme").addEventListener("click", () => { state.theme = state.theme === "dark" ? "light" : "dark"; saveState(); applyThemeAndPrefs(); });
 
@@ -1292,6 +1453,14 @@
     } catch (_) {}
     renderHome();
     renderCurriculum();
+    updateCloudUI(null);
+    if (window.KMCloud && window.KMCloud.isConfigured()) {
+      window.KMCloud.onAuthChange((user) => {
+        updateCloudUI(user);
+        if (user) syncFromCloudOnLogin(user);
+      });
+      window.KMCloud.ensureInit();
+    }
   }
 
   init();

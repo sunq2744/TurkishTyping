@@ -26,4 +26,15 @@ window.SITE_CONFIG = {
 
   // 6. Optional Google AdSense client ID (once connected to a custom .com/.tr domain)
   ADSENSE_CLIENT_ID: "",
+
+  // 7. Firebase (Google Cloud Firestore + Google Login) for Cloud Backup & Live Hall of Fame
+  //    Paste the firebaseConfig values from Firebase Console -> Project Settings -> Web App.
+  FIREBASE_CONFIG: {
+    apiKey: "",
+    authDomain: "",
+    projectId: "",
+    storageBucket: "",
+    messagingSenderId: "",
+    appId: "",
+  },
 };

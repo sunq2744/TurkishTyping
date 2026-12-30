@@ -22,6 +22,7 @@
       <button class="nav-btn" data-screen="games"><span>🎮</span><span class="sb-txt" data-i18n="nav_games">Mini Oyunlar</span></button>
       <button class="nav-btn" data-screen="analytics"><span>📊</span><span class="sb-txt" data-i18n="nav_analytics">Analiz &amp; Rozet</span></button>
       <button class="nav-btn" data-screen="wordbook"><span>📖</span><span class="sb-txt" data-i18n="nav_wordbook">Kelime Defteri</span></button>
+      <button class="nav-btn" data-screen="hof"><span>🏆</span><span class="sb-txt" data-i18n="nav_hof">Onur Listesi</span></button>
 
       <div class="sb-spacer"></div>
       <div class="sb-divider"></div>
@@ -36,6 +37,7 @@
       <header class="ctx-bar">
         <div class="ctx-title" id="ctx-title">Ana Sayfa</div>
         <div class="ctx-right">
+          <button id="btn-google-auth" class="pill-btn" type="button">☁️ Google Giriş</button>
           <a class="pill-btn" style="text-decoration:none;" href="index.html">🌐 Site</a>
           <select id="top-lang" class="pill-select">
             <option value="tr">🇹🇷 TR</option>
@@ -364,7 +366,45 @@
                   <input id="file-imp-json" type="file" accept=".json" hidden />
                 </div>
               </div>
-              <div class="form-row"><label>Bulut Otomatik Senkronizasyon (Supabase / Google Giriş)</label><span class="pro-tag">YAKINDA</span></div>
+              <div class="form-row"><label>Bulut Otomatik Senkronizasyon (Google Giriş · Firestore)<br><small id="cloud-status" class="muted">Durum kontrol ediliyor...</small></label>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button id="btn-cloud-login" class="btn btn-primary btn-sm" type="button">☁️ Google ile Giriş</button>
+                  <button id="btn-cloud-sync" class="btn btn-sm" type="button" hidden>🔄 Şimdi Eşitle</button>
+                  <button id="btn-cloud-logout" class="btn btn-sm" type="button" hidden>Çıkış</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7.5. LIVE HALL OF FAME (Firestore + Fallback) -->
+        <section id="scr-hof" class="screen">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;">🏆 Canlı Onur Listesi (Hall of Fame)</h3>
+                <div id="hof-status" class="muted">Google ile giriş yaptığınızda en iyi rekorunuz otomatik olarak burada yayınlanır.</div>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button id="btn-hof-sync-me" class="btn btn-primary btn-sm" type="button">🏅 Rekorumu Gönder</button>
+                <button id="btn-hof-refresh" class="btn btn-sm" type="button">🔄 Yenile</button>
+              </div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+                <thead>
+                  <tr style="border-bottom:2px solid var(--border); text-align:left;">
+                    <th style="padding:8px;">#</th>
+                    <th style="padding:8px;">Kullanıcı</th>
+                    <th style="padding:8px;">Seviye</th>
+                    <th style="padding:8px;">Hız (V/dk · WPM)</th>
+                    <th style="padding:8px;">Doğruluk</th>
+                    <th style="padding:8px;">Rozet</th>
+                    <th style="padding:8px;">Tarih</th>
+                  </tr>
+                </thead>
+                <tbody id="hof-tbody"></tbody>
+              </table>
             </div>
           </div>
         </section>
@@ -427,6 +467,7 @@
   </div>
 
   <script src="config.js"></script>
+  <script src="cloud.js"></script>
   <script src="play.js"></script>
 </body>
 </html>
