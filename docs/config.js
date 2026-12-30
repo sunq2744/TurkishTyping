@@ -21,7 +21,7 @@ window.SITE_CONFIG = {
   // 5. Visitor & Download Analytics (both 100% free!)
   //    - Google Analytics 4: paste your Measurement ID (e.g. "G-XXXXXXXXXX")
   //    - GoatCounter (super simple, no cookie banner): paste your site code (e.g. "sunq2744")
-  GA4_MEASUREMENT_ID: "",
+  GA4_MEASUREMENT_ID: "G-D2DZSGFRT2",
   GOATCOUNTER_CODE: "",
 
   // 6. Optional Google AdSense client ID (once connected to a custom .com/.tr domain)
@@ -30,11 +30,12 @@ window.SITE_CONFIG = {
   // 7. Firebase (Google Cloud Firestore + Google Login) for Cloud Backup & Live Hall of Fame
   //    Paste the firebaseConfig values from Firebase Console -> Project Settings -> Web App.
   FIREBASE_CONFIG: {
-    apiKey: "",
-    authDomain: "",
-    projectId: "",
-    storageBucket: "",
-    messagingSenderId: "",
-    appId: "",
+    apiKey: "AIzaSyAR_neFwXn7QVYWjoecDpGJjqyaO3W_j3I",
+    authDomain: "keyboard-master-tr.firebaseapp.com",
+    projectId: "keyboard-master-tr",
+    storageBucket: "keyboard-master-tr.firebasestorage.app",
+    messagingSenderId: "171771350019",
+    appId: "1:171771350019:web:58f2f4445f7c9bc2ccd236",
+    measurementId: "G-D2DZSGFRT2",
   },
 };
