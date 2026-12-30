@@ -1465,7 +1465,21 @@
         updateCloudUI(user);
         if (user) syncFromCloudOnLogin(user);
       });
-      window.KMCloud.ensureInit();
+      window.KMCloud.ensureInit().then(async () => {
+        window.KMCloud.trackVisit("play");
+        try {
+          const [settings, notices] = await Promise.all([
+            window.KMCloud.fetchSiteSettings().catch(() => null),
+            window.KMCloud.fetchAnnouncements(5).catch(() => []),
+          ]);
+          const pinned = (notices || []).find((n) => n.pinned);
+          const txt = (settings && settings.customBanner) || (pinned ? `📢 ${pinned.title}${pinned.body ? " — " + pinned.body : ""}` : "");
+          if (txt && $("play-banner")) {
+            $("play-banner").textContent = txt;
+            $("play-banner").hidden = false;
+          }
+        } catch (_) {}
+      });
     }
   }
 

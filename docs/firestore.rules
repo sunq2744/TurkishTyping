@@ -1,24 +1,308 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Keyboard Master TR (keyboard-master-tr)
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - state: map (required, <= 100 top-level keys) - serialized user progress/settings backup
+//   - updatedAt: number (required, > 0) - epoch ms timestamp of last sync
+//
+// Collection: hall_of_fame
+// Document ID: {uid} (Firebase Auth UID, 1 record per user)
+// Fields:
+//   - nickname: string (required, 1..32 chars) - public display name
+//   - tier: string (required, enum: starter|beginner|intermediate|advanced|master)
+//   - cpm: number (required, > 0 && <= 800) - characters per minute
+//   - acc: number (required, >= 0 && <= 100) - accuracy percentage
+//   - badges: number (required, >= 0 && <= 20) - earned badge count
+//   - golds: number (required, >= 0) - gold medal count
+//   - wpm: number (optional, >= 0 && <= 160) - words per minute
+//   - date: string (optional, 10 chars YYYY-MM-DD) - record date
+//   - updatedAt: number (optional, > 0) - epoch ms timestamp
+//
+// Collection: announcements
+// Document ID: auto-generated {docId}
+// Fields:
+//   - title: string (required, 1..200 chars)
+//   - body: string (required, 0..5000 chars)
+//   - pinned: bool (optional)
+//   - tag: string (optional, 0..30 chars)
+//   - createdAt: number (required, immutable, > 0)
+//   - date: string (optional, 0..20 chars)
+//   - updatedAt: number (optional, > 0)
+//
+// Collection: site_settings
+// Document ID: {docId} (e.g., 'global')
+// Fields:
+//   - dynamic admin-managed configuration keys (<= 100 keys)
+//   - updatedAt: number (optional, > 0)
+//
+// Collection: feedback
+// Document ID: auto-generated {docId}
+// Fields:
+//   - type: string (required, enum: bug|suggestion|other)
+//   - title: string (required, 0..150 chars)
+//   - message: string (required, 2..2000 chars)
+//   - contact: string (required, 0..120 chars)
+//   - source: string (required, 0..30 chars)
+//   - status: string (required, 'open' on create; admin-updatable)
+//   - createdAt: number (required, immutable, > 0)
+//
+// Collection: waitlist
+// Document ID: auto-generated {docId}
+// Fields:
+//   - email: string (required, 5..120 chars, valid email pattern)
+//   - note: string (required, 0..300 chars)
+//   - createdAt: number (required, immutable, > 0)
+//
+// Collection: visit_logs
+// Document ID: auto-generated {docId}
+// Fields:
+//   - date: string (required, 10 chars YYYY-MM-DD)
+//   - page: string (required, 1..40 chars)
+//   - referrer: string (required, 0..120 chars)
+//   - device: string (required, enum: desktop|mobile|tablet|app)
+//   - lang: string (required, 1..10 chars)
+//   - ts: number (required, > 0)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 1. Personal DB Backup/Restore: only the signed-in owner can read/write their own document
-    match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    // 2. Real-Time Hall of Fame: anyone can read; signed-in owner can update their 1 record with sanity bounds
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'sunq2744@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 120
+        && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidYmdDate(dateStr) {
+      return dateStr is string
+        && dateStr.size() == 10
+        && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // ===============================================================
+    // Domain Validators (Called on both create and update)
+    // ===============================================================
+
+    function isValidUserDoc(data) {
+      return hasOnlyAllowedFields(['state', 'updatedAt'])
+        && hasRequiredFields(['state', 'updatedAt'])
+        && data.state is map
+        && data.state.keys().size() <= 100
+        && data.updatedAt is number
+        && data.updatedAt > 0;
+    }
+
+    function isValidHallOfFameEntry(data) {
+      return hasOnlyAllowedFields([
+          'nickname', 'tier', 'cpm', 'wpm', 'acc',
+          'badges', 'golds', 'date', 'updatedAt'
+        ])
+        && hasRequiredFields(['nickname', 'tier', 'cpm', 'acc', 'badges', 'golds'])
+        && isValidString(data.nickname, 1, 32)
+        && data.tier is string
+        && data.tier in ['starter', 'beginner', 'intermediate', 'advanced', 'master']
+        && data.cpm is number
+        && data.cpm > 0
+        && data.cpm <= 800
+        && data.acc is number
+        && data.acc >= 0
+        && data.acc <= 100
+        && data.badges is number
+        && data.badges >= 0
+        && data.badges <= 20
+        && data.golds is number
+        && data.golds >= 0
+        && (!('wpm' in data) || (data.wpm is number && data.wpm >= 0 && data.wpm <= 160))
+        && (!('date' in data) || isValidYmdDate(data.date))
+        && (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt > 0));
+    }
+
+    function isValidAnnouncement(data) {
+      return hasOnlyAllowedFields([
+          'title', 'body', 'pinned', 'tag', 'createdAt', 'date', 'updatedAt'
+        ])
+        && hasRequiredFields(['title', 'body', 'createdAt'])
+        && isValidString(data.title, 1, 200)
+        && isValidString(data.body, 0, 5000)
+        && (!('pinned' in data) || data.pinned is bool)
+        && (!('tag' in data) || isValidString(data.tag, 0, 30))
+        && data.createdAt is number
+        && data.createdAt > 0
+        && (!('date' in data) || isValidString(data.date, 0, 20))
+        && (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt > 0));
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().size() <= 100
+        && (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt > 0));
+    }
+
+    function isValidFeedbackCreate(data) {
+      return hasOnlyAllowedFields([
+          'type', 'title', 'message', 'contact', 'source', 'status', 'createdAt'
+        ])
+        && hasRequiredFields([
+          'type', 'title', 'message', 'contact', 'source', 'status', 'createdAt'
+        ])
+        && data.type is string
+        && data.type in ['bug', 'suggestion', 'other']
+        && isValidString(data.title, 0, 150)
+        && isValidString(data.message, 2, 2000)
+        && isValidString(data.contact, 0, 120)
+        && isValidString(data.source, 0, 30)
+        && data.status == 'open'
+        && data.createdAt is number
+        && data.createdAt > 0;
+    }
+
+    function isValidFeedbackUpdate(data) {
+      return hasOnlyAllowedFields([
+          'type', 'title', 'message', 'contact', 'source', 'status', 'createdAt'
+        ])
+        && hasRequiredFields([
+          'type', 'title', 'message', 'contact', 'source', 'status', 'createdAt'
+        ])
+        && data.type is string
+        && data.type in ['bug', 'suggestion', 'other']
+        && isValidString(data.title, 0, 150)
+        && isValidString(data.message, 2, 2000)
+        && isValidString(data.contact, 0, 120)
+        && isValidString(data.source, 0, 30)
+        && isValidString(data.status, 1, 30)
+        && data.createdAt is number
+        && data.createdAt > 0;
+    }
+
+    function isValidWaitlistEntry(data) {
+      return hasOnlyAllowedFields(['email', 'note', 'createdAt'])
+        && hasRequiredFields(['email', 'note', 'createdAt'])
+        && isValidEmail(data.email)
+        && isValidString(data.note, 0, 300)
+        && data.createdAt is number
+        && data.createdAt > 0;
+    }
+
+    function isValidVisitLog(data) {
+      return hasOnlyAllowedFields(['date', 'page', 'referrer', 'device', 'lang', 'ts'])
+        && hasRequiredFields(['date', 'page', 'referrer', 'device', 'lang', 'ts'])
+        && isValidYmdDate(data.date)
+        && isValidString(data.page, 1, 40)
+        && isValidString(data.referrer, 0, 120)
+        && data.device is string
+        && data.device in ['desktop', 'mobile', 'tablet', 'app']
+        && isValidString(data.lang, 1, 10)
+        && data.ts is number
+        && data.ts > 0;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Personal DB Backup/Restore: owner read/write; admin read for overview stats
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && isValidUserDoc(request.resource.data);
+      allow update: if isOwner(uid) && isValidUserDoc(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    // 2. Real-Time Hall of Fame: public read; owner create/update own 1 record; owner/admin delete
     match /hall_of_fame/{uid} {
       allow read: if true;
-      allow write: if request.auth != null
-                   && request.auth.uid == uid
-                   && request.resource.data.cpm is number
-                   && request.resource.data.cpm > 0
-                   && request.resource.data.cpm <= 800
-                   && request.resource.data.acc is number
-                   && request.resource.data.acc >= 0
-                   && request.resource.data.acc <= 100
-                   && request.resource.data.nickname is string
-                   && request.resource.data.nickname.size() <= 32;
+      allow create: if isOwner(uid) && isValidHallOfFameEntry(request.resource.data);
+      allow update: if isOwner(uid) && isValidHallOfFameEntry(request.resource.data);
+      allow delete: if isOwner(uid) || isAdmin();
+    }
+
+    // 3. Announcements & Top Banner: public read; admin only write
+    match /announcements/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidAnnouncement(request.resource.data);
+      allow update: if isAdmin()
+        && isValidAnnouncement(request.resource.data)
+        && areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // 4. Remote Site Settings: public read; admin only write
+    match /site_settings/{docId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidSiteSettings(request.resource.data);
+      allow update: if isAdmin() && isValidSiteSettings(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // 5. Non-GitHub Feedback & Bug Inbox: public create with validation; admin read/update/delete
+    match /feedback/{docId} {
+      allow create: if isValidFeedbackCreate(request.resource.data);
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && isValidFeedbackUpdate(request.resource.data)
+        && areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // 6. Desktop Pro Waitlist: public create with validation; admin read/update/delete
+    match /waitlist/{docId} {
+      allow create: if isValidWaitlistEntry(request.resource.data);
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && isValidWaitlistEntry(request.resource.data)
+        && areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // 7. Lightweight Visit & Referrer Tracking: public create with validation; admin read/delete
+    match /visit_logs/{docId} {
+      allow create: if isValidVisitLog(request.resource.data);
+      allow read, delete: if isAdmin();
+    }
+
+    // 8. Default Deny: block all other paths
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

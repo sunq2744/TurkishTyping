@@ -4,14 +4,21 @@ from __future__ import annotations
 
 from typing import Set
 
-from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer
 from PySide6.QtGui import QFontMetrics, QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QSizePolicy,
     QStackedWidget,
@@ -165,6 +172,20 @@ class MainWindow(QMainWindow):
         self.ctx_title_lbl.setStyleSheet("font-size: 13px; font-weight: 600;")
         self.ctx_lang_lbl = QLabel("")
         self.ctx_lang_lbl.setStyleSheet("font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;")
+        self.btn_cloud_auth = QPushButton("G Google")
+        self.btn_cloud_auth.setObjectName("IconGhostBtn")
+        self.btn_cloud_auth.setMinimumHeight(28)
+        self.btn_cloud_auth.setFocusPolicy(Qt.NoFocus)
+        self.btn_cloud_auth.setStyleSheet("padding: 2px 10px; font-weight: 700; font-size: 12px;")
+        self.btn_cloud_auth.clicked.connect(self._on_cloud_auth_clicked)
+
+        self.btn_quick_feedback = QPushButton("💬")
+        self.btn_quick_feedback.setObjectName("IconGhostBtn")
+        self.btn_quick_feedback.setFixedSize(28, 28)
+        self.btn_quick_feedback.setFocusPolicy(Qt.NoFocus)
+        self.btn_quick_feedback.setToolTip("Bug / Suggestion")
+        self.btn_quick_feedback.clicked.connect(self._open_feedback_dialog)
+
         self.btn_quick_theme = QPushButton()
         self.btn_quick_theme.setObjectName("IconGhostBtn")
         self.btn_quick_theme.setFixedSize(28, 28)
@@ -173,9 +194,19 @@ class MainWindow(QMainWindow):
         self.btn_quick_theme.clicked.connect(self._toggle_quick_theme)
         tb_row.addWidget(self.ctx_title_lbl)
         tb_row.addStretch(1)
+        tb_row.addWidget(self.btn_cloud_auth)
+        tb_row.addWidget(self.btn_quick_feedback)
         tb_row.addWidget(self.ctx_lang_lbl)
         tb_row.addWidget(self.btn_quick_theme)
         right_layout.addWidget(self.top_context_bar)
+
+        self.live_banner_lbl = QLabel("")
+        self.live_banner_lbl.setWordWrap(True)
+        self.live_banner_lbl.setVisible(False)
+        self.live_banner_lbl.setStyleSheet(
+            "background: #2563eb; color: #ffffff; padding: 6px 14px; font-size: 12px; font-weight: 700;"
+        )
+        right_layout.addWidget(self.live_banner_lbl)
 
         self.stack = QStackedWidget()
         right_layout.addWidget(self.stack, 1)
@@ -214,6 +245,8 @@ class MainWindow(QMainWindow):
         self.app_mgr.i18n.on_language_changed(self._on_language_changed)
 
         self.apply_theme_and_locale()
+        self._refresh_cloud_auth_button()
+        self._fetch_live_banner_async()
 
         skip_gate = (
             not show_onboarding_if_new
@@ -308,6 +341,8 @@ class MainWindow(QMainWindow):
         nxt = "light" if cur == "dark" else "dark"
         self.app_mgr.update_settings({"theme": nxt})
         self.apply_theme_and_locale()
+        self._refresh_cloud_auth_button()
+        self._fetch_live_banner_async()
 
     def _refresh_sidebar_icons(self) -> None:
         tokens = ThemeManager.get_tokens(self.app_mgr.settings.get("theme", "light"))
@@ -448,6 +483,8 @@ class MainWindow(QMainWindow):
 
     def _on_language_changed(self, _lang: str) -> None:
         self.apply_theme_and_locale()
+        self._refresh_cloud_auth_button()
+        self._fetch_live_banner_async()
 
     def switch_screen(self, key: str) -> None:
         if key == "analytics":
@@ -809,6 +846,118 @@ class MainWindow(QMainWindow):
             elif self.stack.currentWidget() is self.games_screen:
                 self.games_screen.on_window_deactivated()
         super().changeEvent(event)
+
+    def _refresh_cloud_auth_button(self) -> None:
+        if self.app_mgr.cloud.is_signed_in:
+            short = self.app_mgr.cloud.display_name.split(" ")[0][:14]
+            self.btn_cloud_auth.setText(f"G {short} ✓")
+            self.btn_cloud_auth.setToolTip(f"Google: {self.app_mgr.cloud.email}")
+        else:
+            self.btn_cloud_auth.setText("G Google")
+            self.btn_cloud_auth.setToolTip("Google Login (Cloud Backup & Live Hall of Fame)")
+
+    def _fetch_live_banner_async(self) -> None:
+        import threading
+
+        def _worker() -> None:
+            txt = self.app_mgr.cloud.fetch_live_banner()
+            if txt:
+                QTimer.singleShot(0, lambda t=txt: self._apply_live_banner(t))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _apply_live_banner(self, text: str) -> None:
+        self.live_banner_lbl.setText(text)
+        self.live_banner_lbl.setVisible(bool(text))
+
+    def _on_cloud_auth_clicked(self) -> None:
+        if not self.app_mgr.cloud.is_signed_in:
+            self.btn_cloud_auth.setEnabled(False)
+            self.btn_cloud_auth.setText("G ...")
+
+            def _ok(auth_data: dict) -> None:
+                def _ui() -> None:
+                    self.app_mgr.update_settings({"cloud_auth": auth_data})
+                    self.btn_cloud_auth.setEnabled(True)
+                    self._refresh_cloud_auth_button()
+                    snap = self.app_mgr.build_cloud_backup_snapshot()
+                    self.app_mgr.sync_after_session_async(float(snap.get("bestCpm", 0.0)), 100.0)
+                    QMessageBox.information(
+                        self,
+                        "Google Login",
+                        f"✅ {self.app_mgr.cloud.display_name} ({self.app_mgr.cloud.email})\n"
+                        "Cloud backup & Live Hall of Fame are now active!",
+                    )
+                QTimer.singleShot(0, _ui)
+
+            def _err(msg: str) -> None:
+                def _ui() -> None:
+                    self.btn_cloud_auth.setEnabled(True)
+                    self._refresh_cloud_auth_button()
+                    QMessageBox.warning(self, "Google Login", f"Login failed or cancelled: {msg}")
+                QTimer.singleShot(0, _ui)
+
+            self.app_mgr.cloud.start_google_login(_ok, _err)
+            return
+
+        menu = QMenu(self)
+        act_sync = menu.addAction("🔄 Sync Backup & Hall of Fame Now")
+        act_fb = menu.addAction("💬 Send Feedback / Bug Report")
+        menu.addSeparator()
+        act_out = menu.addAction("🚪 Sign Out Google")
+        chosen = menu.exec(self.btn_cloud_auth.mapToGlobal(self.btn_cloud_auth.rect().bottomLeft()))
+        if chosen == act_sync:
+            snap = self.app_mgr.build_cloud_backup_snapshot()
+            self.app_mgr.sync_after_session_async(float(snap.get("bestCpm", 0.0)), 100.0, force_hof=True)
+            QMessageBox.information(self, "Cloud Sync", "✅ Cloud backup & Hall of Fame sync started!")
+        elif chosen == act_fb:
+            self._open_feedback_dialog()
+        elif chosen == act_out:
+            self.app_mgr.cloud.sign_out()
+            self.app_mgr.update_settings({"cloud_auth": {}})
+            self._refresh_cloud_auth_button()
+
+    def _open_feedback_dialog(self) -> None:
+        dlg = QDialog(self)
+        dlg.setWindowTitle("💬 Bug Report / Suggestion")
+        dlg.setMinimumWidth(420)
+        lay = QVBoxLayout(dlg)
+        form = QFormLayout()
+        cb_type = QComboBox()
+        cb_type.addItem("🐛 Bug Report", "bug")
+        cb_type.addItem("💡 Suggestion", "suggestion")
+        cb_type.addItem("💬 General", "other")
+        ed_title = QLineEdit()
+        ed_title.setPlaceholderText("Short title...")
+        ed_contact = QLineEdit(self.app_mgr.cloud.email if self.app_mgr.cloud.is_signed_in else "")
+        ed_contact.setPlaceholderText("Email or nickname (optional)")
+        ed_msg = QPlainTextEdit()
+        ed_msg.setPlaceholderText("Describe the bug or suggestion...")
+        ed_msg.setMinimumHeight(100)
+        form.addRow("Type:", cb_type)
+        form.addRow("Title:", ed_title)
+        form.addRow("Contact:", ed_contact)
+        form.addRow("Message:", ed_msg)
+        lay.addLayout(form)
+        btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.accepted.connect(dlg.accept)
+        btns.rejected.connect(dlg.reject)
+        lay.addWidget(btns)
+
+        if dlg.exec() == QDialog.Accepted:
+            msg = ed_msg.toPlainText().strip()
+            if len(msg) < 2:
+                return
+            try:
+                self.app_mgr.cloud.submit_feedback(
+                    cb_type.currentData(),
+                    ed_title.text(),
+                    msg,
+                    ed_contact.text(),
+                )
+                QMessageBox.information(self, "Feedback", "✅ Sent directly to the developer. Thank you!")
+            except Exception as exc:
+                QMessageBox.warning(self, "Feedback", f"Could not send right now: {exc}")
 
     def closeEvent(self, event) -> None:
         self._save_window_geometry()

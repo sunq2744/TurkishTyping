@@ -70,6 +70,7 @@
   </script>
 </head>
 <body>
+  <div id="live-banner" hidden style="background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff;text-align:center;padding:8px 14px;font-size:0.88rem;font-weight:700;"></div>
   <header class="navbar">
     <div class="container nav-inner">
       <a class="brand" href="#top">
@@ -363,6 +364,32 @@
       </div>
     </section>
 
+    <!-- Live Announcements & Desktop Pro Waitlist -->
+    <section id="announcements-section">
+      <div class="container">
+        <div class="grid-2">
+          <div class="card">
+            <h3>📢 Duyurular &amp; Güncellemeler</h3>
+            <div id="live-notices-list" style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
+              <div style="color:var(--text-muted); font-size:0.88rem;">Duyurular yükleniyor...</div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>🚀 Desktop Pro Çıkış Bildirimi (Waitlist)</h3>
+            <p style="font-size:0.9rem; color:var(--text-muted); margin-top:4px;">
+              60 ASMR ses, 5 mini oyun ve çevrimdışı SQLite içeren <strong>Desktop Pro</strong> sürümü yayınlandığında ilk siz haberdar olun!
+            </p>
+            <form id="waitlist-form" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+              <input id="wl-email" type="email" required placeholder="E-posta adresiniz (örn: ad@gmail.com)" style="padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text);" />
+              <input id="wl-note" type="text" placeholder="İsteğe bağlı not / beklediğiniz özellik" style="padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text);" />
+              <button type="submit" class="btn btn-primary">🔔 Çıkışta Bana Haber Ver</button>
+            </form>
+            <div id="wl-msg" style="margin-top:8px; font-size:0.86rem; font-weight:700;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Community: Bug Report & Feature Suggestion Board -->
     <section id="community">
       <div class="container">
@@ -416,6 +443,26 @@
               <button type="submit" class="btn btn-primary" data-i18n="btn_send_feat">GitHub'da Öneri Gönder →</button>
             </form>
           </div>
+        </div>
+
+        <!-- Non-GitHub 10-Second Quick Feedback (Direct to Firestore Admin Inbox) -->
+        <div class="card" style="margin-top: 20px; border: 1.5px solid var(--accent);">
+          <h3>💬 Hızlı Geri Bildirim &amp; Hata Bildirimi (Üyelik / GitHub Gerektirmez)</h3>
+          <p style="color:var(--text-muted); font-size:0.88rem; margin:4px 0 10px;">GitHub hesabınız yoksa buradan 10 saniyede doğrudan geliştiriciye mesaj gönderebilirsiniz.</p>
+          <form id="quick-fb-form" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px;">
+            <select id="qfb-type" style="padding:9px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text);">
+              <option value="bug">🐛 Hata Bildirimi (Bug)</option>
+              <option value="suggestion">💡 Özellik Önerisi (Suggestion)</option>
+              <option value="other">💬 Genel Mesaj</option>
+            </select>
+            <input id="qfb-title" type="text" placeholder="Kısa başlık" style="padding:9px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text);" />
+            <input id="qfb-contact" type="text" placeholder="E-posta / takma ad (isteğe bağlı)" style="padding:9px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text);" />
+            <textarea id="qfb-msg" required rows="2" placeholder="Mesajınızı veya hata detayını yazın..." style="grid-column:1 / -1; padding:9px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text); font-family:inherit;"></textarea>
+            <div style="grid-column:1 / -1; display:flex; align-items:center; gap:12px;">
+              <button type="submit" class="btn btn-primary">📨 Doğrudan Gönder</button>
+              <span id="qfb-status" style="font-size:0.86rem; font-weight:700;"></span>
+            </div>
+          </form>
         </div>
 
         <!-- Live Community Board Feed -->
@@ -522,7 +569,7 @@
 
   <footer>
     <div class="container">
-      <div>© 2026 Keyboard Master Project · <span data-i18n="footer_note">Türkçe Q On Parmak Eğitmeni · Açık ve Ücretsiz Dağıtım</span></div>
+      <div>© 2026 Keyboard Master Project · <span data-i18n="footer_note">Türkçe Q On Parmak Eğitmeni · Açık ve Ücretsiz Dağıtım</span> · <a href="admin.html" style="color:var(--text-muted); text-decoration:none; opacity:0.65;">Admin</a></div>
     </div>
   </footer>
 

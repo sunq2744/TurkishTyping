@@ -699,6 +699,97 @@
     document.addEventListener("keydown", (e) => { if (!hlb.hidden && e.key === "Escape") closeHlb(); });
   }
 
+  async function initCloudFeatures() {
+    if (!window.KMCloud || !window.KMCloud.isConfigured()) return;
+    window.KMCloud.trackVisit("home");
+
+    // Remote Site Settings + Live Top Banner + Announcements
+    try {
+      const [settings, notices] = await Promise.all([
+        window.KMCloud.fetchSiteSettings().catch(() => null),
+        window.KMCloud.fetchAnnouncements(6).catch(() => []),
+      ]);
+      const bannerEl = document.getElementById("live-banner");
+      const pinned = (notices || []).find((n) => n.pinned);
+      const bannerTxt = (settings && settings.customBanner) || (pinned ? `📢 ${pinned.title}${pinned.body ? " — " + pinned.body : ""}` : "");
+      if (bannerEl && bannerTxt) {
+        bannerEl.textContent = bannerTxt;
+        bannerEl.hidden = false;
+      }
+      if (settings && settings.storeUrl) {
+        const dl = document.getElementById("btn-download");
+        if (dl) { dl.href = settings.storeUrl; dl.classList.remove("btn-disabled"); dl.setAttribute("target", "_blank"); }
+      }
+      if (settings && settings.kreosusUrl) {
+        const kr = document.getElementById("btn-kreosus");
+        if (kr) { kr.href = settings.kreosusUrl; kr.classList.remove("btn-disabled"); kr.setAttribute("target", "_blank"); }
+      }
+      const listEl = document.getElementById("live-notices-list");
+      if (listEl) {
+        if (notices && notices.length) {
+          listEl.innerHTML = notices.map((n) => `
+            <div style="padding:8px 10px; border-radius:8px; background:var(--surface-alt); border:1px solid var(--border);">
+              <div style="display:flex; justify-content:space-between; gap:8px; font-weight:700; font-size:0.9rem;">
+                <span>${n.pinned ? "📌 " : "📢 "}${escapeHtml(n.title)}</span>
+                <span style="color:var(--text-muted); font-size:0.78rem;">${escapeHtml(n.date || "")}</span>
+              </div>
+              ${n.body ? `<div style="color:var(--text-muted); font-size:0.84rem; margin-top:3px;">${escapeHtml(n.body)}</div>` : ""}
+            </div>
+          `).join("");
+        } else {
+          listEl.innerHTML = `<div style="color:var(--text-muted); font-size:0.86rem;">Henüz yeni duyuru yok.</div>`;
+        }
+      }
+    } catch (_) {}
+
+    // Non-GitHub Quick Feedback Form
+    const qfb = document.getElementById("quick-fb-form");
+    if (qfb) {
+      qfb.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const st = document.getElementById("qfb-status");
+        st.textContent = "Gönderiliyor...";
+        try {
+          await window.KMCloud.submitFeedback({
+            type: document.getElementById("qfb-type").value,
+            title: document.getElementById("qfb-title").value,
+            contact: document.getElementById("qfb-contact").value,
+            message: document.getElementById("qfb-msg").value,
+            source: "web_home",
+          });
+          qfb.reset();
+          st.style.color = "#16a34a";
+          st.textContent = "✅ Teşekkürler! Mesajınız doğrudan geliştiriciye ulaştı.";
+        } catch (err) {
+          st.style.color = "#ef4444";
+          st.textContent = "❌ Gönderilemedi: " + (err.message || err);
+        }
+      });
+    }
+
+    // Desktop Pro Waitlist Form
+    const wlf = document.getElementById("waitlist-form");
+    if (wlf) {
+      wlf.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById("wl-msg");
+        msg.textContent = "Kaydediliyor...";
+        try {
+          await window.KMCloud.joinWaitlist(
+            document.getElementById("wl-email").value,
+            document.getElementById("wl-note").value
+          );
+          wlf.reset();
+          msg.style.color = "#16a34a";
+          msg.textContent = "✅ Kayıt alındı! Desktop Pro çıktığında size haber vereceğiz.";
+        } catch (err) {
+          msg.style.color = "#ef4444";
+          msg.textContent = "❌ Hata: " + (err.message || err);
+        }
+      });
+    }
+  }
+
   // Init
   applyTheme(localStorage.getItem("km_theme") || "light");
   applyLang(curLang);
@@ -706,4 +797,5 @@
   initAnalytics();
   loadLeaderboard();
   loadIssueFeed();
+  initCloudFeatures();
 })();

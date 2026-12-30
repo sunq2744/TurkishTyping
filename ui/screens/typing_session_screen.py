@@ -1243,6 +1243,7 @@ class TypingSessionScreen(QWidget):
 
         self.app_mgr.reload_profile()
         self.app_mgr.refresh_daily_diagnosis()
+        self.app_mgr.sync_after_session_async(metrics.cpm, metrics.final_accuracy)
 
         self.keyboard_widget.set_state(
             char_stats_map=self.app_mgr.repo.get_char_stats_map(self.app_mgr.profile_id),

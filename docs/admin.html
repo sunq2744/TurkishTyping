@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keyboard Master TR — 관리자 대시보드 (Admin)</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="stylesheet" href="play.css" />
+  <style>
+    .admin-wrap { max-width: 1180px; margin: 0 auto; padding: 20px 18px 48px; }
+    .admin-hdr { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+    .tbl { width:100%; border-collapse:collapse; font-size:0.88rem; }
+    .tbl th, .tbl td { padding:9px 8px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+    .tbl th { font-size:0.78rem; text-transform:uppercase; color:var(--text-muted); }
+    .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.74rem; font-weight:700; }
+    .tag-open { background:rgba(239,68,68,0.14); color:#ef4444; }
+    .tag-done { background:rgba(34,197,94,0.15); color:#16a34a; }
+    .tag-pin  { background:var(--accent-soft); color:var(--accent); }
+    .inp { width:100%; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface-alt); color:var(--text); font-family:inherit; font-size:0.9rem; }
+    .lock-card { max-width:460px; margin:80px auto; text-align:center; padding:32px 24px; }
+  </style>
+</head>
+<body>
+  <div class="admin-wrap">
+    <!-- Auth Gate -->
+    <div id="admin-gate" class="card lock-card">
+      <h2>🔐 Keyboard Master TR 관리자</h2>
+      <p id="gate-msg" class="muted" style="margin:10px 0 18px;">관리자 Google 계정(<code>sunq2744@gmail.com</code>)으로 로그인해야 접근할 수 있습니다.</p>
+      <button id="btn-admin-login" class="btn btn-primary" type="button" style="gap:8px;">
+        <svg width="16" height="16" viewBox="0 0 24 24"><path fill="#fff" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17zM12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24zM5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14zM12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>
+        관리자 Google 로그인
+      </button>
+      <div style="margin-top:16px;"><a href="index.html" class="muted">← 홈페이지로 돌아가기</a></div>
+    </div>
+
+    <!-- Main Admin Panel -->
+    <div id="admin-main" hidden>
+      <div class="admin-hdr">
+        <div>
+          <h2 style="margin:0;">🛠️ Keyboard Master TR — 관리자 대시보드</h2>
+          <div id="admin-who" class="muted"></div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <a class="btn btn-sm" href="index.html">🌐 홈페이지</a>
+          <a class="btn btn-sm" href="play.html">⌨️ 웹 앱</a>
+          <a class="btn btn-sm" href="https://analytics.google.com/" target="_blank" rel="noopener">📈 GA4 상세 분석</a>
+          <button id="btn-admin-refresh" class="btn btn-primary btn-sm" type="button">🔄 새로고침</button>
+          <button id="btn-admin-logout" class="btn btn-sm" type="button">로그아웃</button>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="grid-4" style="margin-bottom:14px;">
+        <div class="card" style="margin:0; text-align:center;"><div class="muted">오늘 방문자</div><div style="font-size:1.5rem;font-weight:800;" id="k-today-v">0</div></div>
+        <div class="card" style="margin:0; text-align:center;"><div class="muted">누적 가입자 (DB)</div><div style="font-size:1.5rem;font-weight:800;" id="k-users">0</div></div>
+        <div class="card" style="margin:0; text-align:center;"><div class="muted">명예의 전당</div><div style="font-size:1.5rem;font-weight:800;" id="k-hof">0</div></div>
+        <div class="card" style="margin:0; text-align:center;"><div class="muted">미확인 제보 · Pro 대기</div><div style="font-size:1.5rem;font-weight:800;" id="k-fb-wl">0 · 0</div></div>
+      </div>
+
+      <div class="inner-tabs" id="admin-tabs">
+        <button class="inner-tab active" data-atab="traffic">📊 방문자 &amp; 유입경로</button>
+        <button class="inner-tab" data-atab="notices">📢 공지사항 &amp; 상단 배너</button>
+        <button class="inner-tab" data-atab="feedback">💬 피드백·버그 제보함</button>
+        <button class="inner-tab" data-atab="hof">🏆 명예의 전당 관리</button>
+        <button class="inner-tab" data-atab="pro">🚀 Pro 대기자 &amp; 원격 설정</button>
+      </div>
+
+      <!-- Tab 1: Traffic & Referrers -->
+      <section id="atab-traffic">
+        <div class="grid-2">
+          <div class="card">
+            <h3>🌐 유입경로 Top 10 (Referrers)</h3>
+            <table class="tbl"><thead><tr><th>유입처</th><th>방문 수</th></tr></thead><tbody id="tbl-ref"></tbody></table>
+          </div>
+          <div class="card">
+            <h3>📱 페이지 · 기기 · 언어 분포 (최근 500건)</h3>
+            <div id="traffic-breakdown" class="muted" style="line-height:1.9;"></div>
+            <h4 style="margin:14px 0 6px;">📅 최근 7일 방문 추이</h4>
+            <table class="tbl"><thead><tr><th>날짜</th><th>방문 수</th></tr></thead><tbody id="tbl-days"></tbody></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Announcements -->
+      <section id="atab-notices" hidden>
+        <div class="card">
+          <h3>✏️ 새 공지 작성 (홈페이지 · 웹 앱 · 데스크톱 앱 자동 반영)</h3>
+          <div class="grid-2" style="margin-top:8px;">
+            <div>
+              <label class="muted">제목</label>
+              <input id="n-title" class="inp" placeholder="예: 🎉 Google 로그인 자동 백업 & 실시간 명예의 전당 오픈!" />
+            </div>
+            <div style="display:flex; gap:10px; align-items:flex-end;">
+              <div style="flex:1;">
+                <label class="muted">분류</label>
+                <select id="n-tag" class="inp">
+                  <option value="notice">📢 공지 (Notice)</option>
+                  <option value="update">🚀 업데이트 (Update)</option>
+                  <option value="event">🎉 이벤트 (Event)</option>
+                </select>
+              </div>
+              <label style="display:flex; align-items:center; gap:6px; padding-bottom:8px; font-weight:700; font-size:0.86rem;">
+                <input id="n-pin" type="checkbox" /> 상단 배너 고정
+              </label>
+            </div>
+          </div>
+          <div style="margin-top:8px;">
+            <label class="muted">내용</label>
+            <textarea id="n-body" class="inp" rows="3" placeholder="사용자에게 보여줄 공지 내용을 입력하세요 (터키어/한국어/영어 자유 작성)"></textarea>
+          </div>
+          <button id="btn-n-add" class="btn btn-primary" style="margin-top:10px;" type="button">📢 공지 등록하기</button>
+        </div>
+
+        <div class="card">
+          <h3>📋 등록된 공지사항 목록</h3>
+          <table class="tbl"><thead><tr><th>날짜</th><th>제목 / 내용</th><th>상태</th><th>관리</th></tr></thead><tbody id="tbl-notices"></tbody></table>
+        </div>
+      </section>
+
+      <!-- Tab 3: Feedback -->
+      <section id="atab-feedback" hidden>
+        <div class="card">
+          <h3>💬 사용자 피드백 &amp; 버그 제보함 (비회원 포함)</h3>
+          <table class="tbl"><thead><tr><th>날짜</th><th>유형</th><th>제목 / 내용</th><th>연락처·출처</th><th>상태</th><th>관리</th></tr></thead><tbody id="tbl-fb"></tbody></table>
+        </div>
+      </section>
+
+      <!-- Tab 4: Hall of Fame Moderation -->
+      <section id="atab-hof" hidden>
+        <div class="card">
+          <h3>🏆 실시간 명예의 전당 관리 (이상 기록 1클릭 삭제)</h3>
+          <table class="tbl"><thead><tr><th>#</th><th>닉네임</th><th>등급</th><th>속도</th><th>정확도</th><th>날짜</th><th>관리</th></tr></thead><tbody id="tbl-hof"></tbody></table>
+        </div>
+      </section>
+
+      <!-- Tab 5: Waitlist & Remote Settings -->
+      <section id="atab-pro" hidden>
+        <div class="grid-2">
+          <div class="card">
+            <h3>⚙️ 원격 사이트 설정 (재배포 없이 즉시 적용)</h3>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:8px;">
+              <div><label class="muted">Desktop Pro 스토어 링크 (Microsoft Store / Steam 등)</label><input id="rs-store" class="inp" placeholder="https://..." /></div>
+              <div><label class="muted">Kreosus 후원 링크</label><input id="rs-kreosus" class="inp" placeholder="https://kreosus.com/..." /></div>
+              <div><label class="muted">상단 커스텀 한 줄 알림 (비워두면 고정 공지 사용)</label><input id="rs-banner" class="inp" placeholder="예: Desktop Pro 출시 30% 얼리버드 진행 중!" /></div>
+              <button id="btn-rs-save" class="btn btn-primary" type="button">💾 원격 설정 저장</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <h3 style="margin:0;">🚀 Desktop Pro 출시 알림 신청자 (<span id="wl-cnt">0</span>명)</h3>
+              <button id="btn-wl-csv" class="btn btn-sm" type="button">📥 CSV 다운로드</button>
+            </div>
+            <table class="tbl" style="margin-top:8px;"><thead><tr><th>날짜</th><th>이메일</th><th>메모</th></tr></thead><tbody id="tbl-wl"></tbody></table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="cloud.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

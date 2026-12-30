@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
+from core.cloud_sync import DesktopCloudClient
 from core.curriculum_engine import CurriculumEngine
 from core.i18n import I18nManager
 from core.input_mapper import InputMapper
@@ -37,6 +39,7 @@ class AppSessionManager:
 
         self._ensure_seed_data()
         self.active_profile: Dict[str, Any] = self.repo.ensure_default_profile()
+        self.cloud = DesktopCloudClient(self.active_profile["settings"].get("cloud_auth"))
         self.recent_error_chars: Set[str] = set()
         self.daily_diagnosis: Dict[str, Any] = {}
 
@@ -112,6 +115,7 @@ class AppSessionManager:
         if not prof:
             raise ValueError(f"Profile {profile_id} does not exist")
         self.active_profile = prof
+        self.cloud = DesktopCloudClient(self.active_profile["settings"].get("cloud_auth"))
         self.recent_error_chars.clear()
         self.i18n.set_language(self.settings.get("ui_language", "auto"))
         self._sync_sound_settings()
@@ -136,6 +140,56 @@ class AppSessionManager:
         conf = self.repo.get_confusion_pairs(self.profile_id, limit=5)
         self.daily_diagnosis = run_daily_diagnosis(cmap, conf)
         return self.daily_diagnosis
+
+    def build_cloud_backup_snapshot(self) -> Dict[str, Any]:
+        """Build a compact JSON-serializable snapshot compatible with Web & Desktop cloud sync."""
+        prof = self.active_profile
+        s = self.settings
+        summary = self.repo.get_profile_summary(self.profile_id) if hasattr(self.repo, "get_profile_summary") else {}
+        cmap = self.repo.get_char_stats_map(self.profile_id)
+        key_stats = {
+            k: {"ok": int(v.get("correct_count", 0)), "err": int(v.get("error_count", 0))}
+            for k, v in list(cmap.items())[:40]
+        }
+        ach_codes = list(self.repo.get_unlocked_achievement_codes(self.profile_id))
+        return {
+            "profileName": str(prof.get("name", "Guest")),
+            "tier": str(s.get("course_tier", "starter")),
+            "bestCpm": float(summary.get("best_wpm", 0.0)) * 5.0,
+            "sessionsCount": int(summary.get("total_sessions", 0)),
+            "badges": ach_codes[:20],
+            "keyStats": key_stats,
+            "source": "desktop_app",
+        }
+
+    def sync_after_session_async(self, cpm: float, acc: float, force_hof: bool = False) -> None:
+        """Automatically back up user state and update live Hall of Fame in background if signed in."""
+        if not self.cloud.is_signed_in:
+            return
+        snap = self.build_cloud_backup_snapshot()
+        nickname = str(self.active_profile.get("name") or self.cloud.display_name or "Guest")
+        tier = str(self.settings.get("course_tier", "starter"))
+        badges = len(snap.get("badges", []))
+
+        def _worker() -> None:
+            try:
+                self.cloud.save_user_backup(snap)
+            except Exception:
+                pass
+            try:
+                self.cloud.submit_hall_of_fame(
+                    nickname=nickname,
+                    tier=tier,
+                    cpm=cpm,
+                    acc=acc,
+                    badges=badges,
+                    golds=0,
+                    force=force_hof,
+                )
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def shutdown(self) -> None:
         try:

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keyboard Master TR — Masaüstü Google Giriş</title>
+  <style>
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+      background: #0c1018; color: #f1f5f9;
+    }
+    .box {
+      width: min(440px, 92vw); background: #151b29; border: 1px solid #263148;
+      border-radius: 16px; padding: 28px 24px; text-align: center;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+    h2 { margin: 0 0 8px; }
+    p { color: #94a3b8; font-size: 0.92rem; line-height: 1.5; }
+    .btn {
+      margin-top: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      background: #fff; color: #0f172a; border: none; border-radius: 10px;
+      padding: 12px 20px; font-weight: 700; font-size: 0.96rem; cursor: pointer;
+    }
+    .btn:hover { background: #e2e8f0; }
+    .ok { color: #22c55e; font-weight: 700; }
+    .err { color: #ef4444; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>⌨️ Keyboard Master TR</h2>
+    <p id="status">Masaüstü uygulaması için Google hesabınızla giriş yapın.<br>(Bulut yedekleme &amp; Canlı Onur Listesi bağlantısı)</p>
+    <button id="btn-go" class="btn" type="button">
+      <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>
+      Google ile Giriş Yap
+    </button>
+  </div>
+
+  <script src="config.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+    const params = new URLSearchParams(location.search);
+    const port = parseInt(params.get("port") || "0", 10);
+    const nonce = params.get("state") || "";
+    const statusEl = document.getElementById("status");
+    const btn = document.getElementById("btn-go");
+
+    const cfg = (window.SITE_CONFIG && window.SITE_CONFIG.FIREBASE_CONFIG) || {};
+    const app = initializeApp(cfg);
+    const auth = getAuth(app);
+
+    btn.addEventListener("click", async () => {
+      if (!port || port < 1024 || port > 65535) {
+        statusEl.innerHTML = '<span class="err">Geçersiz masaüstü bağlantı portu. Lütfen uygulamadan tekrar başlatın.</span>';
+        return;
+      }
+      try {
+        btn.disabled = true;
+        statusEl.textContent = "Google penceresi açılıyor...";
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        const cred = await signInWithPopup(auth, provider);
+        const user = cred.user;
+        const idToken = await user.getIdToken();
+        const payload = {
+          state: nonce,
+          uid: user.uid,
+          email: user.email || "",
+          displayName: user.displayName || "",
+          idToken,
+          refreshToken: user.refreshToken || "",
+        };
+        const res = await fetch(`http://127.0.0.1:${port}/callback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error("Local app did not accept token");
+        statusEl.innerHTML = '<span class="ok">✅ Giriş başarılı! Masaüstü uygulamasına dönebilirsiniz. Bu sekmeyi kapatabilirsiniz.</span>';
+        btn.style.display = "none";
+      } catch (err) {
+        btn.disabled = false;
+        statusEl.innerHTML = `<span class="err">Hata: ${err.message || err}</span>`;
+      }
+    });
+  </script>
+</body>
+</html>
