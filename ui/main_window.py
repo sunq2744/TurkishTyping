@@ -172,6 +172,13 @@ class MainWindow(QMainWindow):
         self.ctx_title_lbl.setStyleSheet("font-size: 13px; font-weight: 600;")
         self.ctx_lang_lbl = QLabel("")
         self.ctx_lang_lbl.setStyleSheet("font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;")
+        self.cloud_sync_pill = QLabel("")
+        self.cloud_sync_pill.setVisible(False)
+        self.cloud_sync_pill.setStyleSheet(
+            "background: rgba(34, 197, 94, 0.16); color: #16a34a; border: 1px solid #22c55e; "
+            "border-radius: 10px; padding: 2px 10px; font-size: 11px; font-weight: 700;"
+        )
+
         self.btn_cloud_auth = QPushButton("G Google")
         self.btn_cloud_auth.setObjectName("IconGhostBtn")
         self.btn_cloud_auth.setMinimumHeight(28)
@@ -194,6 +201,7 @@ class MainWindow(QMainWindow):
         self.btn_quick_theme.clicked.connect(self._toggle_quick_theme)
         tb_row.addWidget(self.ctx_title_lbl)
         tb_row.addStretch(1)
+        tb_row.addWidget(self.cloud_sync_pill)
         tb_row.addWidget(self.btn_cloud_auth)
         tb_row.addWidget(self.btn_quick_feedback)
         tb_row.addWidget(self.ctx_lang_lbl)
@@ -438,6 +446,7 @@ class MainWindow(QMainWindow):
         )
         self._apply_sidebar_layout(animate=False)
         self._refresh_sidebar_icons()
+        self._refresh_cloud_auth_button()
         self._update_context_title()
 
         # Retranslate EVERY initialized screen immediately without requiring restart!
@@ -500,6 +509,7 @@ class MainWindow(QMainWindow):
         for k, btn in self.nav_buttons.items():
             btn.setChecked(k == key)
         self._refresh_sidebar_icons()
+        self._refresh_cloud_auth_button()
         self._update_context_title()
 
         target = self._screen_map[key]
@@ -848,13 +858,23 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
 
     def _refresh_cloud_auth_button(self) -> None:
+        lang = self.app_mgr.i18n.current_lang
         if self.app_mgr.cloud.is_signed_in:
             short = self.app_mgr.cloud.display_name.split(" ")[0][:14]
-            self.btn_cloud_auth.setText(f"G {short} ✓")
+            self.btn_cloud_auth.setText(f"G {short}")
             self.btn_cloud_auth.setToolTip(f"Google: {self.app_mgr.cloud.email}")
+            synced_txt = (
+                "✅ Google DB에 동기화됨"
+                if lang == "ko"
+                else ("✅ Synced to Google DB" if lang == "en" else "✅ Google DB Senkronize")
+            )
+            self.cloud_sync_pill.setText(synced_txt)
+            self.cloud_sync_pill.setToolTip(f"{self.app_mgr.cloud.email} — Firestore Auto-Sync Active")
+            self.cloud_sync_pill.setVisible(True)
         else:
             self.btn_cloud_auth.setText("G Google")
             self.btn_cloud_auth.setToolTip("Google Login (Cloud Backup & Live Hall of Fame)")
+            self.cloud_sync_pill.setVisible(False)
 
     def _fetch_live_banner_async(self) -> None:
         import threading

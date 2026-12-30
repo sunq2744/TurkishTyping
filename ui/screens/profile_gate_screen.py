@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -101,6 +101,21 @@ class ProfileGateScreen(QWidget):
         self.sub_lbl.setAlignment(Qt.AlignCenter)
         self.sub_lbl.setWordWrap(True)
 
+        # Choice 1: Start with Google Login (Cloud DB Auto-Sync + Live Hall of Fame)
+        self.btn_google_start = QPushButton()
+        self.btn_google_start.setMinimumHeight(44)
+        self.btn_google_start.setStyleSheet(
+            "QPushButton { background: #1a73e8; color: #ffffff; border: none; border-radius: 9px; "
+            "font-size: 14px; font-weight: 700; padding: 8px 16px; }"
+            "QPushButton:hover { background: #1557b0; }"
+            "QPushButton:disabled { background: #94a3b8; }"
+        )
+        self.btn_google_start.clicked.connect(self._start_with_google)
+
+        self.offline_div_lbl = QLabel()
+        self.offline_div_lbl.setAlignment(Qt.AlignCenter)
+        self.offline_div_lbl.setStyleSheet("font-size: 12px; font-weight: 600; color: #64748b; margin: 4px 0;")
+
         self.prof_list = QListWidget()
         self.prof_list.setMinimumHeight(175)
         self.prof_list.setStyleSheet("font-size: 14px;")
@@ -143,6 +158,8 @@ class ProfileGateScreen(QWidget):
 
         c_layout.addWidget(self.title_lbl)
         c_layout.addWidget(self.sub_lbl)
+        c_layout.addWidget(self.btn_google_start)
+        c_layout.addWidget(self.offline_div_lbl)
         c_layout.addWidget(self.prof_list, 1)
         c_layout.addWidget(self.btn_enter)
         c_layout.addSpacing(4)
@@ -181,6 +198,16 @@ class ProfileGateScreen(QWidget):
 
         self.title_lbl.setText(t("gate_title"))
         self.sub_lbl.setText(t("gate_subtitle"))
+        lang = self.app_mgr.i18n.current_lang
+        if lang == "ko":
+            self.btn_google_start.setText("G  Google 로그인으로 시작 (Google DB 자동 동기화 · 명예의 전당)")
+            self.offline_div_lbl.setText("────  또는 오프라인으로 개인 프로필 사용하기  ────")
+        elif lang == "en":
+            self.btn_google_start.setText("G  Sign in with Google (Auto Google DB Sync & Hall of Fame)")
+            self.offline_div_lbl.setText("────  Or continue offline with a local profile  ────")
+        else:
+            self.btn_google_start.setText("G  Google ile Başla (Google DB Otomatik Senkronizasyon & Onur Listesi)")
+            self.offline_div_lbl.setText("────  Veya çevrimdışı yerel profil ile devam et  ────")
         self.btn_enter.setText(t("gate_btn_start"))
         self.new_name_edit.setPlaceholderText(t("prof_name_placeholder"))
         self.btn_add.setText(f"+ {t('btn_prof_add')}")
@@ -258,6 +285,62 @@ class ProfileGateScreen(QWidget):
             return
         self.app_mgr.repo.set_dataset_metadata("skip_profile_selector", "1" if checked else "0")
         self.app_mgr.update_settings({"skip_profile_selector": checked})
+
+    def _start_with_google(self) -> None:
+        """Start app directly with Google Login + automatic Google DB sync."""
+        self.btn_google_start.setEnabled(False)
+        lang = self.app_mgr.i18n.current_lang
+        self.btn_google_start.setText(
+            "G  브라우저에서 Google 로그인 진행 중..."
+            if lang == "ko"
+            else ("G  Signing in via browser..." if lang == "en" else "G  Tarayıcıda Google girişi bekleniyor...")
+        )
+
+        def _ok(auth_data: dict) -> None:
+            def _ui() -> None:
+                self.btn_google_start.setEnabled(True)
+                self.retranslate_ui()
+                g_name = str(auth_data.get("displayName") or auth_data.get("email") or "Google User").split("@")[0][:24]
+                # Reuse matching profile or create a dedicated local profile for this Google account
+                target_pid: Optional[int] = None
+                for p in self.app_mgr.repo.list_profiles():
+                    s_auth = (p.get("settings") or {}).get("cloud_auth") or {}
+                    if s_auth.get("uid") == auth_data.get("uid") or p.get("name") == g_name:
+                        target_pid = int(p["id"])
+                        break
+                if target_pid is None:
+                    try:
+                        created = self.app_mgr.repo.create_profile(
+                            g_name,
+                            {
+                                "ui_language": self.app_mgr.i18n.current_lang,
+                                "theme": self.app_mgr.settings.get("theme", "light"),
+                                "cloud_auth": auth_data,
+                            },
+                        )
+                        target_pid = int(created["id"])
+                    except Exception:
+                        target_pid = self.app_mgr.profile_id
+                self.app_mgr.switch_profile(target_pid)
+                self.app_mgr.update_settings({"cloud_auth": auth_data})
+                self.app_mgr.repo.update_profile_progress(target_pid, onboarding_done=True)
+                self.app_mgr.reload_profile()
+                snap = self.app_mgr.build_cloud_backup_snapshot()
+                self.app_mgr.sync_after_session_async(float(snap.get("bestCpm", 0.0)), 100.0)
+                self.preferencesChanged.emit()
+                self.enterWorkspace.emit()
+
+            QTimer.singleShot(0, _ui)
+
+        def _err(msg: str) -> None:
+            def _ui() -> None:
+                self.btn_google_start.setEnabled(True)
+                self.retranslate_ui()
+                QMessageBox.warning(self, "Google Login", f"{msg}")
+
+            QTimer.singleShot(0, _ui)
+
+        self.app_mgr.cloud.start_google_login(_ok, _err)
 
     def _enter_selected_profile(self) -> None:
         pid, _ = self._selected_id_and_name()

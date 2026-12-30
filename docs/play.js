@@ -223,10 +223,21 @@
 
   function scheduleCloudSave() {
     if (!window.KMCloud || !window.KMCloud.getUser()) return;
+    const badge = $("cloud-sync-badge");
+    if (badge) {
+      badge.hidden = false;
+      badge.textContent = state.lang === "ko" ? "🔄 Google DB 동기화 중..." : state.lang === "en" ? "🔄 Syncing Google DB..." : "🔄 Google DB Eşitleniyor...";
+    }
     if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
     cloudSyncTimer = setTimeout(() => {
       const u = window.KMCloud.getUser();
-      if (u) window.KMCloud.saveUserState(u.uid, state).catch(() => {});
+      if (u) {
+        window.KMCloud.saveUserState(u.uid, state)
+          .then(() => {
+            if (badge) badge.textContent = state.lang === "ko" ? "✅ Google DB에 동기화됨" : state.lang === "en" ? "✅ Synced to Google DB" : "✅ Google DB Senkronize";
+          })
+          .catch(() => {});
+      }
     }, 1400);
   }
 
@@ -239,8 +250,10 @@
     const btnIn = $("btn-cloud-login");
     const btnSync = $("btn-cloud-sync");
     const btnOut = $("btn-cloud-logout");
+    const badge = $("cloud-sync-badge");
     if (!configured) {
       topBtn.innerHTML = `${GOOGLE_G_SVG}<span>Google</span>`;
+      if (badge) badge.hidden = true;
       stLbl.textContent = "Firebase config (docs/config.js) eklendiğinde otomatik aktif olur.";
       btnIn.hidden = false;
       btnSync.hidden = true;
@@ -253,6 +266,10 @@
         ? `<img src="${escHtml(user.photoURL)}" alt="" style="width:16px;height:16px;border-radius:50%;object-fit:cover;">`
         : GOOGLE_G_SVG;
       topBtn.innerHTML = `${avatar}<span>${escHtml(name.split(" ")[0])}</span>`;
+      if (badge) {
+        badge.hidden = false;
+        badge.textContent = state.lang === "ko" ? "✅ Google DB에 동기화됨" : state.lang === "en" ? "✅ Synced to Google DB" : "✅ Google DB Senkronize";
+      }
       stLbl.textContent = `✅ Bağlı: ${name} — Otomatik bulut yedekleme & Onur Listesi aktif!`;
       btnIn.hidden = true;
       btnSync.hidden = false;
@@ -260,6 +277,7 @@
     } else {
       const label = state.lang === "ko" ? "Google 로그인" : state.lang === "en" ? "Sign in with Google" : "Google Giriş";
       topBtn.innerHTML = `${GOOGLE_G_SVG}<span>${label}</span>`;
+      if (badge) badge.hidden = true;
       stLbl.textContent = "Google hesabınızla giriş yaparak tüm verilerinizi bulutta eşitleyin.";
       btnIn.hidden = false;
       btnSync.hidden = true;
