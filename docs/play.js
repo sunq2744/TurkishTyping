@@ -230,6 +230,8 @@
     }, 1400);
   }
 
+  const GOOGLE_G_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>`;
+
   function updateCloudUI(user) {
     const configured = window.KMCloud && window.KMCloud.isConfigured();
     const topBtn = $("btn-google-auth");
@@ -238,7 +240,7 @@
     const btnSync = $("btn-cloud-sync");
     const btnOut = $("btn-cloud-logout");
     if (!configured) {
-      topBtn.textContent = "☁️ Bulut (Hazır)";
+      topBtn.innerHTML = `${GOOGLE_G_SVG}<span>Google</span>`;
       stLbl.textContent = "Firebase config (docs/config.js) eklendiğinde otomatik aktif olur.";
       btnIn.hidden = false;
       btnSync.hidden = true;
@@ -247,13 +249,17 @@
     }
     if (user) {
       const name = user.displayName || user.email || "Google";
-      topBtn.textContent = `☁️ ${name.split(" ")[0]}`;
+      const avatar = user.photoURL
+        ? `<img src="${escHtml(user.photoURL)}" alt="" style="width:16px;height:16px;border-radius:50%;object-fit:cover;">`
+        : GOOGLE_G_SVG;
+      topBtn.innerHTML = `${avatar}<span>${escHtml(name.split(" ")[0])}</span>`;
       stLbl.textContent = `✅ Bağlı: ${name} — Otomatik bulut yedekleme & Onur Listesi aktif!`;
       btnIn.hidden = true;
       btnSync.hidden = false;
       btnOut.hidden = false;
     } else {
-      topBtn.textContent = "☁️ Google Giriş";
+      const label = state.lang === "ko" ? "Google 로그인" : state.lang === "en" ? "Sign in with Google" : "Google Giriş";
+      topBtn.innerHTML = `${GOOGLE_G_SVG}<span>${label}</span>`;
       stLbl.textContent = "Google hesabınızla giriş yaparak tüm verilerinizi bulutta eşitleyin.";
       btnIn.hidden = false;
       btnSync.hidden = true;
